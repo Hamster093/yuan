@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------- Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# 本地打包输出目录（Build 产物不入库）
+/buding/
+
+# Unity crash / bake artifacts
+sysinfo.txt
+*.stackdump
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# ---------------------------------------------------------------- IDE
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# ---------------------------------------------------------------- OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------- 本地第三方资源（不纳入版本库）
+# 273 MB / 13335 个文件，需要时从 Asset Store 重新下载再放回 Assets/ 即可
+/[Aa]ssets/PolygonFantasyKingdom/
+/[Aa]ssets/PolygonFantasyKingdom.meta
+
+# 导入过程的临时产物
+/[Aa]ssets/Shenhe/.setup_done
+/[Aa]ssets/Shenhe/.preview_done
+
+# Mirror Examples 的渲染管线转换脚本写出的标记文件
+/MirrorExamplesPipelineConverted.txt
+

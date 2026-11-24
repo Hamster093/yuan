@@ -11,6 +11,8 @@ GameObject:
   - component: {fileID: 7256559366220196851}
   - component: {fileID: 5571765933522228121}
   - component: {fileID: 4591444036894352068}
+  - component: {fileID: 5588072615517344544}
+  - component: {fileID: -3964949689044218208}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -87,6 +89,53 @@ MonoBehaviour:
   serverOnly: 0
   visibility: 0
   hasSpawned: 0
+--- !u!143 &5588072615517344544
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 2
+  m_Radius: 0.23
+  m_SlopeLimit: 45
+  m_StepOffset: 0.3
+  m_SkinWidth: 0.08
+  m_MinMoveDistance: 0.001
+  m_Center: {x: 0, y: 0.91, z: 0}
+--- !u!114 &-3964949689044218208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edbc0855b443e0d4d9b1f31ebc8d1445, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  walkSpeed: 3.5
+  runSpeed: 7
+  acceleration: 30
+  deceleration: 40
+  turnSpeed: 720
+  jumpHeight: 1.2
+  gravity: -20
+  groundStick: -2
+  view: {fileID: 0}
 --- !u!1 &5571436790287721554
 GameObject:
   m_ObjectHideFlags: 0
@@ -99,6 +148,7 @@ GameObject:
   - component: {fileID: 3808511345281399006}
   - component: {fileID: 8746082040213695583}
   - component: {fileID: 4540014093309320693}
+  - component: {fileID: 7266737859949893148}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -188,6 +238,30 @@ AudioListener:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5571436790287721554}
   m_Enabled: 1
+--- !u!114 &7266737859949893148
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5571436790287721554}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5f5e7743d232624282b67e483081855, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 0}
+  pivotHeight: 1.6
+  distance: 3.5
+  sensitivity: 2
+  minPitch: -30
+  maxPitch: 70
+  lockCursor: 1
+  avoidWalls: 1
+  collisionRadius: 0.2
+  collisionMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!1001 &6983338400384679
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -21,6 +21,9 @@ public sealed class VfxFade : MonoBehaviour
     [SerializeField, Tooltip("勾上：播完隐藏而不是销毁，适合提前摆在场景里的复用实例")]
     private bool hideOnFinish;
 
+    [SerializeField, Tooltip("实例化出来就自动播放。预摆放的复用实例要关掉，由调用方 Play()")]
+    private bool playOnAwake = true;
+
     private Material _material;
     private float _elapsed;
     private Vector3 _baseScale = Vector3.one;
@@ -40,7 +43,15 @@ public sealed class VfxFade : MonoBehaviour
 
         _baseScale = transform.localScale;
 
-        if (hideOnFinish) SetVisible(false);
+        if (hideOnFinish)
+        {
+            SetVisible(false);
+        }
+        else if (playOnAwake)
+        {
+            // 运行时实例化的特效：不用等别人调用，直接开播
+            Play();
+        }
     }
 
     /// <summary>从头播放一次。预摆放的实例也用它。</summary>

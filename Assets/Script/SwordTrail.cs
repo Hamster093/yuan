@@ -1,9 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// 刀光控制器：把 TrailRenderer 的开关挂到攻击状态上。
-/// 挂在「有 TrailRenderer 的那个物体」或它的父级都能用。
-/// 只在攻击片段的指定进度区间内发射，收招立刻停，靠 Trail 自身的时间淡出。
+/// 武器拖尾开关：把 TrailRenderer 的发射挂到攻击 / 技能状态上。
+/// 用当前动作的进度开窗，避免起手和收招时拖出一坨。
 /// </summary>
 public sealed class SwordTrail : MonoBehaviour
 {
@@ -13,16 +12,36 @@ public sealed class SwordTrail : MonoBehaviour
     [SerializeField, Tooltip("留空则从父级里找 PlayerCombat")]
     private PlayerCombat combat;
 
-    [SerializeField, Range(0f, 1f), Tooltip("攻击片段播到这里开始拖尾")]
+    [Header("Emit")]
+    [SerializeField] private bool emitDuringAttacks = true;
+
+    [SerializeField] private bool emitDuringSkills = true;
+
+    [SerializeField, Tooltip("0 = 所有技能，1 = 只 Skill1，2 = 只 Skill2")]
+    private int skillFilter;
+
+    [SerializeField, Range(0f, 1f), Tooltip("动作播到这里开始拖尾")]
     private float emitStart = 0.12f;
 
-    [SerializeField, Range(0f, 1f), Tooltip("攻击片段播到这里停止拖尾")]
+    [SerializeField, Range(0f, 1f), Tooltip("动作播到这里停止拖尾")]
     private float emitEnd = 0.75f;
 
-    [SerializeField, Tooltip("勾上后连招切换时会断开拖尾，避免两段连成一条")]
+    [SerializeField, Tooltip("勾上后切换段数时会断开拖尾，避免两段连成一条")]
     private bool breakOnSegmentChange;
 
+    [Header("Look")]
+    [SerializeField, Tooltip("攻击时的拖尾颜色（写入材质 _TintColor）")]
+    private Color attackColor = new Color(1f, 1f, 1f, 1f);
+
+    [SerializeField, Tooltip("技能时的拖尾颜色")]
+    private Color skillColor = new Color(1f, 0.15f, 0.1f, 1f);
+
+    [SerializeField, Min(0.01f), Tooltip("拖尾存在时间（秒）")]
+    private float trailTime = 0.18f;
+
     private bool _wasEmitting;
+
+    private static readonly int TintColorId = Shader.PropertyToID("_TintColor");
 
     private void Awake()
     {
@@ -37,6 +56,17 @@ public sealed class SwordTrail : MonoBehaviour
         }
 
         trail.emitting = false;
+        trail.time = trailTime;
+
+        ApplyColor(attackColor);
+    }
+
+    private void ApplyColor(Color c)
+    {
+        if (trail == null || trail.material == null) return;
+        if (!trail.material.HasProperty(TintColorId)) return;
+
+        trail.material.SetColor(TintColorId, c);
     }
 
     private void Update()
@@ -47,10 +77,8 @@ public sealed class SwordTrail : MonoBehaviour
 
         if (shouldEmit != _wasEmitting)
         {
-            if (shouldEmit && breakOnSegmentChange)
-            {
-                trail.Clear();
-            }
+            if (shouldEmit && breakOnSegmentChange) trail.Clear();
+            if (shouldEmit) ApplyColor(combat.CurrentSkill > 0 ? skillColor : attackColor);
 
             trail.emitting = shouldEmit;
             _wasEmitting = shouldEmit;
@@ -59,9 +87,24 @@ public sealed class SwordTrail : MonoBehaviour
 
     private bool ShouldEmit()
     {
-        if (!combat.IsAttacking) return false;
+        if (combat.CurrentSkill > 0)
+        {
+            if (!emitDuringSkills) return false;
+            if (skillFilter != 0 && skillFilter != combat.CurrentSkill) return false;
+            return InWindow(combat.CurrentStateProgress);
+        }
 
-        float progress = combat.AttackProgress;
+        if (combat.IsAttacking)
+        {
+            if (!emitDuringAttacks) return false;
+            return InWindow(combat.AttackProgress);
+        }
+
+        return false;
+    }
+
+    private bool InWindow(float progress)
+    {
         return progress >= emitStart && progress <= emitEnd;
     }
 }

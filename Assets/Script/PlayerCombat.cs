@@ -44,11 +44,52 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0.01f), Tooltip("技能预输入窗口")]
     private float skillBufferWindow = 0.2f;
 
+    [SerializeField, Range(0f, 1f), Tooltip("技能播到多少进度后允许接攻击 1（取消技能后摇）")]
+    private float attackFromSkillAt = 0.65f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("取消表里查不到时用的默认门槛")]
+    private float skillCancelProgress = 0.55f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("技能之间互切的默认门槛")]
+    private float skillFromSkillAt = 0.5f;
+
+    [SerializeField, Tooltip("每段攻击接下一段所需进度；填 0 或留空 = 自动用伤害结算时机")]
+    private float[] comboOpenAt = new float[0];
+
+    [Header("Dodge → Attack")]
+    [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
+    private float dodgeToAttackAt = 0.7f;
+
+    [SerializeField, Min(0.01f), Tooltip("翻滚接攻击时的过渡时长")]
+    private float dodgeToAttackFade = 0.25f;
+
+    [Serializable]
+    public sealed class SkillCancelRow
+    {
+        [Tooltip("技能编号：1 = Skill1，2 = Skill2")]
+        public int skill = 1;
+
+        [Tooltip("对应第 1 / 2 / 3 段攻击的取消门槛，索引 0 = 第一段")]
+        public float[] attackThresholds = { 0.5f, 0.5f, 0.5f };
+
+        [Range(0f, 1f), Tooltip("这个技能播到多少进度后，允许接攻击 1")]
+        public float attackCancelAt = 0.65f;
+
+        [Range(0f, 1f), Tooltip("这个技能播到多少进度后，允许切到另一个技能")]
+        public float skillCancelAt = 0.5f;
+    }
+
+    [SerializeField, Tooltip("每个技能 × 每段攻击的取消门槛。没配置的技能用上面的默认值")]
+    private SkillCancelRow[] skillCancelTable =
+    {
+        new SkillCancelRow { skill = 1, attackThresholds = new[] { 0.5f, 0.4f, 0.5f } },
+        new SkillCancelRow { skill = 2, attackThresholds = new[] { 0.46f, 0.5f, 0.5f } },
+    };
+
     private static readonly int Skill1Hash = Animator.StringToHash("Skill1");
     private static readonly int Skill2Hash = Animator.StringToHash("Skill2");
 
-    private int _pendingSkill;
-    private float _skillBufferedAt;
+    private BufferedInput _input;
 
     [SerializeField, Tooltip("临时诊断：打印状态切换")]
     private bool debugLogs;
@@ -64,6 +105,13 @@ public sealed class PlayerCombat : MonoBehaviour
 
     /// <summary>当前是第几段攻击（0 起），不在攻击中为 -1。</summary>
     public int CurrentSegment => _currentAttack;
+
+    /// <summary>当前技能编号：0 = 没有，1/2 = Skill1/Skill2。</summary>
+    public int CurrentSkill { get; private set; }
+
+    /// <summary>当前状态（攻击或技能）播到的进度 0~1。</summary>
+    public float CurrentStateProgress =>
+        animator != null ? Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) : 0f;
 
     private int _currentAttack = -1;
     private float _attackElapsed;
@@ -88,40 +136,61 @@ public sealed class PlayerCombat : MonoBehaviour
         if (player == null || animator == null) return;
         if (!player.IsLocallyControlled) return;
 
+        if (_input == null) _input = GetComponent<BufferedInput>();
+
         int skillIndex = FindSkillIndex();
         bool inSkill = skillIndex >= 0;
+        CurrentSkill = inSkill ? skillIndex + 1 : 0;
 
         int attackIndex = FindAttackIndex();
 
-        // 技能期间完全独占：不接攻击、不接技能、不接取消
+        // 先记录按键，统一进缓冲
+        if (_input != null)
+        {
+            if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
+            if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
+            if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
+        }
+
+        // 技能期间基本独占，但后段允许接攻击 1
         if (inSkill)
         {
             IsAttacking = false;
             player.MovementLocked = true;
             player.UseRootMotion = true;
             player.ActionsBlocked = true;
+
+            if (_input != null &&
+                _input.Pending == InputAction.Attack &&
+                CurrentStateProgress >= GetAttackFromSkillThreshold(skillIndex + 1))
+            {
+                _input.TryConsume(InputAction.Attack, out _);
+                PlayAttack(0);
+            }
+
+            // 技能之间互切：1 ↔ 2，过门槛才生效，同技能不重复触发
+            if (_input != null && CurrentStateProgress >= GetSkillFromSkillThreshold(skillIndex + 1))
+            {
+                int target = 0;
+
+                if (_input.Pending == InputAction.Skill1) target = 1;
+                else if (_input.Pending == InputAction.Skill2) target = 2;
+
+                if (target != 0 && target != skillIndex + 1)
+                {
+                    _input.TryConsume(_input.Pending, out _);
+                    PlaySkill(target);
+                }
+            }
+
             ApplyAttackMotion(-1);
             return;
         }
 
         player.ActionsBlocked = false;
 
-        HandleSkillInput();
-
-        // 空中默认不能出招：控制器里没有下落攻击的状态，硬出会卡在攻击态不掉下来
-        bool canAttack = allowAirAttack || player.IsGrounded || attackIndex >= 0;
-
-        if (Input.GetKeyDown(attackKey) && canAttack)
-        {
-            if (attackIndex < 0)
-            {
-                PlayAttack(0);
-            }
-            else if (attackIndex < attackStateCount - 1 && CanChain(attackIndex))
-            {
-                PlayAttack(attackIndex + 1);
-            }
-        }
+        TryUseBufferedSkill(attackIndex);
+        TryUseBufferedAttack(attackIndex);
 
         bool attacking = attackIndex >= 0;
         IsAttacking = attacking;
@@ -132,33 +201,111 @@ public sealed class PlayerCombat : MonoBehaviour
         ApplyAttackMotion(attackIndex);
     }
 
-    /// <summary>技能按键 + 预输入：只在能出招的时机生效，过期就丢。</summary>
-    private void HandleSkillInput()
+    /// <summary>缓冲里的技能能不能放：地面 / 不在闪避 / 攻击中需过取消门槛。</summary>
+    private void TryUseBufferedSkill(int attackIndex)
     {
-        if (Input.GetKeyDown(skill1Key)) BufferSkill(1);
-        if (Input.GetKeyDown(skill2Key)) BufferSkill(2);
+        if (_input == null) return;
 
-        if (_pendingSkill == 0) return;
+        int skill;
+        if (_input.Pending == InputAction.Skill1) skill = 1;
+        else if (_input.Pending == InputAction.Skill2) skill = 2;
+        else return;
 
-        if (Time.time - _skillBufferedAt > skillBufferWindow)
+        if (!allowAirSkill && !player.IsGrounded) return;
+        if (player.IsDodging) return;
+
+        if (attackIndex >= 0)
         {
-            _pendingSkill = 0;
+            float required = GetSkillCancelThreshold(skill, attackIndex);
+            if (CurrentStateProgress < required) return;
+        }
+
+        _input.TryConsume(_input.Pending, out _);
+        PlaySkill(skill);
+    }
+
+    /// <summary>缓冲里的攻击能不能放：起手需要地面，连招只需要过门槛。</summary>
+    private void TryUseBufferedAttack(int attackIndex)
+    {
+        if (_input == null || _input.Pending != InputAction.Attack) return;
+
+        if (attackIndex < 0)
+        {
+            if (!allowAirAttack && !player.IsGrounded) return;
+
+            // 闪避取消：要等翻滚播到指定进度，过渡也更长，避免动作被生硬截断
+            float fade = crossFadeDuration;
+
+            if (player.IsDodging)
+            {
+                if (player.DodgeProgress < dodgeToAttackAt)
+                {
+                    // 翻滚中按早了：直接丢弃，否则会在翻滚结束那一刻补出一刀
+                    _input.Clear();
+                    return;
+                }
+
+                fade = dodgeToAttackFade;
+            }
+
+            _input.TryConsume(InputAction.Attack, out _);
+            PlayAttack(0, fade);
             return;
         }
 
-        // 空中不能放；技能优先级低于攻击（攻击中按键会被丢弃，不排队）
-        if (!allowAirSkill && !player.IsGrounded) return;
-        if (FindAttackIndex() >= 0) return;
-        if (player.IsDodging) return;
-
-        PlaySkill(_pendingSkill);
-        _pendingSkill = 0;
+        if (attackIndex < attackStateCount - 1 && CanChain(attackIndex))
+        {
+            _input.TryConsume(InputAction.Attack, out _);
+            PlayAttack(attackIndex + 1);
+        }
     }
 
-    private void BufferSkill(int index)
+    /// <summary>查表：技能 × 攻击段的取消门槛，查不到就用默认值。</summary>
+    private float GetSkillCancelThreshold(int skill, int attackIndex)
     {
-        _pendingSkill = index;
-        _skillBufferedAt = Time.time;
+        if (skillCancelTable != null)
+        {
+            foreach (var row in skillCancelTable)
+            {
+                if (row == null || row.skill != skill) continue;
+                if (row.attackThresholds == null) break;
+                if (attackIndex < 0 || attackIndex >= row.attackThresholds.Length) break;
+
+                return row.attackThresholds[attackIndex];
+            }
+        }
+
+        return skillCancelProgress;
+    }
+
+    /// <summary>查表：这个技能播到多少进度后允许接攻击 1。</summary>
+    private float GetAttackFromSkillThreshold(int skill)
+    {
+        if (skillCancelTable != null)
+        {
+            foreach (var row in skillCancelTable)
+            {
+                if (row == null || row.skill != skill) continue;
+                return Mathf.Clamp01(row.attackCancelAt);
+            }
+        }
+
+        return attackFromSkillAt;
+    }
+
+    /// <summary>查表：这个技能播到多少进度后允许切到另一个技能。</summary>
+    private float GetSkillFromSkillThreshold(int skill)
+    {
+        if (skillCancelTable != null)
+        {
+            foreach (var row in skillCancelTable)
+            {
+                if (row == null || row.skill != skill) continue;
+                return Mathf.Clamp01(row.skillCancelAt);
+            }
+        }
+
+        return skillFromSkillAt;
     }
 
     private void PlaySkill(int index)
@@ -188,9 +335,17 @@ public sealed class PlayerCombat : MonoBehaviour
 
         float required = minComboProgress;
 
-        if (_meleeAttack != null)
+        bool hasCustom = comboOpenAt != null &&
+                         attackIndex >= 0 && attackIndex < comboOpenAt.Length &&
+                         comboOpenAt[attackIndex] > 0f;
+
+        if (hasCustom)
         {
-            // 保证"伤害先出来，才允许接下一段"
+            required = Mathf.Max(required, comboOpenAt[attackIndex]);
+        }
+        else if (_meleeAttack != null)
+        {
+            // 没配就用伤害结算时机：保证"伤害先出来，才允许接下一段"
             required = Mathf.Max(required, _meleeAttack.HitProgress);
         }
 
@@ -199,12 +354,17 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private void PlayAttack(int index)
     {
-        animator.CrossFadeInFixedTime(AttackStatePrefix + (index + 1), crossFadeDuration, 0);
+        PlayAttack(index, crossFadeDuration);
+    }
+
+    private void PlayAttack(int index, float fade)
+    {
+        animator.CrossFadeInFixedTime(AttackStatePrefix + (index + 1), fade, 0);
 
         _attackElapsed = 0f;
         _currentAttack = index;
 
-        if (debugLogs) Debug.Log($"[COMBAT] play Attack{index + 1}");
+        if (debugLogs) Debug.Log($"[COMBAT] play Attack{index + 1} (fade {fade:0.00})");
     }
 
     /// <summary>按配置把这一段攻击的位移喂给 Player。多段位移按顺序接力。</summary>

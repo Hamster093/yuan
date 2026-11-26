@@ -88,6 +88,7 @@ public sealed class Player : NetworkBehaviour
 
     private CharacterController _controller;
     private Camera[] _cameraRig;
+    private BufferedInput _input;
     private int _speedHash;
     private int _jumpHash;
     private int _groundedHash;
@@ -122,6 +123,10 @@ public sealed class Player : NetworkBehaviour
     public Vector3 ExtraVelocity { get; set; }
 
     public bool IsDodging => Time.time - _dodgeStartAt < dodgeDuration;
+
+    /// <summary>闪避进度 0~1，不在闪避时返回 0。</summary>
+    public float DodgeProgress =>
+        IsDodging ? Mathf.Clamp01((Time.time - _dodgeStartAt) / dodgeDuration) : 0f;
 
     /// <summary>是否踩在地面上，供战斗层判断能否出招。</summary>
     public bool IsGrounded => _isGrounded;
@@ -172,6 +177,9 @@ public sealed class Player : NetworkBehaviour
     {
         _controller = GetComponent<CharacterController>();
         _controller.slopeLimit = maxSlopeAngle;
+
+        _input = GetComponent<BufferedInput>();
+        if (_input == null) _input = gameObject.AddComponent<BufferedInput>();
 
         _cameraRig = GetComponentsInChildren<Camera>(true);
         _lastPosition = transform.position;
@@ -224,12 +232,17 @@ public sealed class Player : NetworkBehaviour
     /// <summary>读输入 → 算速度 → 驱动 CharacterController。</summary>
     private void Simulate()
     {
-        // 先记录按键时刻，真正起跳要等落地窗口满足
-        // 技能等独占动作期间屏蔽跳跃输入
-        if (!ActionsBlocked && Input.GetKeyDown(KeyCode.Space)) _jumpRequestedAt = Time.time;
+        // 输入先统一进缓冲，后按的覆盖先按的
+        if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
+        if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
 
         Vector3 wishDirection = ReadWishDirection();
-        if (!ActionsBlocked) TryStartDodge(wishDirection);
+
+        if (!ActionsBlocked)
+        {
+            if (_input.TryConsume(InputAction.Jump, out _)) _jumpRequestedAt = Time.time;
+            if (_input.TryConsume(InputAction.Dodge, out _)) TryStartDodge(wishDirection);
+        }
 
         if (IsDodging)
         {
@@ -271,9 +284,9 @@ public sealed class Player : NetworkBehaviour
     private void TryStartDodge(Vector3 wishDirection)
     {
         // 攻击中也能闪避：控制器的 Attack → Dodge 过渡会把动画切过去
+        // 冷却检查：按键本身已经在缓冲层处理，这里只管能不能放
         if (IsDodging) return;
         if (Time.time < _nextDodgeAt) return;
-        if (!Input.GetKeyDown(dodgeKey)) return;
 
         // 没输入就保持当前朝向，绝不后退——否则会变成"动画向前、人往后"
         _dodgeDirection = wishDirection != Vector3.zero

@@ -1,12 +1,14 @@
+using Mirror;
 using UnityEngine;
 
 /// <summary>
 /// 第三人称移动：WASD 决定移动方向（相对相机），角色转身朝向移动方向；
 /// 按住 Shift 奔跑、空格跳跃，带土狼时间与跳跃缓冲。
 /// 视角由 PlayerCamera 用鼠标独立控制。
+/// 只有本机玩家实例接收输入并驱动位移，其余实例只负责表现。
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public sealed class Player : MonoBehaviour
+public sealed class Player : NetworkBehaviour
 {
     [Header("Movement")]
     [SerializeField, Min(0f)] private float walkSpeed = 3.5f;
@@ -37,6 +39,21 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Tooltip("贴地时施加的向下速度，避免在斜坡和台阶上抖动")]
     private float groundStick = -2f;
 
+    [Header("Dodge")]
+    [SerializeField] private KeyCode dodgeKey = KeyCode.LeftControl;
+
+    [SerializeField, Min(0.1f)] private float dodgeSpeed = 9f;
+
+    [SerializeField, Min(0.1f)] private float dodgeDuration = 0.4f;
+
+    [SerializeField, Min(0f)] private float dodgeCooldown = 0.5f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("无敌帧起始（占闪避时长的比例）")]
+    private float invulnerableStart = 0.1f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("无敌帧结束")]
+    private float invulnerableEnd = 0.6f;
+
     [Header("Slope")]
     [SerializeField, Range(0f, 89f), Tooltip("可攀爬的最大坡度，生效时写入 CharacterController")]
     private float maxSlopeAngle = 55f;
@@ -50,33 +67,192 @@ public sealed class Player : MonoBehaviour
     [SerializeField, Tooltip("相机，留空则取 Camera.main；仅用于把 WASD 换算成相机相对方向")]
     private Transform view;
 
+    [Header("Animation")]
+    [SerializeField, Tooltip("留空则取本物体上的 Animator")]
+    private Animator animator;
+
+    [SerializeField, Tooltip("混合树的 Float 参数名，直接喂 m/s")]
+    private string speedParameter = "Speed";
+
+    [SerializeField, Tooltip("起跳动画的 Trigger 参数名")]
+    private string jumpParameter = "IsJump";
+
+    [SerializeField, Tooltip("是否接地的 Bool 参数名")]
+    private string groundedParameter = "IsGrounded";
+
+    [SerializeField, Tooltip("闪避的 Trigger 参数名")]
+    private string dodgeParameter = "Dodge";
+
+    [SerializeField, Min(0.01f), Tooltip("参数阻尼，避免加减速时动画硬切")]
+    private float animationDamping = 0.1f;
+
     private CharacterController _controller;
+    private Camera[] _cameraRig;
+    private int _speedHash;
+    private int _jumpHash;
+    private int _groundedHash;
+    private int _dodgeHash;
+    private bool _isGrounded = true;
+    private float _dodgeStartAt = float.NegativeInfinity;
+    private float _nextDodgeAt;
+    private Vector3 _dodgeDirection;
     private Vector3 _horizontalVelocity;
+    private Vector3 _lastPosition;
     private float _verticalVelocity;
     private float _jumpRequestedAt = float.NegativeInfinity;
     private float _lastGroundedAt = float.NegativeInfinity;
+
+    /// <summary>
+    /// 没有联机运行时（直接按 Play 在单机场景里调试）也要能操控，
+    /// 否则 isLocalPlayer 恒为 false，角色会像被冻住一样。
+    /// </summary>
+    public bool IsLocallyControlled =>
+        isLocalPlayer || (!NetworkClient.active && !NetworkServer.active);
+
+    /// <summary>攻击等动作期间由 PlayerCombat 置位，屏蔽方向输入。</summary>
+    public bool MovementLocked { get; set; }
+
+    /// <summary>为真时 PlayerRootMotion 才把动画位移写回 CharacterController（攻击用）。</summary>
+    public bool UseRootMotion { get; set; }
+
+    /// <summary>技能等独占动作期间置真：屏蔽跳跃、闪避的起手。</summary>
+    public bool ActionsBlocked { get; set; }
+
+    /// <summary>攻击位移等外部速度，由 PlayerCombat 每帧写入，叠加在常规移动之上。</summary>
+    public Vector3 ExtraVelocity { get; set; }
+
+    public bool IsDodging => Time.time - _dodgeStartAt < dodgeDuration;
+
+    /// <summary>是否踩在地面上，供战斗层判断能否出招。</summary>
+    public bool IsGrounded => _isGrounded;
+
+    /// <summary>闪避的无敌帧窗口，后续伤害判定直接查这个。</summary>
+    public bool IsInvulnerable
+    {
+        get
+        {
+            if (!IsDodging) return false;
+
+            float progress = (Time.time - _dodgeStartAt) / dodgeDuration;
+            return progress >= invulnerableStart && progress <= invulnerableEnd;
+        }
+    }
+
+    public override void OnStartClient()
+    {
+        // 每个客户端都会为所有玩家建实例，只有自己那台相机该活着
+        if (!isLocalPlayer) SetCameraRigActive(false);
+    }
+
+    public override void OnStartLocalPlayer()
+    {
+        SetCameraRigActive(true);
+        LockCursor(true);
+    }
+
+    private void SetCameraRigActive(bool active)
+    {
+        foreach (var cam in _cameraRig)
+        {
+            if (cam == null) continue;
+
+            // 只关相机和监听器，不关 GameObject：
+            // 万一 isLocalPlayer 判定异常，角色本身也不会跟着“消失”。
+            cam.enabled = active;
+
+            var listener = cam.GetComponent<AudioListener>();
+            if (listener != null) listener.enabled = active;
+
+            var controller = cam.GetComponent<PlayerCamera>();
+            if (controller != null) controller.enabled = active;
+        }
+    }
 
     private void Awake()
     {
         _controller = GetComponent<CharacterController>();
         _controller.slopeLimit = maxSlopeAngle;
 
+        _cameraRig = GetComponentsInChildren<Camera>(true);
+        _lastPosition = transform.position;
+
+        // 优先用自己身上的相机：多实例时 Camera.main 可能指到别人的相机
+        if (view == null && _cameraRig.Length > 0) view = _cameraRig[0].transform;
         if (view == null && Camera.main != null) view = Camera.main.transform;
+
+        ResolveAnimator();
+        ResolveJumpParameter();
+        ResolveGroundedParameter();
+        ResolveDodgeParameter();
+
+        // 本地玩家默认锁定并隐藏指针，避免点击穿透到编辑器/桌面
+        if (IsLocallyControlled) LockCursor(true);
+    }
+
+    private static void LockCursor(bool locked)
+    {
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !locked;
     }
 
     private void Update()
     {
+        // 输入与位移只属于本机玩家；远端实例交给 NetworkTransform 摆位置
+        if (IsLocallyControlled) Simulate();
+
+        UpdateAnimator();
+        UpdateRootMotionState();
+        _lastPosition = transform.position;
+
+        // 点一下游戏窗口就重新锁定指针：Alt+Tab 或点回编辑器后会自动恢复
+        if (IsLocallyControlled && Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
+        {
+            LockCursor(true);
+        }
+    }
+
+    private void UpdateRootMotionState()
+    {
+        if (animator == null) return;
+
+        // 只有本机玩家在攻击期间才启用根运动；远端由 NetworkTransform 驱动
+        bool shouldUseRootMotion = UseRootMotion && IsLocallyControlled;
+        if (animator.applyRootMotion != shouldUseRootMotion)
+            animator.applyRootMotion = shouldUseRootMotion;
+    }
+
+    /// <summary>读输入 → 算速度 → 驱动 CharacterController。</summary>
+    private void Simulate()
+    {
         // 先记录按键时刻，真正起跳要等落地窗口满足
-        if (Input.GetKeyDown(KeyCode.Space)) _jumpRequestedAt = Time.time;
+        // 技能等独占动作期间屏蔽跳跃输入
+        if (!ActionsBlocked && Input.GetKeyDown(KeyCode.Space)) _jumpRequestedAt = Time.time;
 
         Vector3 wishDirection = ReadWishDirection();
-        FaceWishDirection(wishDirection);
-        UpdateHorizontalVelocity(wishDirection);
+        if (!ActionsBlocked) TryStartDodge(wishDirection);
+
+        if (IsDodging)
+        {
+            UpdateDodgeMotion();
+        }
+        else if (MovementLocked)
+        {
+            // 攻击中：不接受方向输入，速度快速衰减
+            //_horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, Vector3.zero, deceleration * Time.deltaTime);
+            // 攻击中：不接受方向输入，速度清零
+            _horizontalVelocity = Vector3.zero;
+        }
+        else
+        {
+            FaceWishDirection(wishDirection);
+            UpdateHorizontalVelocity(wishDirection);
+        }
 
         bool grounded = ProbeGround(out Vector3 groundNormal);
         UpdateVerticalVelocity(grounded);
+        _isGrounded = grounded;
 
-        Vector3 motion = _horizontalVelocity;
+        Vector3 motion = _horizontalVelocity + ExtraVelocity;
         if (grounded && _verticalVelocity <= 0f)
         {
             motion = FollowGround(motion, groundNormal);
@@ -86,6 +262,177 @@ public sealed class Player : MonoBehaviour
         // 会抵消掉坡面上的前进分量，坡越陡速度掉得越明显。
         _controller.Move(motion * Time.deltaTime);
         _controller.Move(Vector3.up * (_verticalVelocity * Time.deltaTime));
+    }
+
+    /// <summary>
+    /// 闪避：动作是「向前翻滚」，所以永远朝角色当前面向的方向滚。
+    /// 有方向输入时，先把角色瞬间转向输入方向，再往前滚——保证动画和位移方向一致。
+    /// </summary>
+    private void TryStartDodge(Vector3 wishDirection)
+    {
+        // 攻击中也能闪避：控制器的 Attack → Dodge 过渡会把动画切过去
+        if (IsDodging) return;
+        if (Time.time < _nextDodgeAt) return;
+        if (!Input.GetKeyDown(dodgeKey)) return;
+
+        // 没输入就保持当前朝向，绝不后退——否则会变成"动画向前、人往后"
+        _dodgeDirection = wishDirection != Vector3.zero
+            ? wishDirection
+            : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+
+        // 瞬间转向，而不是慢慢转：闪避要干脆，且必须赶在动画切过去之前
+        if (_dodgeDirection.sqrMagnitude > 0.0001f)
+        {
+            transform.rotation = Quaternion.LookRotation(_dodgeDirection, Vector3.up);
+        }
+
+        _dodgeStartAt = Time.time;
+        _nextDodgeAt = Time.time + dodgeCooldown;
+        _horizontalVelocity = _dodgeDirection * dodgeSpeed;
+
+        if (animator != null && _dodgeHash != 0) animator.SetTrigger(_dodgeHash);
+    }
+
+    private void UpdateDodgeMotion()
+    {
+        float progress = (Time.time - _dodgeStartAt) / dodgeDuration;
+        // 前快后慢：0.4 秒的位移曲线读起来比匀速自然
+        float speed = dodgeSpeed * Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(progress));
+        _horizontalVelocity = _dodgeDirection * speed;
+    }
+
+    /// <summary>
+    /// Speed 直接喂 m/s（混合树阈值按 0/2.5/5/7.5 配），同时写 IsGrounded。
+    /// 本地玩家读自己的速度，远端玩家用位置差推算——两边都不需要任何 RPC。
+    /// </summary>
+    private void UpdateAnimator()
+    {
+        if (animator == null) return;
+
+        float speed = IsLocallyControlled ? _horizontalVelocity.magnitude : MeasureRemoteSpeed();
+        animator.SetFloat(_speedHash, speed, animationDamping, Time.deltaTime);
+
+        if (_groundedHash != 0)
+        {
+            animator.SetBool(_groundedHash, _isGrounded);
+        }
+    }
+
+    /// <summary>远端玩家的速度只能从位置变化反推；停下时自然归零，不会卡在奔跑动画。</summary>
+    private float MeasureRemoteSpeed()
+    {
+        Vector3 delta = transform.position - _lastPosition;
+        delta.y = 0f; // 跳跃的垂直位移不算进移动速度
+
+        float speed = delta.magnitude / Mathf.Max(Time.deltaTime, 0.0001f);
+        return Mathf.Min(speed, runSpeed);
+    }
+
+    /// <summary>起跳瞬间打一次 Trigger；没配 Trigger 参数时静默跳过，不影响跳跃本身。</summary>
+    private void PlayJumpAnimation()
+    {
+        if (animator != null && _jumpHash != 0) animator.SetTrigger(_jumpHash);
+    }
+
+    /// <summary>解析起跳 Trigger；找不到就把 hash 置 0，避免每帧刷错误日志。</summary>
+    private void ResolveJumpParameter()
+    {
+        _jumpHash = Animator.StringToHash(jumpParameter);
+        if (animator == null)
+        {
+            _jumpHash = 0;
+            return;
+        }
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash == _jumpHash && parameter.type == AnimatorControllerParameterType.Trigger)
+            {
+                return;
+            }
+        }
+
+        Debug.LogWarning($"[Player] Animator 上没有 Trigger 参数 \"{jumpParameter}\"，跳跃动画不会播放。", this);
+        _jumpHash = 0;
+    }
+
+    /// <summary>解析接地 Bool；没有就置 0，让 Jump 状态只靠 Exit Time 退出。</summary>
+    private void ResolveGroundedParameter()
+    {
+        _groundedHash = Animator.StringToHash(groundedParameter);
+        if (animator == null)
+        {
+            _groundedHash = 0;
+            return;
+        }
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash == _groundedHash && parameter.type == AnimatorControllerParameterType.Bool)
+            {
+                return;
+            }
+        }
+
+        Debug.LogWarning($"[Player] Animator 上没有 Bool 参数 \"{groundedParameter}\"，落地判定将不生效。", this);
+        _groundedHash = 0;
+    }
+
+    /// <summary>解析闪避 Trigger；没有就置 0，闪避仍然能位移，只是没动画。</summary>
+    private void ResolveDodgeParameter()
+    {
+        _dodgeHash = Animator.StringToHash(dodgeParameter);
+        if (animator == null)
+        {
+            _dodgeHash = 0;
+            return;
+        }
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash == _dodgeHash && parameter.type == AnimatorControllerParameterType.Trigger)
+            {
+                return;
+            }
+        }
+
+        Debug.LogWarning($"[Player] Animator 上没有 Trigger 参数 \"{dodgeParameter}\"，闪避动画不会播放。", this);
+        _dodgeHash = 0;
+    }
+
+    /// <summary>
+    /// 取 Animator 并解析参数名。万一改名或还没建参数，退回“第一个 Float 参数”，
+    /// 免得混合树永远停在 0 却查不出原因。
+    /// </summary>
+    private void ResolveAnimator()
+    {
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return;
+
+        //animator.applyRootMotion = false; // 位移由 CharacterController 负责，开 root motion 会推两次
+
+        _speedHash = Animator.StringToHash(speedParameter);
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash == _speedHash && parameter.type == AnimatorControllerParameterType.Float)
+            {
+                return;
+            }
+        }
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.type != AnimatorControllerParameterType.Float) continue;
+
+            _speedHash = parameter.nameHash;
+            Debug.LogWarning($"[Player] 参数 \"{speedParameter}\" 不存在，改用 Float 参数 \"{parameter.name}\"。", this);
+            return;
+        }
+
+        // 一个 Float 参数都没有：直接停掉动画同步，否则 SetFloat 会每帧刷一条错误日志
+        Debug.LogWarning("[Player] Animator 上没有任何 Float 参数，动画同步已停用。", this);
+        animator = null;
     }
 
     /// <summary>
@@ -152,6 +499,7 @@ public sealed class Player : MonoBehaviour
             _jumpRequestedAt = float.NegativeInfinity;
             _lastGroundedAt = float.NegativeInfinity; // 同一次落地不能被消费两次
             _verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * jumpHeight);
+            PlayJumpAnimation();
             return;
         }
 
@@ -173,6 +521,27 @@ public sealed class Player : MonoBehaviour
 
         groundNormal = hit.normal;
         return Vector3.Angle(groundNormal, Vector3.up) <= maxSlopeAngle;
+    }
+
+    /// <summary>
+    /// 应用一帧根运动。Animator 可能不在根物体上，所以除了这里的 OnAnimatorMove，
+    /// 也允许挂在 Animator 同物体上的 Proxy 转发过来。
+    /// 只取位移、不取旋转：模型相对根节点有本地偏移，转根节点会让模型绕胶囊中心漂移；
+    /// 而且不转才能保证整段连招朝向一致。
+    /// </summary>
+    public void ApplyRootMotion(Vector3 deltaPosition, Quaternion deltaRotation)
+    {
+        if (_controller == null) return;
+
+        _controller.Move(deltaPosition);
+    }
+
+    private void OnAnimatorMove()
+    {
+        if (animator == null) return;
+        if (!UseRootMotion || !IsLocallyControlled) return;
+
+        ApplyRootMotion(animator.deltaPosition, animator.deltaRotation);
     }
 
     private static bool IsRunning =>

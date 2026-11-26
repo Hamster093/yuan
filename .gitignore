@@ -9,7 +9,7 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
-# 本地打包输出目录（Build 产物不入库）
+# 本地打包输出（Build 产物不入库）
 /buding/
 
 # Unity crash / bake artifacts
@@ -43,15 +43,15 @@ sysinfo.txt
 Thumbs.db
 desktop.ini
 
-# ---------------------------------------------------------------- 本地第三方资源（不纳入版本库）
-# 273 MB / 13335 个文件，需要时从 Asset Store 重新下载再放回 Assets/ 即可
+# ---------------------------------------------------------------- 第三方资源（不入库）
+# PolygonFantasyKingdom：273 MB / 13335 个文件，需要时从 Asset Store 重新下载放回 Assets/
 /[Aa]ssets/PolygonFantasyKingdom/
 /[Aa]ssets/PolygonFantasyKingdom.meta
 
-# 导入过程的临时产物
-/[Aa]ssets/Shenhe/.setup_done
-/[Aa]ssets/Shenhe/.preview_done
+# 备选刀动画池：50 MB，只是挑选连招用的候选片段，需要时从归档重新复制
+/[Aa]ssets/Animations/Katana/AttackPool/
 
-# Mirror Examples 的渲染管线转换脚本写出的标记文件
+# ---------------------------------------------------------------- 一次性导入脚本的运行标记
+/[Aa]ssets/**/.*_done
+/[Aa]ssets/**/.katana_*
 /MirrorExamplesPipelineConverted.txt
-

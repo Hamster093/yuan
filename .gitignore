@@ -9,10 +9,10 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
-# 鏈湴鎵撳寘杈撳嚭锛圔uild 浜х墿涓嶅叆搴擄級
+# local build output
 /buding/
 
-# Unity crash / bake artifacts
+# crash / bake artifacts
 sysinfo.txt
 *.stackdump
 *.apk
@@ -43,16 +43,17 @@ sysinfo.txt
 Thumbs.db
 desktop.ini
 
-# ---------------------------------------------------------------- 绗笁鏂硅祫婧愶紙涓嶅叆搴擄級
-# PolygonFantasyKingdom锛?73 MB / 13335 涓枃浠讹紝闇€瑕佹椂浠?Asset Store 閲嶆柊涓嬭浇鏀惧洖 Assets/
+# ---------------------------------------------------------------- third-party assets (not tracked)
+# PolygonFantasyKingdom: 273 MB, re-download from Asset Store when needed
 /[Aa]ssets/PolygonFantasyKingdom/
 /[Aa]ssets/PolygonFantasyKingdom.meta
 
-# 澶囬€夊垁鍔ㄧ敾姹狅細50 MB锛屽彧鏄寫閫夎繛鎷涚敤鐨勫€欓€夌墖娈碉紝闇€瑕佹椂浠庡綊妗ｉ噸鏂板鍒?/[Aa]ssets/Animations/Katana/AttackPool/
+# alternative animation pool: 50 MB of candidate clips, restore from archive when needed
+/[Aa]ssets/Animations/Katana/AttackPool/
 
-# ---------------------------------------------------------------- 涓€娆℃€у鍏ヨ剼鏈殑杩愯鏍囪
+# ---------------------------------------------------------------- one-shot import markers
 /[Aa]ssets/**/.*_done
 /[Aa]ssets/**/.katana_*
-/MirrorExamplesPipelineConverted.txt
 /[Aa]ssets/**/.ribbon_*
 /[Aa]ssets/**/.slashvfx_*
+/MirrorExamplesPipelineConverted.txt

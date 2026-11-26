@@ -9,7 +9,7 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
-# 本地打包输出（Build 产物不入库）
+# 鏈湴鎵撳寘杈撳嚭锛圔uild 浜х墿涓嶅叆搴擄級
 /buding/
 
 # Unity crash / bake artifacts
@@ -43,15 +43,16 @@ sysinfo.txt
 Thumbs.db
 desktop.ini
 
-# ---------------------------------------------------------------- 第三方资源（不入库）
-# PolygonFantasyKingdom：273 MB / 13335 个文件，需要时从 Asset Store 重新下载放回 Assets/
+# ---------------------------------------------------------------- 绗笁鏂硅祫婧愶紙涓嶅叆搴擄級
+# PolygonFantasyKingdom锛?73 MB / 13335 涓枃浠讹紝闇€瑕佹椂浠?Asset Store 閲嶆柊涓嬭浇鏀惧洖 Assets/
 /[Aa]ssets/PolygonFantasyKingdom/
 /[Aa]ssets/PolygonFantasyKingdom.meta
 
-# 备选刀动画池：50 MB，只是挑选连招用的候选片段，需要时从归档重新复制
-/[Aa]ssets/Animations/Katana/AttackPool/
+# 澶囬€夊垁鍔ㄧ敾姹狅細50 MB锛屽彧鏄寫閫夎繛鎷涚敤鐨勫€欓€夌墖娈碉紝闇€瑕佹椂浠庡綊妗ｉ噸鏂板鍒?/[Aa]ssets/Animations/Katana/AttackPool/
 
-# ---------------------------------------------------------------- 一次性导入脚本的运行标记
+# ---------------------------------------------------------------- 涓€娆℃€у鍏ヨ剼鏈殑杩愯鏍囪
 /[Aa]ssets/**/.*_done
 /[Aa]ssets/**/.katana_*
 /MirrorExamplesPipelineConverted.txt
+/[Aa]ssets/**/.ribbon_*
+/[Aa]ssets/**/.slashvfx_*

@@ -113,6 +113,14 @@ public sealed class Player : NetworkBehaviour
     /// <summary>攻击等动作期间由 PlayerCombat 置位，屏蔽方向输入。</summary>
     public bool MovementLocked { get; set; }
 
+    /// <summary>供战斗系统做位移补偿（突进）：直接推动 CharacterController，不改变速度状态。</summary>
+    public void MoveExternal(Vector3 worldDelta)
+    {
+        if (_controller == null || !_controller.enabled) return;
+
+        _controller.Move(worldDelta);
+    }
+
     /// <summary>为真时 PlayerRootMotion 才把动画位移写回 CharacterController（攻击用）。</summary>
     public bool UseRootMotion { get; set; }
 
@@ -238,10 +246,12 @@ public sealed class Player : NetworkBehaviour
 
         Vector3 wishDirection = ReadWishDirection();
 
+        // 闪避任何时候都能接（技能期间也可以），跳跃会被独占动作挡住
+        if (_input.TryConsume(InputAction.Dodge, out _)) TryStartDodge(wishDirection);
+
         if (!ActionsBlocked)
         {
             if (_input.TryConsume(InputAction.Jump, out _)) _jumpRequestedAt = Time.time;
-            if (_input.TryConsume(InputAction.Dodge, out _)) TryStartDodge(wishDirection);
         }
 
         if (IsDodging)
@@ -303,7 +313,8 @@ public sealed class Player : NetworkBehaviour
         _nextDodgeAt = Time.time + dodgeCooldown;
         _horizontalVelocity = _dodgeDirection * dodgeSpeed;
 
-        if (animator != null && _dodgeHash != 0) animator.SetTrigger(_dodgeHash);
+        // 用 CrossFade 而不是 Trigger：从攻击/技能状态也能强制切过去
+        if (animator != null) animator.CrossFadeInFixedTime("Dodge", 0.08f, 0);
     }
 
     private void UpdateDodgeMotion()

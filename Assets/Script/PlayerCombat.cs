@@ -63,6 +63,110 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0.01f), Tooltip("翻滚接攻击时的过渡时长")]
     private float dodgeToAttackFade = 0.25f;
 
+    [Header("Skill Cooldown")]
+    [SerializeField, Min(0f), Tooltip("技能 1 的冷却时间")]
+    private float skill1Cooldown = 5f;
+
+    [SerializeField, Min(0f), Tooltip("技能 2 的冷却时间")]
+    private float skill2Cooldown = 7f;
+
+    private float _nextSkill1At;
+    private float _nextSkill2At;
+
+    /// <summary>技能 1 剩余冷却。</summary>
+    public float Skill1Remaining => Mathf.Max(0f, _nextSkill1At - Time.time);
+
+    /// <summary>技能 2 剩余冷却。</summary>
+    public float Skill2Remaining => Mathf.Max(0f, _nextSkill2At - Time.time);
+
+    public float Skill1Cooldown => skill1Cooldown;
+    public float Skill2Cooldown => skill2Cooldown;
+
+    [Header("Auto Target")]
+    [SerializeField, Tooltip("出刀时自动转向附近敌人")]
+    private bool autoTarget = true;
+
+    [SerializeField, Min(0.5f), Tooltip("搜索敌人的半径")]
+    private float targetSearchRadius = 5f;
+
+    [SerializeField, Range(10f, 360f), Tooltip("搜索敌人的最大夹角（360 = 背后也会转身）")]
+    private float targetMaxAngle = 360f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("攻击前段持续微调朝向的进度上限")]
+    private float softTrackUntil = 0.4f;
+
+    [SerializeField, Min(0f), Tooltip("微调时的最大角速度（度/秒）")]
+    private float softTrackSpeed = 240f;
+
+    [SerializeField, Min(0f), Tooltip("保持当前目标的优先级：越大越不容易切目标")]
+    private float keepTargetBias = 0.5f;
+
+    private EnemyHealth _autoTarget;
+
+    [Header("Distance Compensation")]
+    [SerializeField, Tooltip("锁定目标后距离超过这个值，就突进到攻击范围")]
+    private bool enableDashCompensation = true;
+
+    [SerializeField, Min(0f), Tooltip("突进到的目标距离")]
+    private float dashStopDistance = 2f;
+
+    [SerializeField, Tooltip("自动按当前段攻击距离决定停距（关闭时用 Dash Stop Distance）")]
+    private bool dashStopAuto;
+
+    private float _dashStop;
+
+    [SerializeField, Min(1f), Tooltip("突进速度")]
+    private float dashSpeed = 16f;
+
+    public enum DashTriggerMode
+    {
+        Time,
+        Progress,
+    }
+
+    [Serializable]
+    public sealed class DashSegmentConfig
+    {
+        [Tooltip("这一段是否启用吸附")]
+        public bool enabled = true;
+
+        [Range(0f, 1f), Tooltip("这一段播到多少进度开始吸附")]
+        public float startProgress = 0.1f;
+
+        [Tooltip("吸附到离目标多远停下")]
+        public float stopDistance = 2f;
+
+        [Tooltip("吸附速度")]
+        public float speed = 16f;
+
+        [Tooltip("吸附最长持续时间")]
+        public float maxDuration = 0.3f;
+    }
+
+    [SerializeField, Tooltip("按段配置吸附；留空或对应项为空则用下面的全局值")]
+    private DashSegmentConfig[] dashSegments = new DashSegmentConfig[0];
+
+    [SerializeField, Tooltip("吸附开始方式：按时间 or 按动画进度")]
+    private DashTriggerMode dashStartMode = DashTriggerMode.Progress;
+
+    [SerializeField, Min(0f), Tooltip("【按时间】出刀后等待多久才开始吸附（秒）")]
+    private float dashStartDelay = 0.06f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("【按进度】当前段播到多少进度才开始吸附")]
+    private float dashStartProgress = 0.22f;
+
+    [SerializeField, Min(0.02f), Tooltip("突进最长持续时间，防止被地形卡住时一直冲")]
+    private float dashMaxDuration = 0.3f;
+
+    private bool _dashing;
+    private bool _dashStarted;
+    private float _dashUntil;
+    private float _dashBeginAt;
+    private float _dashSpeed;
+    private float _dashMaxDuration;
+    private float _dashStartProgress;
+    private EnemyHealth _dashTarget;
+
     [Serializable]
     public sealed class SkillCancelRow
     {
@@ -184,6 +288,7 @@ public sealed class PlayerCombat : MonoBehaviour
             }
 
             ApplyAttackMotion(-1);
+            // 技能不做中途软追踪：只在起手转向一次，避免位移中被"拐弯"
             return;
         }
 
@@ -199,6 +304,9 @@ public sealed class PlayerCombat : MonoBehaviour
         player.UseRootMotion = attacking; // 攻击期间交给根运动，其余时间由代码位移
 
         ApplyAttackMotion(attackIndex);
+
+        if (attacking) UpdateTargetTracking();
+        if (attacking) UpdateDash();
     }
 
     /// <summary>缓冲里的技能能不能放：地面 / 不在闪避 / 攻击中需过取消门槛。</summary>
@@ -213,6 +321,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (!allowAirSkill && !player.IsGrounded) return;
         if (player.IsDodging) return;
+        if (IsSkillOnCooldown(skill)) return;
 
         if (attackIndex >= 0)
         {
@@ -312,7 +421,20 @@ public sealed class PlayerCombat : MonoBehaviour
     {
         animator.CrossFadeInFixedTime("Skill" + index, crossFadeDuration, 0);
 
+        // 技能同样锁定目标并转向
+        AcquireTarget();
+        _dashing = false;
+
+        // 起手即进入冷却
+        if (index == 1) _nextSkill1At = Time.time + skill1Cooldown;
+        else if (index == 2) _nextSkill2At = Time.time + skill2Cooldown;
+
         if (debugLogs) Debug.Log($"[COMBAT] play Skill{index}");
+    }
+
+    private bool IsSkillOnCooldown(int skill)
+    {
+        return skill == 1 ? Skill1Remaining > 0f : Skill2Remaining > 0f;
     }
 
     private int FindSkillIndex()
@@ -364,7 +486,151 @@ public sealed class PlayerCombat : MonoBehaviour
         _attackElapsed = 0f;
         _currentAttack = index;
 
+        AcquireTarget();
+        StartDashIfNeeded(index);
+
         if (debugLogs) Debug.Log($"[COMBAT] play Attack{index + 1} (fade {fade:0.00})");
+    }
+
+    /// <summary>每段攻击起手时，如果离目标超过停距，就吸附突进过去。</summary>
+    private void StartDashIfNeeded(int attackIndex)
+    {
+        _dashing = false;
+
+        if (_autoTarget == null) return;
+
+        // 优先用该段的独立配置，没有就回退到全局值
+        var segment = ResolveDashConfig(attackIndex);
+
+        bool enabled = segment != null ? segment.enabled : enableDashCompensation;
+        if (!enabled) return;
+
+        _dashSpeed = segment != null ? segment.speed : dashSpeed;
+        _dashMaxDuration = segment != null ? segment.maxDuration : dashMaxDuration;
+        _dashStartProgress = segment != null ? segment.startProgress : dashStartProgress;
+
+        _dashStop = segment != null
+            ? segment.stopDistance
+            : dashStopAuto && _meleeAttack != null
+                ? Mathf.Max(0.8f, _meleeAttack.GetReach(attackIndex) - 0.4f)
+                : dashStopDistance;
+
+        Vector3 to = _autoTarget.transform.position - transform.position;
+        to.y = 0f;
+        if (to.magnitude <= _dashStop) return;
+
+        _dashing = true;
+        _dashStarted = false;
+        _dashTarget = _autoTarget;
+        _dashBeginAt = Time.time + dashStartDelay;
+        _dashUntil = _dashBeginAt + _dashMaxDuration;
+
+        if (debugLogs)
+        {
+            string when = dashStartMode == DashTriggerMode.Time
+                ? $"延迟 {dashStartDelay:0.00}s"
+                : $"进度 {_dashStartProgress:0.00}";
+
+            string source = segment != null ? "段配置" : "全局";
+            Debug.Log($"[COMBAT] 第 {attackIndex + 1} 段突进 {to.magnitude:0.00} → {_dashStop:0.00}" +
+                      $"（{source}，{when} 后开始，速度 {_dashSpeed:0.0}）");
+        }
+    }
+
+    private DashSegmentConfig ResolveDashConfig(int attackIndex)
+    {
+        if (dashSegments == null) return null;
+        if (attackIndex < 0 || attackIndex >= dashSegments.Length) return null;
+
+        return dashSegments[attackIndex];
+    }
+
+    /// <summary>用代码推移角色靠近目标，视觉上像冲刺进攻击距离。</summary>
+    private void UpdateDash()
+    {
+        if (!_dashing) return;
+
+        // 还没到起冲时机：按时间或按动画进度等待
+        if (!_dashStarted)
+        {
+            bool ready = dashStartMode == DashTriggerMode.Time
+                ? Time.time >= _dashBeginAt
+                : CurrentStateProgress >= _dashStartProgress;
+
+            if (!ready) return;
+
+            _dashStarted = true;
+            _dashUntil = Time.time + _dashMaxDuration;
+        }
+
+        if (Time.time > _dashUntil || _dashTarget == null || _dashTarget.IsDead)
+        {
+            _dashing = false;
+            return;
+        }
+
+        Vector3 to = _dashTarget.transform.position - transform.position;
+        to.y = 0f;
+
+        float distance = to.magnitude;
+        if (distance <= _dashStop || distance < 0.001f)
+        {
+            _dashing = false;
+            return;
+        }
+
+        float step = Mathf.Min(_dashSpeed * Time.deltaTime, distance - _dashStop);
+        if (step <= 0f)
+        {
+            _dashing = false;
+            return;
+        }
+
+        player.MoveExternal(to.normalized * step);
+    }
+
+    /// <summary>出刀瞬间选目标并立刻转向。</summary>
+    private void AcquireTarget()
+    {
+        if (!autoTarget)
+        {
+            _autoTarget = null;
+            return;
+        }
+
+        _autoTarget = AttackTargeting.PickTarget(
+            transform.position, transform.forward,
+            targetSearchRadius, targetMaxAngle, _autoTarget, keepTargetBias);
+
+        if (_autoTarget != null)
+        {
+            AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+
+            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}");
+        }
+    }
+
+    /// <summary>攻击前段朝目标微调，超过门槛就锁死朝向。</summary>
+    private void UpdateTargetTracking()
+    {
+        if (!autoTarget || _autoTarget == null) return;
+
+        if (_autoTarget.IsDead)
+        {
+            _autoTarget = null;
+            return;
+        }
+
+        if (CurrentStateProgress > softTrackUntil) return;
+
+        float distance = Vector3.Distance(transform.position, _autoTarget.transform.position);
+        if (distance > targetSearchRadius * 1.5f)
+        {
+            _autoTarget = null;
+            return;
+        }
+
+        AttackTargeting.FaceSoft(transform, _autoTarget.transform, softTrackSpeed, Time.deltaTime);
     }
 
     /// <summary>按配置把这一段攻击的位移喂给 Player。多段位移按顺序接力。</summary>

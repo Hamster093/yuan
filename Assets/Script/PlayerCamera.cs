@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 第三人称环绕相机：鼠标控制水平旋转与俯仰，围绕目标头顶的枢轴点旋转。
@@ -12,6 +12,19 @@ public sealed class PlayerCamera : MonoBehaviour
 
     [SerializeField, Tooltip("枢轴点相对目标原点的高度")]
     private float pivotHeight = 1.6f;
+
+    [Header("Follow Smoothing")]
+    [SerializeField, Min(0f), Tooltip("跟随平滑时间：0 = 硬跟随，0.08~0.12 比较自然")]
+    private float followSmoothTime = 0.1f;
+
+    [SerializeField, Min(0f), Tooltip("垂直死区：目标上下移动在这个范围内不跟（米）")]
+    private float verticalDeadzone = 0.18f;
+
+    [SerializeField, Min(0f), Tooltip("水平死区：目标左右移动在这个范围内不跟（米）")]
+    private float horizontalDeadzone;
+
+    [SerializeField, Min(0f), Tooltip("蹲下/挥刀导致的高度变化，用更大的死区吸收")]
+    private float verticalMaxSpeed = 6f;
 
     [Header("Orbit")]
     [SerializeField, Min(0.1f), Tooltip("相机到枢轴点的距离")]
@@ -29,8 +42,8 @@ public sealed class PlayerCamera : MonoBehaviour
     private bool lockCursor = true;
 
     [Header("Collision")]
-    [SerializeField, Tooltip("相机碰到墙壁时向内收缩，避免穿模")]
-    private bool avoidWalls = true;
+    [SerializeField, Tooltip("启用遮挡规避：被挡住时把相机拉到障碍物前面。关闭时允许物体直接遮挡角色")]
+    private bool avoidWalls;
 
     [SerializeField, Min(0.01f)] private float collisionRadius = 0.2f;
 
@@ -41,6 +54,10 @@ public sealed class PlayerCamera : MonoBehaviour
     private readonly RaycastHit[] _hits = new RaycastHit[HitBufferSize];
     private float _yaw;
     private float _pitch;
+
+    private Vector3 _smoothedPivot;
+    private Vector3 _pivotVelocity;
+    private bool _pivotInitialized;
 
     private void Awake()
     {
@@ -61,16 +78,63 @@ public sealed class PlayerCamera : MonoBehaviour
     {
         if (target == null) return;
 
+        float dt = Time.unscaledDeltaTime;
+
         _yaw += Input.GetAxisRaw("Mouse X") * sensitivity;
         _pitch = Mathf.Clamp(_pitch - Input.GetAxisRaw("Mouse Y") * sensitivity, minPitch, maxPitch);
 
-        Vector3 pivot = target.position + Vector3.up * pivotHeight;
+        Vector3 rawPivot = target.position + Vector3.up * pivotHeight;
+
+        if (!_pivotInitialized)
+        {
+            _smoothedPivot = rawPivot;
+            _pivotInitialized = true;
+        }
+
+        // 死区：小范围抖动不跟，避免挥刀时重心起伏带着相机上下跳
+        Vector3 desired = rawPivot;
+
+        if (verticalDeadzone > 0f)
+        {
+            float deltaY = rawPivot.y - _smoothedPivot.y;
+            if (Mathf.Abs(deltaY) <= verticalDeadzone) desired.y = _smoothedPivot.y;
+            else desired.y = _smoothedPivot.y + Mathf.Sign(deltaY) * (Mathf.Abs(deltaY) - verticalDeadzone);
+        }
+
+        if (horizontalDeadzone > 0f)
+        {
+            Vector2 raw = new Vector2(rawPivot.x, rawPivot.z);
+            Vector2 current = new Vector2(_smoothedPivot.x, _smoothedPivot.z);
+            Vector2 diff = raw - current;
+
+            if (diff.magnitude <= horizontalDeadzone)
+            {
+                desired.x = _smoothedPivot.x;
+                desired.z = _smoothedPivot.z;
+            }
+            else
+            {
+                Vector2 limited = current + diff.normalized * (diff.magnitude - horizontalDeadzone);
+                desired.x = limited.x;
+                desired.z = limited.y;
+            }
+        }
+
+        if (followSmoothTime > 0f)
+        {
+            _smoothedPivot = Vector3.SmoothDamp(_smoothedPivot, desired, ref _pivotVelocity, followSmoothTime, verticalMaxSpeed, dt);
+        }
+        else
+        {
+            _smoothedPivot = desired;
+        }
+
         Quaternion orbit = Quaternion.Euler(_pitch, _yaw, 0f);
         Vector3 offset = orbit * Vector3.back * distance;
 
-        if (avoidWalls) offset = ResolveCollision(pivot, offset);
+        if (avoidWalls) offset = ResolveCollision(_smoothedPivot, offset);
 
-        transform.SetPositionAndRotation(pivot + offset, orbit);
+        transform.SetPositionAndRotation(_smoothedPivot + offset, orbit);
     }
 
     /// <summary>

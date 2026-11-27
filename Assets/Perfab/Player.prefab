@@ -320,6 +320,61 @@ MonoBehaviour:
   attackColor: {r: 1, g: 1, b: 1, a: 1}
   skillColor: {r: 1, g: 0.15, b: 0.1, a: 1}
   trailTime: 0.18
+--- !u!1 &4175031127669664237
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8934607537835326673}
+  - component: {fileID: 7564609037844271780}
+  m_Layer: 8
+  m_Name: HurtBox
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8934607537835326673
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4175031127669664237}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 7256559366220196851}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!136 &7564609037844271780
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4175031127669664237}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 1
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.2287735
+  m_Height: 1.6000001
+  m_Direction: 1
+  m_Center: {x: 0, y: 0.85, z: 0.09122649}
 --- !u!1 &4890826561827856589
 GameObject:
   m_ObjectHideFlags: 0
@@ -337,6 +392,8 @@ GameObject:
   - component: {fileID: 8954270925312442012}
   - component: {fileID: 1861751134106744028}
   - component: {fileID: 6431664000197568557}
+  - component: {fileID: 2640287717420742348}
+  - component: {fileID: 9071388807582944551}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -363,6 +420,7 @@ Transform:
   - {fileID: 3677297570545280229}
   - {fileID: 5887486548834521102}
   - {fileID: 6370836389616733556}
+  - {fileID: 8934607537835326673}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &5571765933522228121
@@ -413,7 +471,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   sceneId: 0
-  _assetId: 0
+  _assetId: 2508653692
   serverOnly: 0
   visibility: 0
   hasSpawned: 0
@@ -519,6 +577,38 @@ MonoBehaviour:
   - 0
   dodgeToAttackAt: 0.7
   dodgeToAttackFade: 0.25
+  skill1Cooldown: 5
+  skill2Cooldown: 7
+  autoTarget: 1
+  targetSearchRadius: 5
+  targetMaxAngle: 360
+  softTrackUntil: 0.4
+  softTrackSpeed: 240
+  keepTargetBias: 0.5
+  enableDashCompensation: 1
+  dashStopDistance: 2
+  dashStopAuto: 0
+  dashSpeed: 16
+  dashSegments:
+  - enabled: 1
+    startProgress: 0.1
+    stopDistance: 2
+    speed: 16
+    maxDuration: 0.3
+  - enabled: 1
+    startProgress: 0.1
+    stopDistance: 2
+    speed: 16
+    maxDuration: 0.3
+  - enabled: 1
+    startProgress: 0.3
+    stopDistance: 2.2
+    speed: 8
+    maxDuration: 0.55
+  dashStartMode: 1
+  dashStartDelay: 0.06
+  dashStartProgress: 0.22
+  dashMaxDuration: 0.3
   skillCancelTable:
   - skill: 1
     attackThresholds:
@@ -554,20 +644,26 @@ MonoBehaviour:
   height: 1
   targetMask:
     serializedVersion: 2
-    m_Bits: 4294967295
+    m_Bits: 256
+  sparkPrefab: {fileID: 7500104220902622373, guid: af53c9bdb862c3b479854fc6bdc5f3d5, type: 3}
+  sparkLifetime: 0.8
+  hitStopDuration: 0
+  hitStopScale: 0.05
+  shakeAmount: 0
+  knockback: 0
   segmentHits:
   - useCustom: 1
-    radius: 2.2
+    radius: 1.5
     angle: 180
     height: 1
     forwardOffset: 0
   - useCustom: 1
-    radius: 2.2
+    radius: 1.5
     angle: 180
     height: 1
     forwardOffset: 0
   - useCustom: 1
-    radius: 2.2
+    radius: 1.5
     angle: 180
     height: 1
     forwardOffset: 0
@@ -575,6 +671,22 @@ MonoBehaviour:
   arcDuration: 0.25
   hitAt: 0.3
   damage: 10
+  sectorDamage: 1
+  skillHits:
+  - skill: 1
+    time: 0.35
+    radius: 2.6
+    angle: 180
+    height: 1
+    forwardOffset: 0
+    damage: 15
+  - skill: 2
+    time: 0.4
+    radius: 1.5
+    angle: 180
+    height: 1
+    forwardOffset: 0.8
+    damage: 20
   debugLogs: 1
 --- !u!114 &1861751134106744028
 MonoBehaviour:
@@ -643,6 +755,38 @@ MonoBehaviour:
     followAnchor: 1
     lifetime: 1
   debugLogs: 0
+--- !u!114 &2640287717420742348
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2003f55c6693dfc4eb7c159ff006d9a5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  maxHealth: 100
+  invulnerableTime: 0.5
+  respawnDelay: 2
+  debugLogs: 1
+--- !u!114 &9071388807582944551
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca3a66029957e7445845e6ac19d2bb5e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  playerHealth: {fileID: 0}
+  combat: {fileID: 0}
+  playerBarColor: {r: 0.85, g: 0.25, b: 0.25, a: 1}
+  enemyBarColor: {r: 0.9, g: 0.45, b: 0.15, a: 1}
 --- !u!1 &4915789345677057056
 GameObject:
   m_ObjectHideFlags: 0
@@ -816,6 +960,7 @@ GameObject:
   - component: {fileID: 8746082040213695583}
   - component: {fileID: 4540014093309320693}
   - component: {fileID: 7266737859949893148}
+  - component: {fileID: 4352940741885938354}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -919,16 +1064,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   target: {fileID: 0}
   pivotHeight: 1.6
+  followSmoothTime: 0.1
+  verticalDeadzone: 0.18
+  horizontalDeadzone: 0
+  verticalMaxSpeed: 6
   distance: 3.5
   sensitivity: 2
   minPitch: -30
   maxPitch: 70
   lockCursor: 1
-  avoidWalls: 1
+  avoidWalls: 0
   collisionRadius: 0.2
   collisionMask:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &4352940741885938354
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5571436790287721554}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52ab6efe1898b8a49a830cbbeae03237, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  decay: 6
+  maxOffset: 0.18
 --- !u!1 &6240513311162982375
 GameObject:
   m_ObjectHideFlags: 0
@@ -1559,7 +1722,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1103392441193992, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
       propertyPath: m_Name
-      value: SM_Wep_Sword_08
+      value: wepon
       objectReference: {fileID: 0}
     - target: {fileID: 1103392441193992, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
       propertyPath: m_IsActive
@@ -1629,7 +1792,10 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 23346825568507126, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
+    - {fileID: 33525391665056458, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
+    - {fileID: 64490585461343056, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 4572252658328314, guid: a5caec3cf905ef9409f3dd8e824ecac7, type: 3}
@@ -1786,7 +1952,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6675128003997121169, guid: 974e20eb067d8514a9bee0358c816ba8, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -56,4 +56,14 @@ desktop.ini
 /[Aa]ssets/**/.katana_*
 /[Aa]ssets/**/.ribbon_*
 /[Aa]ssets/**/.slashvfx_*
+/[Aa]ssets/**/.hitbox_*
+/[Aa]ssets/**/.hit_feedback
+/[Aa]ssets/**/.hud_setup
+/[Aa]ssets/**/.lockon_*
+/[Aa]ssets/**/.dash_*
+/[Aa]ssets/**/.enemy_*
+/[Aa]ssets/**/.boss_*
+/[Aa]ssets/**/.arena_*
+/[Aa]ssets/**/.dungeon_*
+/[Aa]ssets/**/.attackpool_*
 /MirrorExamplesPipelineConverted.txt

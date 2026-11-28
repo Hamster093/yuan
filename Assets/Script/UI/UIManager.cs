@@ -142,15 +142,47 @@ public sealed class UIManager : MonoBehaviour
     {
         if (panel == null) return;
 
-        _panels.Remove(panel.PanelId);
+        // 只有登记表里存的确实是它自己，才允许摘除。
+        // 场景切换时新场景的面板会先 Register（随即被判为重复并 Destroy），
+        // 它的 OnDestroy 若无条件 Remove(id)，会把常驻面板的登记一起抹掉，
+        // 表现就是"切场景后点角色/商店没反应"，而且不报任何错。
+        if (_panels.TryGetValue(panel.PanelId, out var existing) && existing == panel)
+        {
+            _panels.Remove(panel.PanelId);
+        }
+
         _openStack.Remove(panel);
+    }
+
+    /// <summary>
+    /// 取面板：登记表里的引用失效（被销毁/被误摘）时，按 id 去场景里重新找一遍。
+    /// 这一层兜底是为了让"切场景后按钮失灵"这类问题不至于再静默失败。
+    /// </summary>
+    private bool TryGetPanel(string panelId, out UIPanel panel)
+    {
+        if (_panels.TryGetValue(panelId, out panel) && panel != null) return true;
+
+        foreach (var candidate in FindObjectsOfType<UIPanel>(true))
+        {
+            if (candidate == null || candidate.PanelId != panelId) continue;
+
+            _panels[panelId] = candidate;
+            panel = candidate;
+
+            if (debugLogs) Debug.Log($"[UI] 面板 {panelId} 的登记已失效，按 id 重新找回");
+
+            return true;
+        }
+
+        panel = null;
+        return false;
     }
 
     // ---------------------------------------------------------------- 开关
 
     public void Open(string panelId)
     {
-        if (!_panels.TryGetValue(panelId, out var panel) || panel == null) return;
+        if (!TryGetPanel(panelId, out var panel)) return;
 
         // 全屏面板互斥：先关掉其他全屏的
         if (panel.IsFullscreen)
@@ -168,7 +200,7 @@ public sealed class UIManager : MonoBehaviour
 
     public void Close(string panelId)
     {
-        if (!_panels.TryGetValue(panelId, out var panel) || panel == null) return;
+        if (!TryGetPanel(panelId, out var panel)) return;
 
         panel.Close();
         _openStack.Remove(panel);
@@ -184,7 +216,7 @@ public sealed class UIManager : MonoBehaviour
 
     public bool IsOpen(string panelId)
     {
-        return _panels.TryGetValue(panelId, out var panel) && panel != null && panel.gameObject.activeSelf;
+        return TryGetPanel(panelId, out var panel) && panel.gameObject.activeSelf;
     }
 
     /// <summary>关闭最上层打开的面板（ESC 用）。</summary>

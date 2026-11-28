@@ -13,6 +13,8 @@
 *.asmdef     text
 *.asmref     text
 *.json       text
+*.renderTexture text
+*.cubemap    text
 
 # 二进制资源
 *.png        binary

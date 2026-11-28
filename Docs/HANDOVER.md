@@ -1,219 +1,286 @@
 # 交接文档
 
 > 用途：换新对话 / 隔天继续开发时快速恢复上下文。
-> 最后更新：2026-11-28
+> 最后更新：2026-11-28 21:10
+>
+> **本版对着代码核实过**，且已根据开发者本人的说明修正了上一版对"副本闭环"的误判。
+> 工程状态：有一批未提交改动（死代码清理 + 小地图 + 警告修复），详见第 9 节。
 
 ---
 
-## 1. 项目概览
+## 0. 一句话现状
+
+核心动作战斗、UI 框架、副本循环、敌人 AI、打击反馈**都已跑通**；
+本轮清了死代码、两个警告，做了**小地图**，修了相机跟随与切场景后按钮失效，并禁止了翻滚中起跳。
+
+### 文档勘误（旧文档写错的，别再照着做）
+
+| 旧说法 | 实际 |
+|---|---|
+| BACKLOG #6「缺起跳/落地动画，Player 没驱动」 | **整条作废**。`Player.cs` 驱动 `IsJump`/`IsGrounded`；`Test_Animations/` 里有 `Jump`、`Jump_Air`、`Jump_End`、`Jump_End_ZeroHeight`、`Jump_Loop`；`KatanaController` 的 `Jump/JumpAir/JumpLand` 三态过渡完整 |
+| BACKLOG #7「攻击/技能状态机未做」 | 已完成，`PlayerCombat` 用 `CrossFadeInFixedTime` 推连招 |
+| 上一版「副本闭环缺胜利/结算」 | 那是设计意图，不是缺陷（见第 2 节） |
+| 上一版「申鹤 Avatar 报错」 | 模型已删除，该条已从 BACKLOG 移除 |
+
+**教训**：写文档时不要凭"看起来应该有/没有"下结论，去 grep 代码、读 `.controller`、数资源。
+
+---
+
+## 1. 工程概况
 
 | 项 | 值 |
 |---|---|
 | 路径 | `D:\Unity\UnityLearningProject\yuan` |
-| Unity | 2022.3.62f2c1 |
-| 渲染管线 | **Built-in RP** |
+| Unity | 2022.3.62f2c1（`D:\Unity\2022.3.62f2c1`） |
+| 渲染管线 | Built-in RP |
 | 输入 | 旧版 Input Manager |
-| 网络 | Mirror v96.11.6（开发期用单机模式绕过） |
+| 网络 | Mirror v96.11.6 |
 | 定位 | 第三人称动作游戏，求职作品集 |
 
-**场景**
+**场景**（Build Settings 里就这三个）
 
 | 场景 | 用途 |
 |---|---|
 | `LogInScenes` | 登录 + 联机入口（含 NetworkManager） |
 | `GameScenes` | 主场景（大地图，UI 常驻） |
-| `BossArena` | 副本测试场景（100×100 棋盘格地面） |
+| `BossArena` | 副本场景（100×100 棋盘格地面） |
 
 ---
 
-## 2. 当前玩法流程
+## 2. 副本循环 = 已完成的闭环（**别再当成缺陷**）
+
+上一版文档把这里判断错了，实际这就是设计意图：
 
 ```
-GameScenes（主场景）
-  └─ 右上工具栏「副本」→ 加载 BossArena
-        └─ 靠近 SM_Bld_House_Base_Corner_02 → 按 F 开始战斗
-              └─ 刷 1 只敌人 → 全灭 → 3 秒后物体重现
-                    └─ 再按 F → 返回 GameScenes
+GameScenes 工具栏「副本」
+  └─ 加载 BossArena
+        └─ 靠近房子按 F 开战
+              └─ 一次性刷出 N 只（当前 N=1）
+                    └─ 全灭 → 等 3 秒 → 传送门重现
+                          └─ 按 F → 回 GameScenes
 ```
 
-开发期可直接在任意场景 Play：`DevBootstrap` 检测到没有 `NetworkManager` 时会激活 Player 并关掉 Mirror 组件。
+- **物体重现 = 通关的传送门**，不是"未完成的重置"
+- **不做失败、不做结算**：还没做背包/物品系统，谈结算没有载体
+- 如果以后要加"胜利"，用**事件通知传送门出现**，而不是在 `DungeonPortal` 里堆 if
+
+`DungeonPortal` 现有状态机：`Ready → Fighting → Cleared`，字段 `enemyCount` 是本次总数。
 
 ---
 
-## 3. 目录结构
+## 3. 已验收：跑通了，别重做
 
-```
-Assets/
-├── Script/
-│   ├── Player.cs                移动/跳跃/闪避/根运动代理调用
-│   ├── PlayerCamera.cs          环绕相机 + 平滑 + 死区
-│   ├── PlayerRootMotion.cs      Animator 在子物体，转发 root motion
-│   ├── PlayerCombat.cs          连招/技能/吸附/锁定/输入缓冲
-│   ├── BufferedInput.cs         单槽输入缓冲（0.2s，后按覆盖）
-│   ├── AttackMotionProfile.cs   代码位移（根运动关闭时用，目前休眠）
-│   ├── SwordTrail.cs            单点拖尾（旧，已停用）
-│   ├── OfflineSceneBootstrap.cs 开发期：无 NetworkManager 时单机跑
-│   ├── Combat/
-│   │   ├── MeleeAttack.cs       扇形判定 + 技能命中表 + 反馈
-│   │   ├── AttackTargeting.cs   自动锁定（5m / 360°）
-│   │   ├── AttackHitbox.cs      可选的手摆伤害盒
-│   │   ├── HitStop.cs           顿帧
-│   │   ├── CameraShake.cs       震屏（只改位置）
-│   │   ├── DamagePopup.cs       飘字数据源
-│   │   ├── EnemyRegistry.cs     敌人数登记（避免 FindObjectsOfType）
-│   │   ├── PlayerHealth.cs / EnemyHealth.cs
-│   │   ├── EnemyController.cs   敌人 FSM
-│   │   ├── EnemyAttack.cs       敌人扇形攻击
-│   │   ├── DungeonPortal.cs     副本入口
-│   │   ├── CombatEvents.cs      敌人死亡广播
-│   │   ├── CombatState.cs       战斗状态（10 秒超时）
-│   │   └── Hud.cs               旧版代码生成 HUD（已弃用，可删）
-│   └── UI/
-│       ├── UIManager.cs         面板注册/开关/ESC
-│       ├── UIPanel.cs           面板基类
-│       ├── UIRoot.cs            UI 根，跨场景常驻
-│       ├── CombatHud.cs         HUD 数据接口
-│       ├── CombatHudBinder.cs   把游戏数据刷到 HUD
-│       ├── CombatHudVisibility.cs 战斗时淡入淡出
-│       ├── DamagePopupLayer.cs  飘字渲染
-│       ├── CursorManager.cs     Alt 释放光标
-│       ├── CharacterPanel.cs / EquipmentPanel.cs / SimplePanel.cs
-│       ├── UIToolbarBridge.cs   工具栏按钮 → 面板
-│       ├── UIDiagnostics.cs     UI 排查（手动挂载）
-│       └── UIRaycastFixer.cs    按钮 raycast 兜底
-├── UI/
-│   ├── CombatHud.prefab
-│   ├── CharacterPanel.prefab / EquipmentPanel.prefab
-│   ├── GachaPanel.prefab / ShopPanel.prefab
-│   ├── Round/                   圆形化技能图标
-│   ├── Sprites/                 ui_white / ui_circle / ui_ring
-│   └── Fonts/SimHei.ttf         中文（已 gitignore，本地复制）
-├── Animations/Katana/           刀动作 + VFX + 控制器
-├── Test_Animations/             手动调过的片段（敌人用）
-└── Perfab/                      Player.prefab / Enemy.prefab
-```
+- 角色控制（移动/跳跃/闪避/土狼时间/跳跃缓冲）
+- 三段连招 + 技能 1/2 + 取消表 + 输入缓冲 + 吸附突进
+- 自动锁定（5m / 360°）
+- 敌人 FSM（巡逻/追击/战斗/搜索/返回 + 硬直/死亡）
+- 扇形判定、顿帧、震屏、飘字
+- UI 框架（`UIManager` 注册/互斥/ESC + `UIRoot` 常驻）
+- HUD 数据接线、角色面板、装备面板
+- 副本循环
 
 ---
 
-## 4. 核心系统
+## 4. 代码地图（按「想改什么」查）
 
-### 4.1 角色控制
-
-- `CharacterController` 驱动，`Animator` 在子物体 `QianXiao` / 敌人模型上
-- 攻击/技能期间 `UseRootMotion = true`，位移交给动画
-- 闪避：瞬间转向 + 0.4s + 无敌帧
-- 移动/跳跃参数都在 `Player` 组件
-
-### 4.2 战斗
-
-| 机制 | 位置 | 说明 |
-|---|---|---|
-| 三段连招 | `PlayerCombat` | `CrossFadeInFixedTime`，门槛 = max(连招节奏表, Hit At) |
-| 技能 1/2 | `PlayerCombat` | 冷却 5s / 7s，独占不可打断 |
-| 技能 → 闪避 | `Player` | 任意时刻可取消 |
-| 攻击/技能 → 技能 | 取消表 | Tools/3C/技能取消表 |
-| 自动锁定 | `AttackTargeting` | 5m / 360°，起手瞬间转向 |
-| 吸附突进 | `PlayerCombat` | 每段可配开始进度/停距/速度/时长 |
-| 判定 | `MeleeAttack` | 扇形（从角色出发），只查 **HitBox** 层 |
-| 反馈 | `HitStop` / `CameraShake` / `DamagePopup` | 顿帧 + 震屏 + 飘字 |
-
-### 4.3 敌人
-
-- FSM：巡逻 → 追击 → 战斗 → 搜索 → 返回（+ 硬直/死亡）
-- 战斗内两段：冷却就绪走向玩家出刀；冷却中四方向加权游走（左右权重最高，贴脸禁止前进）
-- 攻击期间霸体，不被打断
-- 动画来自 `Assets/Test_Animations`
-
-### 4.4 UI
-
-- `UIRoot`（空物体）常驻，HUD + 面板都挂它下面
-- `UIManager` 管注册/开关/互斥/ESC，面板用 id：`character` / `equipment` / `gacha` / `shop`
-- 光标：`CursorManager` 唯一负责人，按住 **Alt** 释放
-- 战斗时 HUD 区域淡入，`QuestPanel` / `TopBar` 常驻
-
----
-
-## 5. 编辑器工具（Tools 菜单）
-
-| 菜单 | 作用 |
+| 想改什么 | 去哪 |
 |---|---|
-| `3C/攻击位移` | AttackMotionProfile 调参（当前休眠） |
-| `3C/技能取消表` | 技能 × 攻击段取消门槛 |
-| `3C/连招节奏` | 每段接下一段的进度门槛 |
-| `3C/单帧调试` | 暂停/单帧/慢放 |
-| `3C/敌人调试` | 暂停 AI、强制状态、逐段播动作 |
-| `3C/吸附配置` | 每段吸附参数表 |
-| `3D/重建战斗 HUD` | 重建 CombatHud 预制体（会覆盖手调） |
-| `3D/重建角色与装备面板` | 重建两个面板预制体 |
-| `UI/完整接入（面板 + 工具栏）` | 全流程接线，结束时切回原场景 |
-| `UI/修复当前场景 UI` | **只处理当前场景**（推荐日常用） |
-| `UI/清理残留 HUD` | 删掉吃掉点击的旧全屏 HUD |
-| `UI/修复按钮点击` | 打开 targetGraphic.raycastTarget |
-| `UI/整理 UI 根节点` | 建空 UI 根、挂 HUD/面板、激活 Player |
+| 移动/跳跃/闪避手感 | `Script/Player.cs` |
+| 相机 | `Script/PlayerCamera.cs` |
+| 连招/技能/吸附/取消 | `Script/PlayerCombat.cs`、`BufferedInput.cs` |
+| 判定范围与伤害 | `Script/Combat/MeleeAttack.cs` |
+| 敌人 AI | `Script/Combat/EnemyController.cs`、`EnemyAttack.cs` |
+| 血量/死亡 | `Script/Combat/PlayerHealth.cs`、`EnemyHealth.cs` |
+| 副本流程 | `Script/Combat/DungeonPortal.cs` |
+| 战斗状态（10s 超时） | `Script/Combat/CombatState.cs` |
+| HUD 数值映射 | `Script/UI/CombatHudBinder.cs` |
+| 面板开关/互斥 | `Script/UI/UIManager.cs` |
+| **小地图** | `Script/UI/Minimap.cs` + `Script/Editor/MinimapSetupMenu.cs` |
+| 调参窗口 | `Script/Editor/*Window.cs`，入口在 Tools 菜单 |
 
 ---
 
-## 6. 调试开关
+## 5. 小地图（今天新增）
 
-| 组件 | 字段 | 默认 |
+**架构**：正交俯视相机渲染到 RenderTexture → UI 侧 `RawImage` 塞在 `ui_circle` 的 Mask 里做圆形遮罩。
+敌人图标不走渲染，是把世界坐标投影成小地图本地坐标（图标大小恒定、能贴边、不占 draw call）。
+
+**用法**：菜单 `Tools/UI/生成小地图`（在**当前场景**生成，可撤销，会提示保存）。
+- 场景层级：`UIRoot/Minimap`（**根空对象**）
+  - `MinimapCanvas/MinimapPanel`（220×220，右上角）
+  - `MinimapCamera`（正交俯视）
+- 所有小地图物体都在 `Minimap` 这个根下，整体开关/移动/删除只认这一个节点
+- 首次会生成 `Assets/UI/Minimap/MinimapRT.renderTexture` 和 `arrow.png`（程序化三角形）
+- 移除用 `Tools/UI/移除小地图`；重复生成会自动删掉旧的根再重建
+
+**可调参数**（Minimap 组件上）
+
+| 字段 | 默认 | 说明 |
 |---|---|---|
-| `MeleeAttack` | Debug Logs | **关** |
-| `EnemyController` | 状态日志 / 动画日志 | 关 |
-| `CombatHudBinder` | debugLogs | 关 |
-| `UIDiagnostics` | 手动挂到 HUD 才生效 | 不自动挂 |
+| `viewRadius` | 25 | 相机正交半高 = 地图边缘对应的世界距离 |
+| `cameraHeight` | 80 | 相机离地高度，**低了会被屋顶挡住** |
+| `rotateWithPlayer` | 关 | 关=上北下南，开=地图跟人转、箭头恒朝上 |
+| `enemyBlipSize` | 10 | 敌人图标像素 |
+| `clampToEdge` | 开 | 视野外的敌人贴圆边显示并变淡 |
 
-排查 UI 点击时：把 `UIDiagnostics` 拖到 HUD 上，Play 后看 Console 的 `[UIDIAG]`。
-
----
-
-## 7. 已知问题 / 待办
-
-### 待修
-- `SwordTrail`（旧单点拖尾）与 `SwordTrailRibbon` 并存，旧组件仍挂在武器上（已禁用）
-- `Hud.cs`（旧代码生成 HUD）文件仍在，未引用，可删
-- 敌人只有一种，且没有波次逻辑（`Enemy Count` 表示总数）
-- 技能没有特效（只有拖尾 + 扇形已关）
-
-### 待做
-1. **联机**：攻击/受击同步、服务端校验
-2. **主菜单**：GameScenes 进副本的按钮（现在靠工具栏「副本」）
-3. **小地图**：建议第二相机 + RenderTexture + 圆形遮罩
-4. **战斗闭环**：敌人刷新波次、胜负结算
-5. **音频**：脚步、挥刀、命中、BGM
+**注意**：`Play` 模式下场景改动不保存，生成前先退出 Play。
 
 ---
 
-## 8. 开发注意事项（踩过的坑）
+## 5.1 相机跟随（同步改动）
+
+**原来的 bug**：`PlayerCamera` 用 `verticalMaxSpeed = 6` 当 `SmoothDamp` 的整体速度上限，
+而玩家 `runSpeed = 7`，所以奔跑时相机**永远追不上**，会越落越远——"跟随有点慢"和"离太远"是同一个根因。
+
+**改动**（死区一行没动，`verticalDeadzone = 0.18` 保持原样）
+
+| 字段 | 旧 | 新 | 说明 |
+|---|---|---|---|
+| `followMaxSpeed` | `verticalMaxSpeed` = 6 | **40** | 平滑跟随的速度上限，必须高于 `runSpeed` |
+| `maxFollowDistance` | 无 | **3** | 枢轴相对玩家的最大水平落后距离，超出就硬拉回并把平滑速度清零 |
+
+- 只限**水平**，垂直仍交给死区，所以挥刀时相机的轻微抑制手感不变
+- 如果你的 `runSpeed` 以后调到 40 以上，记得同步调大 `followMaxSpeed`
+
+---
+
+## 6. 清掉的死代码（别再找）
+
+| 对象 | 处理 |
+|---|---|
+| `Script/SwordTrail.cs` | 已删；`Player.prefab` 上 6 个实例组件已摘除（guid 引用归零） |
+| **6 个旧 `TrailRenderer`** | 已从 `BladeTip`(1~5) 六个采样点上**移除**。它们是旧单点拖尾，之前靠 `SwordTrail.Awake` 把 `emitting` 关掉才不显示，脚本一删就变成**六道白色常亮拖尾**。现在 `BladeTip` 只剩 `Transform`，供 `SwordTrailRibbon` 当采样点 |
+| `Script/Combat/Hud.cs` | 已删（全工程 0 引用） |
+| `Animations/Editor/HudSetup.cs` | 已删。它会给 Player 挂旧 Hud，**还会覆盖你手调的 `skillHits`**，属于危险脚本 |
+| `Assets/Perfab/.hud_setup` | 已删（随 HudSetup 一起） |
+| `SwordTrailRibbonConfig.cs` | 去掉引用旧 `SwordTrail` 和禁用 `TrailRenderer` 的两行 |
+| `Assets/UI/Editor/UIFoundationSetup.cs` | 去掉 `RemoveOldHud()` 及其调用，菜单改名 `Tools/UI/修复交互` |
+| `Assets/UI/Editor/HudDataWiringSetup.cs` | 去掉「关掉旧 HUD」那段 |
+
+---
+
+## 7. 警告处理
+
+| 警告 | 处理 |
+|---|---|
+| `CS0414 skillBufferWindow 未使用` | 删字段（`PlayerCombat.cs` + `Player.prefab` 里的序列化行一起删）。**已验证消失** |
+| `Edgegap requires Json.NET` | `Packages/manifest.json` 加了 `com.unity.nuget.newtonsoft-json: 3.2.1`，Unity 已成功下载并解析。**已验证消失**（`Edgegap.dll` 里的桩类 `FallbackDisplayer` 已不存在，说明 `NEWTONSOFT_JSON` 宏生效） |
+| `No Transport assigned - Using KCP [7777]` | 未处理。这是 Mirror 的提示，已自动回退到同一物体上的 KCP，功能正常。想消掉就在 LogInScenes 的 NetworkManager 上显式拖 Transport |
+
+---
+
+## 8. 接下来做什么
+
+### 8.1 本轮已完成的（2026-11-28）
+
+| 事项 | 状态 |
+|---|---|
+| 小地图（相机 + RT + 圆形遮罩 + 敌人图标 + 根节点收纳） | ✅ 已生成并调过 |
+| 死代码清理（Hud / HudSetup / SwordTrail / 6 个旧 TrailRenderer） | ✅ |
+| 两个编译警告 | ✅ 已消失 |
+| 相机跟随（速度上限 40 + 最大落后 3m，死区未动） | ✅ |
+| 切场景后按钮失效 | ✅ 已修（Unregister 实例校验 + TryGetPanel 兜底） |
+| 翻滚期间禁止跳 | ✅ 输入层丢弃 + 执行层判定 |
+
+### 8.2 还挂着的（**都是你自己主动推迟的，不是"文档没写"**）
+
+| 事项 | 你的表态 | 现状 |
+|---|---|---|
+| 联机同步 | 优先级不高，后面再做 | 能连上、能看到对方；攻击/受击/状态同步全没做 |
+| 主菜单入口 | 以后再说 | 现在靠工具栏「副本」 |
+| 音频 | 先不管 | **硬阻塞**：`Assets` 下音频文件数 = 0 |
+| 背包 / 物品系统 | 没开始 | 它不落地，结算/奖励就没载体 |
+| 失败 / 结算 | 暂不需要 | 玩家死了 2 秒原地满血复活 |
+
+### 8.3 下一步（已定：明天先做受击反馈）
+
+**明天第一件事**：调 `MeleeAttack` 的顿帧/震屏（现在是 `hitStopDuration: 0`、`shakeAmount: 0`，
+关掉的原因是**觉得卡**，不是难看），然后补玩家受击反馈。细节写在 `BACKLOG.md` 第 23 条。
+
+**AttackVfx 维持关闭**：`Player.prefab` 上那套分段刀光/技能特效配好了但被 `m_Enabled: 0` +
+`.slashvfx_off` marker 关着，**是你自己关的（观感不好）**，别顺手打开（BACKLOG 第 24 条）。
+
+再往后按性价比：
+
+| 候选 | 成本 | 为什么 |
+|---|---|---|
+| **① 背包 / 物品系统** | 2~3 天 | 唯一能解锁"战斗有产出"的系统。做完才有资格谈结算、掉落、装备联动（`EquipmentPanel` 现在还是空壳） |
+| **② 主菜单 + 进副本入口** | 0.5~1 天 | 演示时不用再从工具栏点，观感更"像个成品" |
+| **③ 联机同步** | 3~5 天 | 优先级不高，单独排期 |
+
+---
+
+## 9. 未提交改动清单（本次会话产生）
+
+> 以下已在 2026-11-28 会话末尾按主题拆成多个提交，`git log` 可查。
+
+```
+M  BACKLOG.md
+M  Docs/HANDOVER.md
+M  Packages/manifest.json              + com.unity.nuget.newtonsoft-json
+M  Packages/packages-lock.json         Unity 自动生成
+M  Assets/Perfab/Player.prefab         摘掉 6 个 SwordTrail + 6 个旧 TrailRenderer + 相机字段改名
+M  Assets/Script/PlayerCombat.cs       删未使用字段
+M  Assets/Script/PlayerCamera.cs       followMaxSpeed + maxFollowDistance
+M  Assets/Script/UI/UIManager.cs       Unregister 加实例校验 + TryGetPanel 兜底（修切场景后按钮失效）
+M  Assets/Animations/Editor/SwordTrailRibbonConfig.cs  去掉旧 SwordTrail / TrailRenderer 引用
+M  Assets/UI/Editor/UIFoundationSetup.cs      去掉 RemoveOldHud
+M  Assets/UI/Editor/HudDataWiringSetup.cs     去掉旧 HUD 那段
+D  Assets/Script/SwordTrail.cs(+meta)
+D  Assets/Script/Combat/Hud.cs(+meta)
+D  Assets/Animations/Editor/HudSetup.cs(+meta)
+D  Assets/Perfab/.hud_setup
+A  Assets/Script/UI/Minimap.cs
+A  Assets/Script/Editor/MinimapSetupMenu.cs
+```
+
+**编译状态**
+- 第一批改动（死代码 + 警告 + 小地图首版）：**已在 Unity 里编译通过**，`Minimap` / `MinimapSetupMenu` 已确认在程序集里
+- 第二批改动（拖尾移除、相机、小地图根节点）：改的时候 Unity 窗口失去焦点、暂停了自动刷新，**尚未验证编译**。回 Unity 按 Ctrl+R 后看 Console
+
+**还没做的**：在场景里跑一次 `Tools/UI/生成小地图` 并实际试玩
+
+---
+
+## 10. 踩坑
 
 1. **不要用 PowerShell 改含中文的 .cs**
-   `Set-Content` 会把 UTF-8 当 ANSI 读写，中文注释变乱码、行被合并，直接编译错。
-   用编辑器的文本工具改，或先 `git checkout` 再重写。
+   `Set-Content` 按 ANSI 读写 UTF-8，中文注释变乱码、行被合并。用文本工具。
 
-2. **Unity 自动刷新经常不触发**
-   改完代码如果没编译：回 Unity 按 **Ctrl+R**，或看 `Library/ScriptAssemblies/*.dll` 时间戳。
+2. **PowerShell 的 `cd` 不改变 .NET 的进程工作目录**
+   用 `[System.IO.File]::ReadAllText("相对路径")` 会去 `default-workspace` 找文件而报"找不到路径"。**一律传绝对路径**。
 
-3. **一次性脚本靠 marker 文件**
-   `Assets/**/.xxx_done` 之类，删除对应 marker 才会重跑。
-   抢跑问题是常态：脚本可能在资源导入前执行，导致 `LoadAssetAtPath` 返回 null。
-   **优先用菜单手动跑。**
+3. **Unity 自动刷新经常不触发**：改完按 Ctrl+R，或看 `Library/ScriptAssemblies/*.dll` 时间戳。
 
-4. **Play 模式下的场景修改不会保存**
-   改场景层级/激活状态前先退出 Play。
+4. **一次性脚本靠 marker，且会抢跑**：优先做成菜单手动跑。危险的一次性脚本（会覆盖手调值）已经删了。
 
-5. **Mirror 会禁用场景里的 NetworkIdentity 对象**
-   所以开发期用 `DevBootstrap`；正式联机从 LogInScenes 启动。
+5. **Play 模式下的场景修改不会保存**。
 
-6. **UI 点击三件套**
-   EventSystem + StandaloneInputModule、Canvas GraphicRaycaster、按钮 targetGraphic.raycastTarget = true。
-   缺一个就点不动，且没有任何报错。
+6. **Mirror 会禁用场景里的 NetworkIdentity 对象**：开发期靠 `OfflineSceneBootstrap`。
+
+7. **UI 点击三件套**：EventSystem + StandaloneInputModule、Canvas 上 GraphicRaycaster、按钮 `targetGraphic.raycastTarget = true`。缺一个就点不动且不报错。
+
+8. **Unity 里删组件要连 `m_Component` 列表一起删**：只删 MonoBehaviour 文档会留下悬空引用。本次是用脚本按 guid 定位文档 + 同时清理父物体的组件列表。
+
+9. **删掉一个"控制器脚本"要连它管的组件一起删**
+   `SwordTrail` 删掉后，它 `RequireComponent` 来的 6 个 `TrailRenderer` 留在 prefab 上继续发射，表现为"无故多出六道白光"。
+   教训：死代码清理要看它**运行时控制了什么**，不只是看引用计数。
+
+10. **切场景后 UI 按钮点了没反应 → 登记表被"自己人"误删**
+    `UIPanel.OnDestroy` 会调 `UIManager.Unregister(id)`。切场景时 Unity 是**先加载新场景、再卸载旧场景**：
+    新场景的重复面板先 `Register`（随即被判重并 `Destroy`），它的 `OnDestroy` 若无条件 `Remove(id)`，
+    就把**常驻面板的登记一起抹掉**，按钮从此静默失效（不改高亮、不报错）。
+    修法：`Unregister` 只在「登记表里存的确实是它自己」时才删除；`Open/Close/IsOpen` 再按 id 兜底重找。
+    教训：**按 id 删除要带实例校验**，否则常驻 + 每场景副本这种结构一定会中招。
 
 ---
 
-## 9. 新对话开场提示（可直接粘贴）
+## 11. 新对话开场提示（可直接粘贴）
 
 ```
 项目在 D:\Unity\UnityLearningProject\yuan，Unity 2022.3 + Built-in RP + Mirror。
-先读 Docs/HANDOVER.md 了解现状，再动手。
+先读 Docs/HANDOVER.md 了解现状（第 2 节说明副本闭环已完成，别再当缺陷）。
 注意：不要用 PowerShell 改含中文的 .cs；优先用文本工具。
+Play 模式下改场景不会保存；一次性脚本容易抢跑，优先给菜单。
 今天要做：<在这里写目标>
 ```

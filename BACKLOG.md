@@ -41,13 +41,17 @@ Mirror 有 `NetworkRoomManager` 和重连相关 API，当前完全没接。
 
 ## 角色与控制
 
-### 6. 缺落地 / 起跳动画 · P1
-Animator 里有个 `Jump` 状态，但没有对应的 Bool/Trigger 参数，`Player.cs` 也没驱动它。
+### 6. 缺落地 / 起跳动画 · ✅ 已完成（2026-11-28 复核，本条作废）
+> 原说法「Animator 没有参数、Player 没驱动、没有跳跃片段」**三条全错**。实际：
+> - `Player.cs` 驱动 `IsJump`(Trigger) + `IsGrounded`(Bool)，缺参数会打 warning
+> - `Assets/Test_Animations/` 里有 `Jump` / `Jump_Air` / `Jump_End` / `Jump_End_ZeroHeight` / `Jump_Loop`
+> - `KatanaController` 里有 `Jump` / `JumpAir` / `JumpLand` 三态，过渡链完整：
+>   `Locomotion --IsJump--> Jump --exitTime--> JumpAir --IsGrounded==false--> JumpLand --> Locomotion`
+>   另有 `Attack1/2/3 --> Jump`、`JumpLand --> Jump`（落地缓冲跳）
 
-- **需要**：`IsGrounded` 参数 + 起跳/下落/落地三个片段，或者用一条 Blend 控制
-- **前置**：现有 14 个片段里没有跳跃动作，得另外找
+### 7. 攻击 / 技能状态机未做 · ✅ 已完成（2026-11-28 复核）
+> `PlayerCombat` 已用 `CrossFadeInFixedTime` 驱动连招与技能，取消表、输入缓冲、吸附都已接。本条作废，保留仅为历史记录。
 
-### 7. 攻击 / 技能状态机未做 · P1
 14 个片段里 11 个是攻击、施法、死亡，目前一个都没接。
 
 - **建议**：只挑 `Great Sword` 那一套（Slash / Skill2 / Casting），风格统一
@@ -74,33 +78,19 @@ Animator 里有个 `Jump` 状态，但没有对应的 Bool/Trigger 参数，`Pla
 
 ## 动画与资源
 
-### 13. 申鹤的 Humanoid Avatar 是坏的 · P1（如果还要用申鹤）
-日志明确报错：
-
-```
-File 'Shenhe' has an invalid Avatar Rig Configuration.
-Found duplicate transform '親指０.L' for human bone 'Left Index Proximal' and 'LeftHand'
-```
-
-`親指０.L`（左手拇指根）被同时映射成左食指和左手掌，导致整个 Avatar 作废。
-
-- **修法 A**：在 Avatar Configure 里手动改这根骨的映射
-- **修法 B**：退回 Generic，走 MMD 的 `.vmd` 路线（这个模型本来就该这么用）
-
 ### 14. MMD 模型（.pmx）没有通用导入管线 · P2
 目前是手工用 Blender + mmd_tools 转，没有脚本化。如果后面还要导模之屋的模型，值得写个批处理。
 
 ### 15. 动作资源只用了 1/4 · P2
+> 2026-11-28 复核：实际是 **35 个** `.anim`（Test_Animations 28 + Animations/ChangLi 6 + Animations 1），不是 14 个。「只用了一部分」的结论不变。
+
 `Assets/Res` 里 14 个片段来自四个不同角色（Clown / Great Sword / King / Thief），混用会风格割裂。当前只该用 Great Sword 那套，其余 11 个闲置。
 
 ### 16. 材质是 Standard 而非卡通着色 · P2
-申鹤、千咲、长离都是 PBR Standard 材质，观感偏写实。二次元角色换 Toon / UTS 会好很多，但要处理描边、MatCap、光照衰减。
+千咲、长离都是 PBR Standard 材质，观感偏写实。二次元角色换 Toon / UTS 会好很多，但要处理描边、MatCap、光照衰减。
 
 ### 17. 贴图未压缩 / 未打图集 · P2
 `Assets/Models` 79 MB，贴图都是原始 PNG（2K/4K）。真要做包体优化，需要按平台压缩（ASTC/DXT）并控制 maxSize。
-
-### 18. 申鹤的 66 个 BlendShape 未使用 · P2
-表情系统完全没接。
 
 ---
 
@@ -119,6 +109,40 @@ git 不跟踪空目录，克隆下来只有一个孤立的 `.meta`，Unity 会�
 
 ### 22. 提交历史仍混有资源配置 · P3
 `chore(settings)` 类提交里夹着 Unity 自动生成的字段变化，理想状态应该更细。当前可接受。
+
+---
+
+## 下次开工第一件事（2026-11-28 记）
+
+### 23. 顿帧 / 震屏手感待调 + 玩家受击反馈缺失 · P0
+**当前状态**（`Player.prefab` 上 `MeleeAttack` 的实际值）：
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `hitStopDuration` | **0** | 顿帧被关掉了 |
+| `shakeAmount` | **0** | 震屏被关掉了 |
+| `sparkPrefab` | 有引用 | 命中火花还在播 |
+
+关掉的原因是**用起来觉得卡**，不是不好看。所以明天要调的是「时长/幅度」而不是「加不加」。
+
+- **怀疑点**：`HitStop` 是改 `Time.timeScale`，如果它和动画、输入缓冲、相机平滑共用同一时间轴，
+  哪怕 0.05s 也会让连招衔接"黏"一下。先看 `HitStop.cs` 的恢复方式（是否用 unscaled 计时、是否叠加）。
+- **调参区间建议**：`hitStopDuration` 0.02~0.04s、`hitStopScale` 0.05~0.15（别用 0，时间会真停）、`shakeAmount` 0.1~0.2
+- **只给重击/技能抖**：轻击不顿帧，避免三段连招每段都卡
+
+**另一半是空的**：玩家受击完全没有反馈。
+`PlayerHealth.TakeDamage()` 只做「扣血 + NotifyAction」；`DamagePopup` / `HitStop` / `CameraShake` 的调用点
+全在 `MeleeAttack` / `AttackHitbox` 里，只对敌人生效。建议补：
+
+- 受击震屏（弱于出刀）+ 极短顿帧
+- 角色闪红（可复用 `EnemyHealth` 的 MaterialPropertyBlock 写法）
+- 轻微击退 + 玩家伤害飘字
+- 可选：屏幕边缘红闪
+
+### 24. AttackVfx（分段刀光 / 技能特效）维持关闭 · 不做
+`Player.prefab` 上 `AttackVfx` 已配好 3 段 + 1 个技能，但 `m_Enabled: 0`，
+配合 `Assets/Perfab/.slashvfx_off` 这个 marker —— **是开发者主动关的，理由是观感不好**。
+不要再"顺手打开"它。如果以后要重做技能特效，应该是新做法，而不是把旧配置启用。
 
 ---
 

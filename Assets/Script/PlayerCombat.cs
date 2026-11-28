@@ -41,9 +41,6 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("允许在空中放技能")]
     private bool allowAirSkill;
 
-    [SerializeField, Min(0.01f), Tooltip("技能预输入窗口")]
-    private float skillBufferWindow = 0.2f;
-
     [SerializeField, Range(0f, 1f), Tooltip("技能播到多少进度后允许接攻击 1（取消技能后摇）")]
     private float attackFromSkillAt = 0.65f;
 

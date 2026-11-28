@@ -4,9 +4,10 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// 一次性：给 CombatHud 预制体挂上数据绑定组件，关掉旧 HUD，
+/// 一次性：给 CombatHud 预制体挂上数据绑定组件，
 /// 并把 HUD 放进 BossArena（方便直接在该场景 Play 测试）。
 /// 删除 Assets/UI/.hud_data 可重跑。
+/// 注：原来第 2 步「关掉 Player 上旧的代码生成 Hud」已随 Hud.cs 一起删除。
 /// </summary>
 [InitializeOnLoad]
 public static class HudDataWiringSetup
@@ -38,27 +39,6 @@ public static class HudDataWiringSetup
 
                 PrefabUtility.SaveAsPrefabAsset(contents, HudPrefab);
                 Debug.Log("[HUD] 数据绑定组件已挂到 CombatHud");
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(contents);
-            }
-        }
-
-        // 2) 关掉 Player 上旧的代码生成 HUD（避免两套血条同时显示）
-        if (File.Exists(PlayerPrefab))
-        {
-            var contents = PrefabUtility.LoadPrefabContents(PlayerPrefab);
-            try
-            {
-                var oldHud = contents.GetComponent<Hud>();
-                if (oldHud != null && oldHud.enabled)
-                {
-                    oldHud.enabled = false;
-                    Debug.Log("[HUD] 旧 HUD 组件已禁用");
-                }
-
-                PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefab);
             }
             finally
             {

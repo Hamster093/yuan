@@ -82,9 +82,7 @@ public static class SwordTrailRibbonConfig
             so.FindProperty("emitDuringSkills").boolValue = true;
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            // 关掉旧的单点 TrailRenderer 和 SwordTrail
-            if (weapon.TryGetComponent<TrailRenderer>(out var oldTrail)) oldTrail.enabled = false;
-            if (weapon.TryGetComponent<SwordTrail>(out var oldSwordTrail)) oldSwordTrail.enabled = false;
+            // 旧的单点 TrailRenderer 已经从 prefab 上移除，这里不再需要关它
 
             PrefabUtility.SaveAsPrefabAsset(contents, PlayerPath);
 

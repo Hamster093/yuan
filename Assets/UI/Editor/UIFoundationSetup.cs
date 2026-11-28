@@ -6,8 +6,8 @@ using UnityEngine.EventSystems;
 /// <summary>
 /// 一次性：修复 UI 点击链路。
 /// 1) 给 HUD 预制体加 EventSystem + CursorManager（没 EventSystem 时 UI 根本收不到点击）
-/// 2) 删掉 Player 上旧的代码生成 HUD（会盖在新 HUD 前面）
-/// 菜单：Tools/UI/修复交互与清理旧HUD
+/// 菜单：Tools/UI/修复交互
+/// 注：原第 2 步「删 Player 上旧的代码生成 Hud」已随 Hud.cs 一起删除。
 /// </summary>
 public static class UIFoundationSetup
 {
@@ -15,15 +15,14 @@ public static class UIFoundationSetup
     const string PlayerPath = "Assets/Perfab/Player.prefab";
     const string Marker = "Assets/UI/.ui_foundation";
 
-    [MenuItem("Tools/UI/修复交互与清理旧HUD")]
+    [MenuItem("Tools/UI/修复交互")]
     public static void Run()
     {
         SetupHud();
-        RemoveOldHud();
 
         File.WriteAllText(Marker, "done");
         AssetDatabase.ImportAsset(Marker);
-        Debug.Log("[UI] 交互修复完成：EventSystem + CursorManager，旧 HUD 已删除");
+        Debug.Log("[UI] 交互修复完成：EventSystem + CursorManager");
     }
 
     [InitializeOnLoad]
@@ -59,28 +58,6 @@ public static class UIFoundationSetup
             }
 
             PrefabUtility.SaveAsPrefabAsset(contents, HudPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(contents);
-        }
-    }
-
-    static void RemoveOldHud()
-    {
-        if (!File.Exists(PlayerPath)) return;
-
-        var contents = PrefabUtility.LoadPrefabContents(PlayerPath);
-        try
-        {
-            var oldHud = contents.GetComponent<Hud>();
-            if (oldHud != null)
-            {
-                Object.DestroyImmediate(oldHud, true);
-                Debug.Log("[UI] 旧的代码生成 HUD 已从 Player 删除");
-            }
-
-            PrefabUtility.SaveAsPrefabAsset(contents, PlayerPath);
         }
         finally
         {

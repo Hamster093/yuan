@@ -23,8 +23,12 @@ public sealed class PlayerCamera : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("水平死区：目标左右移动在这个范围内不跟（米）")]
     private float horizontalDeadzone;
 
-    [SerializeField, Min(0f), Tooltip("蹲下/挥刀导致的高度变化，用更大的死区吸收")]
-    private float verticalMaxSpeed = 6f;
+    [SerializeField, Min(0f), Tooltip("平滑跟随的速度上限（米/秒）。要高于角色奔跑速度，否则跑起来相机永远追不上")]
+    private float followMaxSpeed = 40f;
+
+    [Header("Follow Limit")]
+    [SerializeField, Min(0f), Tooltip("枢轴允许落在玩家身后的最大水平距离（米）。0 = 不限位")]
+    private float maxFollowDistance = 3f;
 
     [Header("Orbit")]
     [SerializeField, Min(0.1f), Tooltip("相机到枢轴点的距离")]
@@ -126,12 +130,14 @@ public sealed class PlayerCamera : MonoBehaviour
 
         if (followSmoothTime > 0f)
         {
-            _smoothedPivot = Vector3.SmoothDamp(_smoothedPivot, desired, ref _pivotVelocity, followSmoothTime, verticalMaxSpeed, dt);
+            _smoothedPivot = Vector3.SmoothDamp(_smoothedPivot, desired, ref _pivotVelocity, followSmoothTime, followMaxSpeed, dt);
         }
         else
         {
             _smoothedPivot = desired;
         }
+
+        if (maxFollowDistance > 0f) ClampPivotLag(rawPivot);
 
         Quaternion orbit = Quaternion.Euler(_pitch, _yaw, 0f);
         Vector3 offset = orbit * Vector3.back * distance;
@@ -139,6 +145,26 @@ public sealed class PlayerCamera : MonoBehaviour
         if (avoidWalls) offset = ResolveCollision(_smoothedPivot, offset);
 
         transform.SetPositionAndRotation(_smoothedPivot + offset, orbit);
+    }
+
+    /// <summary>
+    /// 跟随距离上限：高速跑动时平滑会把枢轴拖在身后，
+    /// 这里做硬性限位，保证相机不会被越落越远。
+    /// 只限水平（垂直交给死区），限位后清掉平滑速度，避免到位了还在往回冲。
+    /// </summary>
+    private void ClampPivotLag(Vector3 rawPivot)
+    {
+        Vector3 delta = _smoothedPivot - rawPivot;
+        delta.y = 0f;
+
+        float lag = delta.magnitude;
+        if (lag <= maxFollowDistance) return;
+
+        Vector3 clamped = rawPivot + delta / lag * maxFollowDistance;
+        clamped.y = _smoothedPivot.y;   // 垂直方向保持原样，不破坏死区手感
+
+        _smoothedPivot = clamped;
+        _pivotVelocity = Vector3.zero;
     }
 
     /// <summary>

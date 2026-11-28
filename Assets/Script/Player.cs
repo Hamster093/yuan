@@ -233,12 +233,22 @@ public sealed class Player : NetworkBehaviour
 
         Vector3 wishDirection = ReadWishDirection();
 
-        // 闪避任何时候都能接（技能期间也可以），跳跃会被独占动作挡住
+        // 闪避任何时候都能接（技能期间也可以），跳跃会被独占动作挡住；
+        // 反过来，翻滚期间不允许跳（见下面的输入拦截与 UpdateVerticalVelocity 的判定）
         if (_input.TryConsume(InputAction.Dodge, out _)) TryStartDodge(wishDirection);
 
         if (!ActionsBlocked)
         {
-            if (_input.TryConsume(InputAction.Jump, out _)) _jumpRequestedAt = Time.time;
+            if (IsDodging)
+            {
+                // 翻滚过程中不允许跳：按下的跳跃直接丢弃，不进缓冲，
+                // 避免翻滚刚结束时被残留的缓冲补一次起跳
+                _input.TryConsume(InputAction.Jump, out _);
+            }
+            else if (_input.TryConsume(InputAction.Jump, out _))
+            {
+                _jumpRequestedAt = Time.time;
+            }
         }
 
         if (IsDodging)
@@ -505,7 +515,9 @@ public sealed class Player : NetworkBehaviour
         bool withinCoyote = Time.time - _lastGroundedAt <= coyoteTime;
         bool hasBufferedJump = Time.time - _jumpRequestedAt <= jumpBuffer;
 
-        if (withinCoyote && hasBufferedJump)
+        // 翻滚期间即使有缓冲的跳跃也不起跳：
+        // 缓冲窗口 0.1s 比输入拦截更早，可能夹着翻滚开始前按下的那一次
+        if (withinCoyote && hasBufferedJump && !IsDodging)
         {
             _jumpRequestedAt = float.NegativeInfinity;
             _lastGroundedAt = float.NegativeInfinity; // 同一次落地不能被消费两次

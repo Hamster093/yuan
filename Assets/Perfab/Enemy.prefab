@@ -1188,7 +1188,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f373ea99f3d33748b4a3a3fa4d6c6ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxHealth: 2000
+  maxHealth: 200
   staggerTime: 0.35
   deathLinger: 2.5
   flashIntensity: 6

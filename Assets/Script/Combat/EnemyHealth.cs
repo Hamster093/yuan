@@ -15,7 +15,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     [SerializeField, Tooltip("受击时闪白的强度")]
     private float flashIntensity = 6f;
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     public event Action<float, float> HealthChanged;
     public event Action Died;
@@ -45,6 +45,16 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
         _renderers = GetComponentsInChildren<Renderer>(true);
         _block = new MaterialPropertyBlock();
         _baseColors = new Color[_renderers.Length];
+    }
+
+    private void OnEnable()
+    {
+        EnemyRegistry.Register(this);
+    }
+
+    private void OnDisable()
+    {
+        EnemyRegistry.Unregister(this);
     }
 
     private void Start()

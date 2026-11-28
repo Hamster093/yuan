@@ -49,7 +49,7 @@ public sealed class DungeonPortal : MonoBehaviour
     [SerializeField, Tooltip("离开副本时加载的场景名（要加进 Build Settings）")]
     private string exitSceneName = "GameScenes";
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     private State _state = State.Ready;
     private Transform _player;
@@ -57,6 +57,14 @@ public sealed class DungeonPortal : MonoBehaviour
     private bool _promptVisible;
 
     public State CurrentState => _state;
+
+    /// <summary>本次副本的怪物总数。</summary>
+    public int TotalEnemies => enemyCount;
+
+    /// <summary>还活着的怪物数量。</summary>
+    public int RemainingEnemies => _alive.Count;
+
+    public bool IsFighting => _state == State.Fighting;
 
     private void Awake()
     {

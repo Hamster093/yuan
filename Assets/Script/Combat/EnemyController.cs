@@ -106,7 +106,7 @@ public sealed class EnemyController : MonoBehaviour
     private RuntimeAnimatorController animatorController;
 
     [SerializeField, InspectorName("动画日志"), Tooltip("打印攻击时的动画状态与片段信息")]
-    private bool debugAnimLogs = true;
+    private bool debugAnimLogs;
 
     [SerializeField, InspectorName("动画混合平滑"), Min(1f), Tooltip("移动方向混合的平滑速度，越大越跟手、越小越柔和")]
     private float moveBlendSharpness = 8f;

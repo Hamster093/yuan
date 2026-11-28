@@ -1,0 +1,229 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// UI 管理器：统一注册/开关面板，处理全屏面板互斥与 ESC 关闭。
+/// 面板之间不互相引用，只通过 id 开关，方便后续加背包、角色、商店等界面。
+/// </summary>
+[DefaultExecutionOrder(-100)]
+public sealed class UIManager : MonoBehaviour
+{
+    public static UIManager Instance { get; private set; }
+
+    [SerializeField, Tooltip("按 ESC 时关闭最上层全屏面板")]
+    private bool closeTopOnEscape = true;
+
+    [SerializeField] private KeyCode escapeKey = KeyCode.Escape;
+
+    [SerializeField] private bool debugLogs;
+
+    private readonly Dictionary<string, UIPanel> _panels = new Dictionary<string, UIPanel>();
+    private readonly List<UIPanel> _openStack = new List<UIPanel>();
+
+    /// <summary>已登记的面板 id（排查用）。</summary>
+    public IEnumerable<string> RegisteredIds => _panels.Keys;
+
+    /// <summary>当前是否有全屏面板打开（可用来暂停玩家输入）。</summary>
+    public bool HasFullscreenOpen
+    {
+        get
+        {
+            foreach (var panel in _openStack)
+            {
+                if (panel != null && panel.IsFullscreen) return true;
+            }
+
+            return false;
+        }
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            // 只销毁这个重复组件，别把整个 HUD 根节点干掉
+            Destroy(this);
+            return;
+        }
+
+        Instance = this;
+
+        EnsureInteraction();
+    }
+
+    /// <summary>确保场景里有且只有一个 EventSystem，并挂上光标管理器。</summary>
+    private void EnsureInteraction()
+    {
+        var systems = FindObjectsOfType<UnityEngine.EventSystems.EventSystem>();
+
+        // 场景里可能已经有一份（HUD 预制体里自带），只保留一个
+        for (int i = 1; i < systems.Length; i++)
+        {
+            if (systems[i] != null) Destroy(systems[i].gameObject);
+        }
+
+        if (systems.Length == 0)
+        {
+            var eventSystem = new GameObject("EventSystem");
+            eventSystem.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            eventSystem.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+            DontDestroyOnLoad(eventSystem);
+        }
+        else
+        {
+            // 已有 EventSystem 但没有输入模块时补一个，否则 UI 永远收不到点击
+            var target = systems[0];
+            if (target.GetComponent<UnityEngine.EventSystems.BaseInputModule>() == null)
+            {
+                target.gameObject.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+            }
+        }
+
+        if (GetComponent<CursorManager>() == null)
+        {
+            gameObject.AddComponent<CursorManager>();
+        }
+    }
+
+    private void Update()
+    {
+        if (!closeTopOnEscape) return;
+        if (!Input.GetKeyDown(escapeKey)) return;
+
+        CloseTop();
+    }
+
+    private void Start()
+    {
+        // 场景里可能存在未激活的面板（Awake 不会跑），这里统一登记
+        foreach (var panel in FindObjectsOfType<UIPanel>(true))
+        {
+            Register(panel);
+        }
+
+        foreach (var panel in _panels.Values)
+        {
+            if (panel != null && panel.StartHidden && panel.gameObject.activeSelf)
+            {
+                panel.gameObject.SetActive(false);
+            }
+        }
+
+        if (debugLogs) Debug.Log($"[UI] 启动登记完成，共 {_panels.Count} 个面板");
+    }
+
+    // ---------------------------------------------------------------- 注册
+
+    public void Register(UIPanel panel)
+    {
+        if (panel == null) return;
+
+        if (_panels.TryGetValue(panel.PanelId, out var existing))
+        {
+            if (existing == panel) return;
+
+            // 已有同 id 的常驻面板：销毁新来的那份，避免场景切换后叠两层
+            if (existing != null)
+            {
+                if (debugLogs) Debug.Log($"[UI] {panel.PanelId} 已存在，销毁重复实例");
+
+                _openStack.Remove(panel);
+                Destroy(panel.gameObject);
+                return;
+            }
+        }
+
+        _panels[panel.PanelId] = panel;
+
+        if (debugLogs) Debug.Log($"[UI] 注册面板 {panel.PanelId}");
+    }
+
+    public void Unregister(UIPanel panel)
+    {
+        if (panel == null) return;
+
+        _panels.Remove(panel.PanelId);
+        _openStack.Remove(panel);
+    }
+
+    // ---------------------------------------------------------------- 开关
+
+    public void Open(string panelId)
+    {
+        if (!_panels.TryGetValue(panelId, out var panel) || panel == null) return;
+
+        // 全屏面板互斥：先关掉其他全屏的
+        if (panel.IsFullscreen)
+        {
+            CloseAllFullscreen(except: panel);
+        }
+
+        panel.Open();
+
+        _openStack.Remove(panel);
+        _openStack.Add(panel);
+
+        if (debugLogs) Debug.Log($"[UI] 打开 {panelId}");
+    }
+
+    public void Close(string panelId)
+    {
+        if (!_panels.TryGetValue(panelId, out var panel) || panel == null) return;
+
+        panel.Close();
+        _openStack.Remove(panel);
+
+        if (debugLogs) Debug.Log($"[UI] 关闭 {panelId}");
+    }
+
+    public void Toggle(string panelId)
+    {
+        if (IsOpen(panelId)) Close(panelId);
+        else Open(panelId);
+    }
+
+    public bool IsOpen(string panelId)
+    {
+        return _panels.TryGetValue(panelId, out var panel) && panel != null && panel.gameObject.activeSelf;
+    }
+
+    /// <summary>关闭最上层打开的面板（ESC 用）。</summary>
+    public void CloseTop()
+    {
+        for (int i = _openStack.Count - 1; i >= 0; i--)
+        {
+            var panel = _openStack[i];
+            if (panel == null)
+            {
+                _openStack.RemoveAt(i);
+                continue;
+            }
+
+            Close(panel.PanelId);
+            return;
+        }
+    }
+
+    public void CloseAll()
+    {
+        for (int i = _openStack.Count - 1; i >= 0; i--)
+        {
+            var panel = _openStack[i];
+            if (panel != null) panel.Close();
+        }
+
+        _openStack.Clear();
+    }
+
+    private void CloseAllFullscreen(UIPanel except)
+    {
+        for (int i = _openStack.Count - 1; i >= 0; i--)
+        {
+            var panel = _openStack[i];
+            if (panel == null || panel == except || !panel.IsFullscreen) continue;
+
+            panel.Close();
+            _openStack.RemoveAt(i);
+        }
+    }
+}

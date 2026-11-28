@@ -40,7 +40,7 @@ public sealed class AttackHitbox : MonoBehaviour
     [SerializeField, Tooltip("命中火花，留空则不生成")]
     private GameObject sparkPrefab;
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     private BoxCollider _box;
     private PlayerCombat _combat;

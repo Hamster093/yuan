@@ -251,9 +251,18 @@ public sealed class PlayerCombat : MonoBehaviour
         // 先记录按键，统一进缓冲
         if (_input != null)
         {
-            if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
-            if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
-            if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
+            // 鼠标在 UI 上时不响应攻击/技能，避免点按钮顺带打出一刀
+            if (!IsPointerBlockedByUI())
+            {
+                if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
+                if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
+                if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
+            }
+            else
+            {
+                // 正在点 UI：把已经缓冲的攻击意图丢掉
+                _input.Clear();
+            }
         }
 
         // 技能期间基本独占，但后段允许接攻击 1
@@ -307,6 +316,18 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (attacking) UpdateTargetTracking();
         if (attacking) UpdateDash();
+    }
+
+    /// <summary>光标停在 UI 上（或面板打开）时为真，此时忽略攻击/技能输入。</summary>
+    private static bool IsPointerBlockedByUI()
+    {
+        if (UIManager.Instance != null && UIManager.Instance.HasFullscreenOpen) return true;
+
+        // 光标锁定时不可能是点在 UI 上
+        if (Cursor.lockState == CursorLockMode.Locked) return false;
+
+        var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+        return eventSystem != null && eventSystem.IsPointerOverGameObject();
     }
 
     /// <summary>缓冲里的技能能不能放：地面 / 不在闪避 / 攻击中需过取消门槛。</summary>
@@ -419,6 +440,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private void PlaySkill(int index)
     {
+        CombatState.NotifyAction();
+
         animator.CrossFadeInFixedTime("Skill" + index, crossFadeDuration, 0);
 
         // 技能同样锁定目标并转向
@@ -481,6 +504,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private void PlayAttack(int index, float fade)
     {
+        CombatState.NotifyAction();
+
         animator.CrossFadeInFixedTime(AttackStatePrefix + (index + 1), fade, 0);
 
         _attackElapsed = 0f;

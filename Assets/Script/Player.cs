@@ -159,8 +159,8 @@ public sealed class Player : NetworkBehaviour
 
     public override void OnStartLocalPlayer()
     {
+        // 光标锁定的唯一负责人是 CursorManager，这里不再抢
         SetCameraRigActive(true);
-        LockCursor(true);
     }
 
     private void SetCameraRigActive(bool active)
@@ -201,14 +201,7 @@ public sealed class Player : NetworkBehaviour
         ResolveGroundedParameter();
         ResolveDodgeParameter();
 
-        // 本地玩家默认锁定并隐藏指针，避免点击穿透到编辑器/桌面
-        if (IsLocallyControlled) LockCursor(true);
-    }
-
-    private static void LockCursor(bool locked)
-    {
-        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
-        Cursor.visible = !locked;
+        // 光标由 CursorManager 统一管理（按住 Alt 释放），玩家不再抢占
     }
 
     private void Update()
@@ -219,12 +212,6 @@ public sealed class Player : NetworkBehaviour
         UpdateAnimator();
         UpdateRootMotionState();
         _lastPosition = transform.position;
-
-        // 点一下游戏窗口就重新锁定指针：Alt+Tab 或点回编辑器后会自动恢复
-        if (IsLocallyControlled && Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
-        {
-            LockCursor(true);
-        }
     }
 
     private void UpdateRootMotionState()

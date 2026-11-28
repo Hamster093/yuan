@@ -17,7 +17,7 @@ public sealed class SlashArc : MonoBehaviour
 
     [SerializeField] private Color color = new Color(0.75f, 0.9f, 1f, 1f);
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     private Mesh _mesh;
     private MeshRenderer _renderer;

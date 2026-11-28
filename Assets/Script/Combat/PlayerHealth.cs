@@ -12,7 +12,7 @@ public sealed class PlayerHealth : MonoBehaviour, IDamageable
     [SerializeField, Tooltip("死亡后多久在出生点重生")]
     private float respawnDelay = 2f;
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     public event Action<float, float> HealthChanged;   // (current, max)
     public event Action Died;
@@ -50,6 +50,9 @@ public sealed class PlayerHealth : MonoBehaviour, IDamageable
 
         _current = Mathf.Max(0f, _current - damage);
         _invulnerableUntil = Time.time + invulnerableTime;
+
+        // 挨打也算战斗行为，HUD 会重新出现
+        CombatState.NotifyAction();
 
         HealthChanged?.Invoke(_current, maxHealth);
 

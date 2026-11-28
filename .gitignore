@@ -58,7 +58,7 @@ desktop.ini
 /[Aa]ssets/**/.slashvfx_*
 /[Aa]ssets/**/.hitbox_*
 /[Aa]ssets/**/.hit_feedback
-/[Aa]ssets/**/.hud_setup
+/[Aa]ssets/**/.hud_*
 /[Aa]ssets/**/.lockon_*
 /[Aa]ssets/**/.dash_*
 /[Aa]ssets/**/.enemy_*
@@ -67,3 +67,6 @@ desktop.ini
 /[Aa]ssets/**/.dungeon_*
 /[Aa]ssets/**/.attackpool_*
 /MirrorExamplesPipelineConverted.txt
+
+# 系统中文字体（仅本地开发，注意授权）
+/[Aa]ssets/UI/Fonts/

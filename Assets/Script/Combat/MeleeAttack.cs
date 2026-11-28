@@ -95,7 +95,8 @@ public sealed class MeleeAttack : MonoBehaviour
         public int damage = 15;
     }
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField, Tooltip("调试日志：正式场景建议关闭，避免刷屏")]
+    private bool debugLogs;
 
     /// <summary>伤害结算的进度，供连招判定"至少要等到出伤害之后才能接下一段"。</summary>
     public float HitProgress => hitAt;
@@ -294,72 +295,19 @@ public sealed class MeleeAttack : MonoBehaviour
                       $"前移 {hit.forwardOffset:0.0}  命中 {count}  范围内碰撞体 {hits.Length}");
 
             LogNearestEnemy(origin, forward);
-            LogGeometry(hits, origin, forward, maxReach, halfAngleTan);
         }
     }
 
-    /// <summary>诊断：最近的敌人有多远、在什么角度。</summary>
+    /// <summary>诊断：最近的敌人有多远（走登记表，不扫描全场）。</summary>
     private void LogNearestEnemy(Vector3 origin, Vector3 forward)
     {
-        EnemyHealth nearest = null;
-        float best = float.MaxValue;
-
-        foreach (var enemy in FindObjectsOfType<EnemyHealth>())
-        {
-            if (enemy == null || enemy.IsDead) continue;
-
-            float distance = Vector3.Distance(origin, enemy.transform.position);
-            if (distance >= best) continue;
-
-            best = distance;
-            nearest = enemy;
-        }
-
-        if (nearest == null)
-        {
-            Debug.Log("[MELEE] 场景里没有存活的敌人");
-            return;
-        }
+        var nearest = EnemyRegistry.FindNearest(origin, 999f);
+        if (nearest == null) return;
 
         Vector3 to = nearest.transform.position - origin;
         to.y = 0f;
 
-        Debug.Log($"[MELEE] 最近敌人 {nearest.name} 距离 {best:0.00}m 夹角 {Vector3.Angle(forward, to):0}°");
-    }
-
-    /// <summary>诊断：把范围内的碰撞体逐个打印出来，说明为什么命中/没命中。</summary>
-    private void LogGeometry(Collider[] hits, Vector3 origin, Vector3 forward, float maxReach, float halfAngleTan)
-    {
-        int shown = 0;
-
-        foreach (var other in hits)
-        {
-            if (shown >= 6) break;
-            if (other.transform.IsChildOf(transform)) continue;
-
-            shown++;
-
-            var damageable = other.GetComponentInParent<IDamageable>();
-
-            Vector3 to = other.bounds.center - origin;
-            to.y = 0f;
-
-            float extents = other.bounds.extents.magnitude;
-            float along = Vector3.Dot(to, forward);
-            float lateral = (to - forward * along).magnitude;
-            float allowed = float.IsPositiveInfinity(halfAngleTan)
-                ? float.PositiveInfinity
-                : halfAngleTan * Mathf.Max(along, 0f) + extents;
-
-            string reason = "命中";
-            if (damageable == null) reason = "不是可受击对象";
-            else if (along < -0.3f) reason = "在背后";
-            else if (along - extents > maxReach) reason = "太远";
-            else if (lateral > allowed) reason = "超出扇形";
-
-            Debug.Log($"[MELEE-GEO] {other.name} 受击={damageable != null} 沿前={along:0.00} " +
-                      $"横向={lateral:0.00} 允许={allowed:0.00} 包围盒={extents:0.00} → {reason}");
-        }
+        Debug.Log($"[MELEE] 最近敌人 {nearest.name} 距离 {to.magnitude:0.00}m 夹角 {Vector3.Angle(forward, to):0}°");
     }
 
     /// <summary>在命中点生成火花，朝向随机化避免每次一模一样。</summary>

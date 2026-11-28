@@ -15,7 +15,7 @@ public sealed class EnemyAttack : MonoBehaviour
     [SerializeField, Tooltip("只打这一层，默认全部")]
     private LayerMask targetMask = ~0;
 
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     /// <summary>由 EnemyController 在攻击动画的指定进度调用。</summary>
     public void Strike()

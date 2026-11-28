@@ -44,7 +44,7 @@ public sealed class ChangLiController : MonoBehaviour
     [SerializeField] private float groundedStickVelocity = -2f;
 
     [Header("Debug")]
-    [SerializeField] private bool debugLogs = true;
+    [SerializeField] private bool debugLogs;
 
     public Animator Animator { get; private set; }
     public CharacterController Controller { get; private set; }

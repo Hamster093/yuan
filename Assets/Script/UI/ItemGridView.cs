@@ -55,6 +55,9 @@ public sealed class ItemGridView : MonoBehaviour
 
     public Sprite FallbackSprite => fallbackSprite;
 
+    /// <summary>格子的父节点（用于运行时补滚动）。</summary>
+    public RectTransform ContentRoot => content != null ? content : (RectTransform)transform;
+
     public int SelectedIndex { get; private set; } = -1;
 
     /// <summary>

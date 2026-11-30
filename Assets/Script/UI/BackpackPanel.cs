@@ -42,8 +42,9 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         else Build();
 
         BindTabs();
-        EnsureGoldText();
         ResolveSceneData();
+
+        if (_backpackGrid != null) EnsureScroll(_backpackGrid);
 
         if (wallet == null) wallet = FindObjectOfType<PlayerWallet>(true);
         if (wallet != null) wallet.Changed += OnGoldChanged;
@@ -79,6 +80,26 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         }
 
         RefreshCapacity();
+    }
+
+    /// <summary>背包区域只露出 5 格是因为高度被裁掉，补一个纵向滚动。</summary>
+    private static void EnsureScroll(ItemGridView grid)
+    {
+        var area = grid.transform as RectTransform;
+        if (area == null || area.GetComponent<ScrollRect>() != null) return;
+
+        var content = grid.ContentRoot;
+        if (content == null) return;
+
+        var scroll = area.gameObject.AddComponent<ScrollRect>();
+        scroll.viewport = area;
+        scroll.content = content;
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 40f;
+
+        Debug.Log($"[BAG] 已给 {area.name} 补上纵向滚动");
     }
 
     private static Inventory FindSceneInventory(string name)
@@ -194,7 +215,7 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         if (_backpackGrid != null) _backpackGrid.SetInventory(backpack);
 
         _capacityText = FindText(body, "Capacity");
-        _goldText = FindText(body, "Gold");
+        _goldText = FindText(body, "Icon");
         _dragGhost = FindImage(body, "DragGhost");
 
         var trash = FindButton(body, "Trash", "TrashButton");

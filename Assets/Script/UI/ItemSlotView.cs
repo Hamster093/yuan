@@ -3,7 +3,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// 单个物品格子：显示图标/数量/选中圈，并把点击与拖拽转发给窗口。
+/// 单个物品格子：显示图标/数量/选中圈/已装备头像，并把左右键点击与拖拽转发给宿主。
 /// 自己不存数据、不查背包，只负责「这一格长什么样」。
 /// </summary>
 public sealed class ItemSlotView : MonoBehaviour,
@@ -12,6 +12,7 @@ public sealed class ItemSlotView : MonoBehaviour,
     [SerializeField] private Image background;
     [SerializeField] private Image icon;
     [SerializeField] private Image selectionRing;
+    [SerializeField] private Image equippedBadge;
     [SerializeField] private Text countText;
 
     public int Index { get; private set; } = -1;
@@ -25,16 +26,17 @@ public sealed class ItemSlotView : MonoBehaviour,
     }
 
     /// <summary>运行时创建的格子用它接线（编辑器里则是序列化赋值）。</summary>
-    public void BindParts(Image backgroundImage, Image iconImage, Image ring, Text text)
+    public void BindParts(Image backgroundImage, Image iconImage, Image ring, Image badge, Text text)
     {
         background = backgroundImage;
         icon = iconImage;
         selectionRing = ring;
+        equippedBadge = badge;
         countText = text;
     }
 
     /// <summary>刷新显示。count ≤ 0 表示空格子。</summary>
-    public void Show(Sprite sprite, Color color, int count, bool selected)
+    public void Show(Sprite sprite, Color color, int count, bool selected, bool equipped = false, Sprite badge = null)
     {
         if (icon != null)
         {
@@ -47,6 +49,12 @@ public sealed class ItemSlotView : MonoBehaviour,
         {
             countText.enabled = count > 0;
             countText.text = count > 0 ? FormatCount(count) : string.Empty;
+        }
+
+        if (equippedBadge != null)
+        {
+            equippedBadge.enabled = equipped && count > 0;
+            if (badge != null) equippedBadge.sprite = badge;
         }
 
         SetSelected(selected);
@@ -69,6 +77,12 @@ public sealed class ItemSlotView : MonoBehaviour,
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (eventData.button == PointerEventData.InputButton.Right)
+        {
+            Owner?.Host?.RightClickSlot(Owner, Index, eventData);
+            return;
+        }
+
         Owner?.Host?.ClickSlot(Owner, Index);
     }
 

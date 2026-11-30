@@ -8,6 +8,9 @@ public interface IItemGridHost
 {
     void ClickSlot(ItemGridView view, int index);
 
+    /// <summary>右键：通常用来弹"装备/卸下"菜单。</summary>
+    void RightClickSlot(ItemGridView view, int index, PointerEventData eventData);
+
     void BeginDrag(ItemGridView view, int index, PointerEventData eventData);
 
     void DragTo(PointerEventData eventData);

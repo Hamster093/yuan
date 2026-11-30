@@ -18,6 +18,11 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
     [SerializeField, Tooltip("金币显示；留空会自动在场景里找")]
     private PlayerWallet wallet;
 
+    [SerializeField, Tooltip("装备栏；留空会自动在场景里找")]
+    private PlayerEquipment equipment;
+
+    private GameObject _popup;
+
     private ItemGridView _warehouseGrid;
     private ItemGridView _backpackGrid;
     private Text _capacityText;
@@ -48,6 +53,9 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
         if (wallet == null) wallet = FindObjectOfType<PlayerWallet>(true);
         if (wallet != null) wallet.Changed += OnGoldChanged;
+
+        if (equipment == null) equipment = FindObjectOfType<PlayerEquipment>(true);
+        ApplyEquipmentToGrids();
 
         RefreshGold();
         LogBinding();
@@ -396,6 +404,8 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
     public void ClickSlot(ItemGridView view, int index)
     {
+        ClosePopup();
+
         if (view == null || view.Inventory == null || view.Inventory.GetStack(index) == null)
         {
             ClearSelection();
@@ -493,6 +503,105 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         }
 
         RefreshCapacity();
+    }
+
+    private void ApplyEquipmentToGrids()
+    {
+        if (equipment == null) return;
+
+        if (_backpackGrid != null) _backpackGrid.SetEquipment(equipment);
+        if (_warehouseGrid != null) _warehouseGrid.SetEquipment(equipment);
+    }
+
+    // ---------------------------------------------------------------- 右键菜单
+
+    /// <summary>右键弹出「装备 / 卸下」小菜单，位置跟鼠标。</summary>
+    public void RightClickSlot(ItemGridView view, int slotIndex, PointerEventData eventData)
+    {
+        ClosePopup();
+
+        if (view == null || view.Inventory == null) return;
+
+        int index = view.InventoryIndexAt(slotIndex);
+        var item = view.Inventory.GetItemData(index);
+        if (item == null) return;
+
+        if (equipment == null) equipment = FindObjectOfType<PlayerEquipment>(true);
+
+        bool equipped = equipment != null && equipment.IsEquipped(item.ItemId);
+        bool canEquip = equipment != null && equipment.CanEquip(item, out _);
+
+        if (!equipped && !canEquip) return;   // 材料之类不弹菜单
+
+        _popup = new GameObject("ItemPopup", typeof(RectTransform), typeof(Image));
+        _popup.transform.SetParent(transform, false);
+
+        var rect = (RectTransform)_popup.transform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.sizeDelta = new Vector2(180f, equipped ? 108f : 60f);
+
+        var bg = _popup.GetComponent<Image>();
+        bg.sprite = whiteSprite;
+        bg.color = new Color(0.97f, 0.97f, 0.97f, 0.98f);
+
+        // 屏幕坐标 → 面板本地坐标
+        var canvas = GetComponentInParent<Canvas>();
+        var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                (RectTransform)transform, eventData.position, camera, out var local))
+        {
+            rect.anchoredPosition = local;
+        }
+
+        float y = -6f;
+
+        if (equipped)
+        {
+            AddPopupButton("卸下", new Vector2(6f, y), () =>
+            {
+                equipment.Unequip(item.ItemId);
+                AfterEquipChanged();
+            });
+            y -= 50f;
+        }
+        else
+        {
+            AddPopupButton("装备", new Vector2(6f, y), () =>
+            {
+                equipment.Equip(item);
+                AfterEquipChanged();
+            });
+            y -= 50f;
+        }
+
+        AddPopupButton("取消", new Vector2(6f, y), ClosePopup);
+    }
+
+    private void AddPopupButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
+    {
+        var button = UiFactory.Button("Btn_" + label, _popup.transform, label, 20,
+            position, new Vector2(168f, 44f), whiteSprite, font, out var bg);
+
+        bg.color = UiFactory.ButtonColor;
+        button.onClick.AddListener(action);
+    }
+
+    private void AfterEquipChanged()
+    {
+        ClosePopup();
+        ApplyEquipmentToGrids();
+
+        if (_backpackGrid != null) _backpackGrid.Refresh();
+        if (_warehouseGrid != null) _warehouseGrid.Refresh();
+    }
+
+    public void ClosePopup()
+    {
+        if (_popup != null) Destroy(_popup);
+        _popup = null;
     }
 
     private void ClearSelection()

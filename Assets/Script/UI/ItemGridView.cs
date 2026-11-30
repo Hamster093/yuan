@@ -25,6 +25,12 @@ public sealed class ItemGridView : MonoBehaviour
     [SerializeField, Tooltip("选中高亮圈（ui_ring）")]
     private Sprite ringSprite;
 
+    [SerializeField, Tooltip("已装备标记：显示在格子右上角（角色头像）")]
+    private Sprite badgeSprite;
+
+    [SerializeField, Tooltip("装备栏；配了才会显示已装备标记")]
+    private PlayerEquipment equipment;
+
     [SerializeField, Tooltip("数字用的字体；留空则从系统取一个中文字体")]
     private Font font;
 
@@ -130,6 +136,18 @@ public sealed class ItemGridView : MonoBehaviour
         Refresh();
     }
 
+    /// <summary>运行时换绑装备栏（用于显示已装备标记）。</summary>
+    public void SetEquipment(PlayerEquipment source)
+    {
+        equipment = source;
+        Refresh();
+    }
+
+    public void SetBadgeSprite(Sprite sprite)
+    {
+        badgeSprite = sprite;
+    }
+
     public void Setup(IItemGridHost host)
     {
         _host = host;
@@ -228,6 +246,22 @@ public sealed class ItemGridView : MonoBehaviour
         ring.raycastTarget = false;
         ring.enabled = false;
 
+        // 右上角「已装备」头像
+        var badgeGo = new GameObject("Equipped", typeof(RectTransform), typeof(Image));
+        badgeGo.transform.SetParent(go.transform, false);
+
+        var badgeRect = (RectTransform)badgeGo.transform;
+        badgeRect.anchorMin = new Vector2(1f, 1f);
+        badgeRect.anchorMax = new Vector2(1f, 1f);
+        badgeRect.pivot = new Vector2(1f, 1f);
+        badgeRect.anchoredPosition = new Vector2(-2f, -2f);
+        badgeRect.sizeDelta = new Vector2(28f, 28f);
+
+        var badgeImage = badgeGo.GetComponent<Image>();
+        badgeImage.sprite = badgeSprite;
+        badgeImage.raycastTarget = false;
+        badgeImage.enabled = false;
+
         var countGo = new GameObject("Count", typeof(RectTransform), typeof(Text));
         countGo.transform.SetParent(go.transform, false);
 
@@ -248,7 +282,7 @@ public sealed class ItemGridView : MonoBehaviour
 
         var view = go.AddComponent<ItemSlotView>();
         view.Bind(this, index);
-        view.BindParts(background, icon, ring, text);
+        view.BindParts(background, icon, ring, badgeImage, text);
 
         return view;
     }
@@ -292,9 +326,10 @@ public sealed class ItemGridView : MonoBehaviour
             }
 
             var sprite = data != null && data.Icon != null ? data.Icon : fallbackSprite;
+            bool equipped = equipment != null && equipment.IsEquipped(stack.itemId);
 
             // 保持素材原色：品质色染色会把彩色图标冲成白色
-            slot.Show(sprite, Color.white, stack.count, i == SelectedIndex);
+            slot.Show(sprite, Color.white, stack.count, i == SelectedIndex, equipped, badgeSprite);
         }
     }
 

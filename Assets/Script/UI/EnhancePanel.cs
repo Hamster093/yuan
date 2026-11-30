@@ -279,6 +279,8 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
         ShowSelected();
     }
 
+    public void RightClickSlot(ItemGridView view, int index, PointerEventData eventData) { }
+
     public void BeginDrag(ItemGridView view, int index, PointerEventData eventData) { }
 
     public void DragTo(PointerEventData eventData) { }

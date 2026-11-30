@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEngine;
@@ -107,7 +108,7 @@ public static class SaveSystem
         }
     }
 
-    /// <summary>从当前场景抓一份存档快照（还没接背包/锚点，先留空列表）。</summary>
+    /// <summary>从当前场景抓一份存档快照（背包已接；锚点/任务等做到对应里程碑再补）。</summary>
     public static SaveData Capture()
     {
         var data = new SaveData
@@ -127,6 +128,8 @@ public static class SaveSystem
         var health = UnityEngine.Object.FindObjectOfType<PlayerHealth>();
         if (health != null) data.player.health = health.Current;
 
+        CaptureInventory(data);
+
         return data;
     }
 
@@ -134,6 +137,8 @@ public static class SaveSystem
     public static bool Apply(SaveData data)
     {
         if (data == null) return false;
+
+        ApplyInventory(data);
 
         var player = UnityEngine.Object.FindObjectOfType<Player>();
         if (player == null) return false;
@@ -154,5 +159,20 @@ public static class SaveSystem
         if (health != null) health.RestoreHealth(data.player.health);
 
         return true;
+    }
+
+    /// <summary>抓背包快照；场景里没有 Inventory 就留空列表。</summary>
+    private static void CaptureInventory(SaveData data)
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
+        data.inventory = inventory != null ? inventory.Snapshot() : new List<ItemStack>();
+    }
+
+    private static void ApplyInventory(SaveData data)
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
+        if (inventory == null) return;
+
+        inventory.LoadFrom(data.inventory);
     }
 }

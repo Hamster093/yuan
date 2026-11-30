@@ -77,6 +77,19 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
         var buttonNode = FindDeep(body, "Enhance");
         _enhanceButton = buttonNode != null ? buttonNode.GetComponent<Button>() : null;
         if (_enhanceButton != null) _enhanceButton.onClick.AddListener(EnhanceSelected);
+
+        // 预制体里的分类页签也要绑，否则点了只有变色、列表不刷新
+        for (int i = 0; i < TabNames.Length; i++)
+        {
+            var node = FindDeep(body, $"Tab{i}");
+            if (node == null) continue;
+
+            _tabs[i] = node.GetComponent<Button>();
+            _tabBgs[i] = node.GetComponent<Image>();
+
+            int index = i;
+            if (_tabs[i] != null) _tabs[i].onClick.AddListener(() => SelectTab(index));
+        }
     }
 
     private static Transform FindDeep(Transform root, string name)

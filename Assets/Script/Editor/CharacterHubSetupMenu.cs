@@ -15,6 +15,7 @@ public static class CharacterHubSetupMenu
     const string HostName = "CharacterHub";
     const string CanvasName = "CharacterHubCanvas";
     const string DataName = "GameData";
+    const string PrefabPath = "Assets/UI/CharacterHub.prefab";
 
     const string SpriteFolder = "Assets/UI/Sprites";
     const string FontPath = "Assets/UI/Fonts/SimHei.ttf";
@@ -70,17 +71,9 @@ public static class CharacterHubSetupMenu
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        // Hub
-        var hubGo = new GameObject(HostName, typeof(RectTransform));
-        hubGo.transform.SetParent(canvasGo.transform, false);
-
-        var hubRect = (RectTransform)hubGo.transform;
-        hubRect.anchorMin = Vector2.zero;
-        hubRect.anchorMax = Vector2.one;
-        hubRect.offsetMin = Vector2.zero;
-        hubRect.offsetMax = Vector2.zero;
-
-        var hub = hubGo.AddComponent<CharacterHub>();
+        // Hub：先搭好层级，存成预制体，再把实例放进场景
+        var temp = new GameObject(HostName, typeof(RectTransform));
+        var hub = temp.AddComponent<CharacterHub>();
 
         var so = new SerializedObject(hub);
         so.FindProperty("whiteSprite").objectReferenceValue = white;
@@ -93,17 +86,72 @@ public static class CharacterHubSetupMenu
         so.FindProperty("warehouse").objectReferenceValue = warehouse;
         so.FindProperty("weaponStorage").objectReferenceValue = weaponStorage;
 
-        so.FindProperty("panelId").stringValue = "character";
+        // 用独立 id：旧的 CharacterPanel 占着 "character"，撞 id 会被 UIManager 判重销毁
+        so.FindProperty("panelId").stringValue = "characterhub";
         so.FindProperty("fullscreen").boolValue = true;
-        // 先让它开局就显示，方便调布局；接好入口后勾回去
+        // 开局显示，Awake 会自动登记为"打开中"，这样光标才会释放、页签点得动
         so.FindProperty("startHidden").boolValue = false;
-
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        hub.Rebuild();
+
+        var prefab = PrefabUtility.SaveAsPrefabAsset(temp, PrefabPath);
+        Object.DestroyImmediate(temp);
+
+        var hubGo = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasGo.transform);
+
+        var hubRect = (RectTransform)hubGo.transform;
+        hubRect.anchorMin = Vector2.zero;
+        hubRect.anchorMax = Vector2.one;
+        hubRect.offsetMin = Vector2.zero;
+        hubRect.offsetMax = Vector2.zero;
+
+        // 入口：常驻小按钮 + 快捷键，关掉面板后还能再打开
+        var launcherGo = new GameObject("HubLauncher", typeof(RectTransform), typeof(Image), typeof(Button));
+        launcherGo.transform.SetParent(canvasGo.transform, false);
+
+        var launcherRect = (RectTransform)launcherGo.transform;
+        launcherRect.anchorMin = new Vector2(0f, 1f);
+        launcherRect.anchorMax = new Vector2(0f, 1f);
+        launcherRect.pivot = new Vector2(0f, 1f);
+        launcherRect.anchoredPosition = new Vector2(24f, -24f);
+        launcherRect.sizeDelta = new Vector2(150f, 54f);
+
+        var launcherImage = launcherGo.GetComponent<Image>();
+        launcherImage.sprite = white;
+        launcherImage.color = new Color(0.97f, 0.97f, 0.97f, 0.92f);
+
+        var launcherButton = launcherGo.GetComponent<Button>();
+        launcherButton.targetGraphic = launcherImage;
+
+        var label = new GameObject("Label", typeof(RectTransform), typeof(Text));
+        label.transform.SetParent(launcherGo.transform, false);
+
+        var labelRect = (RectTransform)label.transform;
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = Vector2.zero;
+        labelRect.offsetMax = Vector2.zero;
+
+        var labelText = label.GetComponent<Text>();
+        labelText.font = font;
+        labelText.fontSize = 22;
+        labelText.text = "角色 [C]";
+        labelText.alignment = TextAnchor.MiddleCenter;
+        labelText.color = new Color(0.1f, 0.1f, 0.11f, 1f);
+        labelText.raycastTarget = false;
+
+        var launcher = launcherGo.AddComponent<HubLauncher>();
+        var lso = new SerializedObject(launcher);
+        lso.FindProperty("panelId").stringValue = "characterhub";
+        lso.FindProperty("button").objectReferenceValue = launcherButton;
+        lso.ApplyModifiedPropertiesWithoutUndo();
 
         EditorSceneManager.MarkSceneDirty(scene);
         Selection.activeGameObject = hubGo;
 
-        Debug.Log("[HUB] 已生成角色主界面：角色 / 强化 / 装备 / 背包 四个页签。别忘保存场景。");
+        Debug.Log($"[HUB] 已生成预制体 {PrefabPath} 并放入场景（id=characterhub），"
+                  + "左上角「角色 [C]」按钮或 C 键打开；旧的面板没有动。");
     }
 
     [MenuItem("Tools/UI/移除角色主界面", false, 25)]

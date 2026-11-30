@@ -76,8 +76,16 @@ public sealed class CharacterHub : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
-        Build();
+        // 预制体里可能已经存了层级，先清掉再重建，避免叠两份
+        Rebuild();
         SelectPage(0);
+
+        // 面板开局就激活时必须登记为"打开中"，否则 CursorManager 认为没有面板打开、光标一直锁着，
+        // 表现就是"按钮点不动"。
+        if (gameObject.activeInHierarchy && UIManager.Instance != null)
+        {
+            UIManager.Instance.Open(PanelId);
+        }
     }
 
     protected override void OnOpened()
@@ -86,6 +94,22 @@ public sealed class CharacterHub : UIPanel, IItemGridHost
     }
 
     // ---------------------------------------------------------------- 构建
+
+    /// <summary>
+    /// 清掉旧的内容节点后重建。生成器在编辑器里调用它把层级搭出来存进预制体；
+    /// 运行时也会走一次，保证引用都是活的。
+    /// </summary>
+    public void Rebuild()
+    {
+        var existing = transform.Find("Body");
+        if (existing != null)
+        {
+            if (Application.isPlaying) Destroy(existing.gameObject);
+            else DestroyImmediate(existing.gameObject);
+        }
+
+        Build();
+    }
 
     private void Build()
     {

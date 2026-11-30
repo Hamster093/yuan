@@ -81,6 +81,36 @@ public static class SubPanelSetupMenu
                   + "旧的 CharacterPanel / EquipmentPanel 未改动。");
     }
 
+    [MenuItem("Tools/UI/修复：放回角色与装备面板", false, 29)]
+    public static void RestoreMainPanels()
+    {
+        var uiRoot = Object.FindObjectOfType<UIRoot>();
+        var parent = uiRoot != null ? uiRoot.transform : null;
+
+        RestoreOne<CharacterPanel>("Assets/UI/CharacterPanel.prefab", parent);
+        RestoreOne<EquipmentPanel>("Assets/UI/EquipmentPanel.prefab", parent);
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        Debug.Log("[FIX] 角色/装备面板已检查并放回场景（已存在则跳过）。");
+    }
+
+    static void RestoreOne<T>(string path, Transform parent) where T : Component
+    {
+        if (Object.FindObjectOfType<T>(true) != null) return;
+
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null)
+        {
+            Debug.LogError($"[FIX] 找不到 {path}");
+            return;
+        }
+
+        var instance = PrefabUtility.InstantiatePrefab(prefab, parent);
+        Debug.Log($"[FIX] 已放回 {instance.name}");
+
+        if (instance is GameObject go) go.SetActive(true);
+    }
+
     [MenuItem("Tools/UI/清理场景遗留 UI", false, 28)]
     public static void CleanupScene()
     {

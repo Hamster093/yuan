@@ -135,6 +135,7 @@ GameObject:
   - component: {fileID: 1861751134106744028}
   - component: {fileID: 6431664000197568557}
   - component: {fileID: 2640287717420742348}
+  - component: {fileID: 8087822416892974060}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -379,6 +380,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   combat: {fileID: 0}
   slashArc: {fileID: 0}
+  stats: {fileID: 0}
   radius: 2.2
   angle: 120
   height: 1
@@ -508,9 +510,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   maxHealth: 100
+  stats: {fileID: 8087822416892974060}
   invulnerableTime: 0.5
   respawnDelay: 2
   debugLogs: 1
+--- !u!114 &8087822416892974060
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e553d0872768d9244ad224f147ebee1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  data: {fileID: 11400000, guid: 1c322157e9955764fb30175f4bffc1ae, type: 2}
 --- !u!1 &4915789345677057056
 GameObject:
   m_ObjectHideFlags: 0

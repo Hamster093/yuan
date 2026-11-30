@@ -43,12 +43,52 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
         BindTabs();
         EnsureGoldText();
+        ResolveSceneData();
 
-        if (wallet == null) wallet = FindObjectOfType<PlayerWallet>();
+        if (wallet == null) wallet = FindObjectOfType<PlayerWallet>(true);
         if (wallet != null) wallet.Changed += OnGoldChanged;
 
         RefreshGold();
         LogBinding();
+    }
+
+    /// <summary>
+    /// 面板可能是 UIManager 兜底实例化出来的，序列化引用指向预制体里的对象而非场景真实那份。
+    /// 这里按名字重新认领场景里的库存，避免"仓库明明有 82 件、面板却显示 0"。
+    /// </summary>
+    private void ResolveSceneData()
+    {
+        if (warehouse == null || warehouse.SlotCount == 0)
+        {
+            var scene = FindSceneInventory("WarehouseInventory");
+            if (scene != null && scene != warehouse)
+            {
+                warehouse = scene;
+                if (_warehouseGrid != null) _warehouseGrid.SetInventory(warehouse);
+            }
+        }
+
+        if (backpack == null || backpack.SlotCount == 0)
+        {
+            var scene = FindSceneInventory("BackpackInventory");
+            if (scene != null && scene != backpack)
+            {
+                backpack = scene;
+                if (_backpackGrid != null) _backpackGrid.SetInventory(backpack);
+            }
+        }
+
+        RefreshCapacity();
+    }
+
+    private static Inventory FindSceneInventory(string name)
+    {
+        foreach (var inventory in FindObjectsOfType<Inventory>(true))
+        {
+            if (inventory.name == name) return inventory;
+        }
+
+        return null;
     }
 
     private void OnGoldChanged(int _)
@@ -102,11 +142,18 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
     /// <summary>绑定结果自检：仓库看不到东西时，先看这几行。</summary>
     private void LogBinding()
     {
+        var all = FindObjectsOfType<Inventory>(true);
+        string list = string.Empty;
+        foreach (var inventory in all)
+        {
+            list += $"{inventory.name}({inventory.SlotCount}) ";
+        }
+
         Debug.Log($"[BAG] 仓库网格={(_warehouseGrid != null ? _warehouseGrid.name : "未找到")}"
                   + $"，仓库库存={(warehouse != null ? $"{warehouse.name}({warehouse.SlotCount})" : "未赋值")}"
-                  + $"，背包网格={(_backpackGrid != null ? _backpackGrid.name : "未找到")}"
                   + $"，背包库存={(backpack != null ? $"{backpack.name}({backpack.SlotCount})" : "未赋值")}"
-                  + $"，金币={(wallet != null ? wallet.Gold.ToString() : "无钱包")}", this);
+                  + $"，金币={(wallet != null ? wallet.Gold.ToString() : "无钱包")}"
+                  + $"，场景内所有库存=[{list}]", this);
     }
 
     /// <summary>侧边四个页签 + 关闭：按名字找按钮，找不到会报错。</summary>

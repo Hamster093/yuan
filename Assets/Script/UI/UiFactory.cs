@@ -167,4 +167,36 @@ public static class UiFactory
 
         return grid;
     }
+
+    /// <summary>按名字找按钮并注册回调（递归查找，找不到会报错而不是静默失败）。</summary>
+    public static void BindButton(Transform root, string childName, UnityEngine.Events.UnityAction action)
+    {
+        if (root == null) return;
+
+        var button = FindButton(root, childName);
+        if (button == null)
+        {
+            Debug.LogError($"[UI] {root.name} 下找不到按钮 {childName}，这个入口会失效", root);
+            return;
+        }
+
+        button.onClick.AddListener(action);
+    }
+
+    private static Button FindButton(Transform node, string childName)
+    {
+        if (node.name == childName)
+        {
+            var self = node.GetComponent<Button>();
+            if (self != null) return self;
+        }
+
+        for (int i = 0; i < node.childCount; i++)
+        {
+            var found = FindButton(node.GetChild(i), childName);
+            if (found != null) return found;
+        }
+
+        return null;
+    }
 }

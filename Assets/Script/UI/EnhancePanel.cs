@@ -35,6 +35,18 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
 
         if (transform.Find("Body") != null) BindExisting();
         else Build();
+
+        BindTabs();
+    }
+
+    /// <summary>侧边四个页签 + 关闭：按名字找按钮，找不到会报错。</summary>
+    private void BindTabs()
+    {
+        UiFactory.BindButton(transform, "Close", Close);
+        UiFactory.BindButton(transform, "Side1", () => UIManager.Open<CharacterPanel>());
+        UiFactory.BindButton(transform, "Side2", () => UIManager.Open<BackpackPanel>());
+        UiFactory.BindButton(transform, "Side3", () => UIManager.Open<EquipmentPanel>());
+        UiFactory.BindButton(transform, "Side4", () => UIManager.Open<EnhancePanel>());
     }
 
     /// <summary>供生成器在编辑器里搭层级用。</summary>

@@ -3,10 +3,12 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// 强化面板（id = enhance）：左边武器库列表，右边详情（名称/属性/描述/等级/消耗/强化按钮）。
-/// 由 CharacterPanel 的 Side4 打开。
+/// 强化面板（id = enhance）。
+/// 左侧：分类页签 + 装备网格（只做「武器」「装备」两类，其余为占位）；
+/// 中间：立绘占位；右侧：选中物品详情 + 强化按钮。
 ///
-/// 目前只做「显示 + 升级」，**不扣金币**（等你确认数值后再接 PlayerWallet）。
+/// 数据源用 <see cref="source"/>（把 BackpackInventory 拖进来即可），按分类过滤显示。
+/// 目前只升级不扣金币。
 /// </summary>
 public sealed class EnhancePanel : UIPanel, IItemGridHost
 {
@@ -14,10 +16,17 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
     [SerializeField] private Sprite ringSprite;
     [SerializeField] private Font font;
 
-    [SerializeField] private Inventory weaponStorage;
+    [SerializeField, Tooltip("数据源：把 BackpackInventory 拖进来")]
+    private Inventory source;
+
     [SerializeField] private WeaponProgress progress;
 
-    private ItemGridView _weaponGrid;
+    private static readonly string[] TabNames = { "武器", "装备", "分类三", "分类四", "分类五" };
+
+    private readonly Button[] _tabs = new Button[5];
+    private readonly Image[] _tabBgs = new Image[5];
+
+    private ItemGridView _grid;
     private Text _name;
     private Text _level;
     private Text _stat;
@@ -25,7 +34,8 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
     private Text _cost;
     private Button _enhanceButton;
 
-    private int _selected = -1;
+    private int _selectedInventoryIndex = -1;
+    private int _tab;
 
     protected override void Awake()
     {
@@ -33,13 +43,29 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
-        if (transform.Find("Body") != null) BindExisting();
-        else Build();
-
+        Rebuild();
         BindTabs();
     }
 
-    /// <summary>侧边四个页签 + 关闭：按名字找按钮，找不到会报错。</summary>
+    protected override void OnOpened()
+    {
+        _grid?.Setup(this);
+        SelectTab(_tab);
+    }
+
+    /// <summary>重做 Body（保留预制体根上的 Background / Breadcrumb / Close / Side1-4）。</summary>
+    public void Rebuild()
+    {
+        var old = transform.Find("Body");
+        if (old != null)
+        {
+            if (Application.isPlaying) Destroy(old.gameObject);
+            else DestroyImmediate(old.gameObject);
+        }
+
+        Build();
+    }
+
     private void BindTabs()
     {
         UiFactory.BindButton(transform, "Close", Close);
@@ -49,105 +75,112 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
         UiFactory.BindButton(transform, "Side4", () => UIManager.Open<EnhancePanel>());
     }
 
-    /// <summary>供生成器在编辑器里搭层级用。</summary>
-    public void BuildForEditor()
-    {
-        var old = transform.Find("Body");
-        if (old != null) DestroyImmediate(old.gameObject);
-
-        Build();
-    }
-
-    private void BindExisting()
-    {
-        var body = transform.Find("Body");
-
-        var weaponRoot = body.Find("WeaponPanel");
-        if (weaponRoot != null)
-            _weaponGrid = weaponRoot.Find("Grid")?.GetComponent<ItemGridView>();
-
-        var detail = body.Find("Detail");
-        if (detail != null)
-        {
-            _name = detail.Find("Name")?.GetComponent<Text>();
-            _level = detail.Find("Level")?.GetComponent<Text>();
-            _stat = detail.Find("Stat")?.GetComponent<Text>();
-            _desc = detail.Find("Desc")?.GetComponent<Text>();
-            _cost = detail.Find("Cost")?.GetComponent<Text>();
-
-            _enhanceButton = detail.Find("Enhance")?.GetComponent<Button>();
-            if (_enhanceButton != null) _enhanceButton.onClick.AddListener(EnhanceSelected);
-        }
-
-        var close = body.Find("Close")?.GetComponent<Button>();
-        if (close != null) close.onClick.AddListener(Close);
-    }
-
-    protected override void OnOpened()
-    {
-        _weaponGrid?.Setup(this);
-        ShowWeapon(_selected);
-    }
+    // ---------------------------------------------------------------- 布局
 
     private void Build()
     {
         var body = UiFactory.Rect("Body", transform);
         body.anchorMin = new Vector2(0.5f, 0.5f);
         body.anchorMax = new Vector2(0.5f, 0.5f);
-        body.sizeDelta = new Vector2(1500f, 860f);
+        body.sizeDelta = new Vector2(1500f, 820f);
 
         var bg = body.gameObject.AddComponent<Image>();
         bg.sprite = whiteSprite;
         bg.color = UiFactory.Background;
 
-        var title = UiFactory.Text("Title", body, "强化", 34, TextAnchor.MiddleLeft, font, UiFactory.Ink);
-        UiFactory.Place((RectTransform)title.transform, 28f, -18f, 300f, 52f);
+        var title = UiFactory.Text("Title", body, "强化", 32, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)title.transform, 28f, -14f, 240f, 46f);
 
-        var close = UiFactory.Button("Close", body, "×", 40, new Vector2(1428f, -18f), new Vector2(44f, 44f), whiteSprite, font, out _);
-        close.onClick.AddListener(Close);
+        // 左：分类 + 网格
+        var left = UiFactory.Panel("Left", body, 24f, -70f, 720f, 720f, whiteSprite, UiFactory.PanelColor);
 
-        // 左：武器库
-        var left = UiFactory.Panel("WeaponPanel", body, 24f, -88f, 900f, 740f, whiteSprite, UiFactory.PanelColor);
+        for (int i = 0; i < TabNames.Length; i++)
+        {
+            int index = i;
+            var tab = UiFactory.Button($"Tab{i}", left.transform, TabNames[i], 18,
+                new Vector2(12f + i * 112f, -12f), new Vector2(104f, 42f), whiteSprite, font, out var tabBg);
 
-        var lTitle = UiFactory.Text("Title", left.transform, "武器库", 22, TextAnchor.MiddleLeft, font, UiFactory.Ink);
-        UiFactory.Place((RectTransform)lTitle.transform, 16f, -10f, 200f, 36f);
+            _tabs[i] = tab;
+            _tabBgs[i] = tabBg;
 
-        _weaponGrid = UiFactory.GridScroll("Grid", left.transform, UiFactory.Place(UiFactory.Rect("Slot", left.transform), 16f, -52f, 868f, 664f),
-            weaponStorage, 8, 96f, whiteSprite, ringSprite, font);
+            tab.onClick.AddListener(() => SelectTab(index));
+        }
+
+        _grid = UiFactory.GridScroll("Grid", left.transform,
+            UiFactory.Place(UiFactory.Rect("Slot", left.transform), 12f, -66f, 696f, 640f),
+            source, 7, 92f, whiteSprite, ringSprite, font);
+
+        // 中：立绘占位
+        var center = UiFactory.Panel("Illustration", body, 760f, -70f, 420f, 720f, whiteSprite,
+            new Color(0.86f, 0.86f, 0.88f, 1f));
+
+        var hint = UiFactory.Text("Hint", center.transform, "立绘占位", 22, TextAnchor.MiddleCenter, font, UiFactory.Sub);
+        UiFactory.Stretch((RectTransform)hint.transform);
 
         // 右：详情
-        var right = UiFactory.Panel("Detail", body, 944f, -88f, 532f, 740f, whiteSprite, UiFactory.PanelColor);
+        var right = UiFactory.Panel("Detail", body, 1196f, -70f, 280f, 720f, whiteSprite, UiFactory.PanelColor);
 
-        _name = UiFactory.Text("Name", right.transform, "未选择", 28, TextAnchor.MiddleLeft, font, UiFactory.Ink);
-        UiFactory.Place((RectTransform)_name.transform, 24f, -24f, 480f, 48f);
+        _name = UiFactory.Text("Name", right.transform, "未选择", 24, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)_name.transform, 16f, -16f, 250f, 40f);
 
-        _level = UiFactory.Text("Level", right.transform, "等级 Lv.1", 20, TextAnchor.MiddleLeft, font, UiFactory.Sub);
-        UiFactory.Place((RectTransform)_level.transform, 24f, -76f, 480f, 32f);
+        _level = UiFactory.Text("Level", right.transform, "", 18, TextAnchor.MiddleLeft, font, UiFactory.Sub);
+        UiFactory.Place((RectTransform)_level.transform, 16f, -58f, 250f, 30f);
 
-        _stat = UiFactory.Text("Stat", right.transform, "攻击力 —", 22, TextAnchor.MiddleLeft, font, UiFactory.Ink);
-        UiFactory.Place((RectTransform)_stat.transform, 24f, -116f, 480f, 36f);
+        _stat = UiFactory.Text("Stat", right.transform, "", 20, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)_stat.transform, 16f, -94f, 250f, 34f);
 
-        _desc = UiFactory.Text("Desc", right.transform, "选择左侧武器查看详情", 18, TextAnchor.UpperLeft, font, UiFactory.Sub);
-        UiFactory.Place((RectTransform)_desc.transform, 24f, -164f, 480f, 300f);
+        _desc = UiFactory.Text("Desc", right.transform, "选择左侧物品", 16, TextAnchor.UpperLeft, font, UiFactory.Sub);
+        UiFactory.Place((RectTransform)_desc.transform, 16f, -136f, 250f, 380f);
 
-        _cost = UiFactory.Text("Cost", right.transform, "", 20, TextAnchor.MiddleLeft, font, UiFactory.Ink);
-        UiFactory.Place((RectTransform)_cost.transform, 24f, -480f, 480f, 36f);
+        _cost = UiFactory.Text("Cost", right.transform, "", 18, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)_cost.transform, 16f, -530f, 250f, 30f);
 
-        _enhanceButton = UiFactory.Button("Enhance", right.transform, "强化", 24, new Vector2(24f, -532f), new Vector2(220f, 64f),
-            whiteSprite, font, out var btnBg);
+        _enhanceButton = UiFactory.Button("Enhance", right.transform, "强化", 22,
+            new Vector2(16f, -572f), new Vector2(200f, 56f), whiteSprite, font, out var btnBg);
         btnBg.color = UiFactory.Accent;
         _enhanceButton.onClick.AddListener(EnhanceSelected);
     }
 
-    private ItemData SelectedItem()
+    // ---------------------------------------------------------------- 页签
+
+    private void SelectTab(int index)
     {
-        return weaponStorage != null ? weaponStorage.GetItemData(_selected) : null;
+        _tab = index;
+
+        for (int i = 0; i < _tabBgs.Length; i++)
+        {
+            if (_tabBgs[i] == null) continue;
+
+            bool active = i == index;
+            bool implemented = i <= 1;   // 只有武器/装备两类可用
+
+            _tabBgs[i].color = active ? UiFactory.Accent
+                : implemented ? UiFactory.ButtonColor
+                : new Color(0.72f, 0.72f, 0.74f, 0.6f);
+        }
+
+        if (_grid != null)
+        {
+            if (index == 0) _grid.SetFilter(ItemData.Category.Weapon);
+            else if (index == 1) _grid.SetFilter(ItemData.Category.Equipment);
+            else _grid.SetFilter(ItemData.Category.Weapon);   // 占位页签先沿用武器
+        }
+
+        _selectedInventoryIndex = -1;
+        ShowSelected();
     }
 
-    private void ShowWeapon(int index)
-    {
-        _selected = index;
+    // ---------------------------------------------------------------- 详情
 
+    private ItemData SelectedItem()
+    {
+        if (source == null || _selectedInventoryIndex < 0) return null;
+
+        return source.GetItemData(_selectedInventoryIndex);
+    }
+
+    private void ShowSelected()
+    {
         var item = SelectedItem();
 
         if (item == null)
@@ -155,25 +188,26 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
             _name.text = "未选择";
             _level.text = "";
             _stat.text = "";
-            _desc.text = "选择左侧武器查看详情";
+            _desc.text = "选择左侧物品查看详情";
             _cost.text = "";
             _enhanceButton.interactable = false;
+            _enhanceButton.targetGraphic.color = new Color(0.72f, 0.72f, 0.74f);
             return;
         }
 
         int level = progress != null ? progress.GetLevel(item.ItemId) : 1;
         int attack = progress != null ? progress.GetAttack(item) : item.AttackBonus;
         int cost = progress != null ? progress.GetCost(item) : 0;
-        bool isMax = progress != null && progress.IsMaxLevel(item);
+        bool max = progress != null && progress.IsMaxLevel(item);
 
         _name.text = item.DisplayName;
-        _level.text = isMax ? $"等级 Lv.{level}（已满级）" : $"等级 Lv.{level}/{progress?.MaxLevel ?? 1}";
-        _stat.text = $"攻击力 {attack}";
+        _level.text = max ? $"等级 Lv.{level}（满级）" : $"等级 Lv.{level}";
+        _stat.text = item.AttackBonus > 0 ? $"攻击力 {attack}" : "";
         _desc.text = string.IsNullOrEmpty(item.Description) ? "（暂无描述）" : item.Description;
-        _cost.text = isMax ? "已达最高等级" : $"本次强化消耗 {cost} 金币（暂不扣除）";
+        _cost.text = max ? "已达最高等级" : $"消耗 {cost} 金币（暂不扣除）";
 
-        _enhanceButton.interactable = !isMax;
-        _enhanceButton.targetGraphic.color = isMax ? new Color(0.72f, 0.72f, 0.74f) : UiFactory.Accent;
+        _enhanceButton.interactable = !max;
+        _enhanceButton.targetGraphic.color = max ? new Color(0.72f, 0.72f, 0.74f) : UiFactory.Accent;
     }
 
     private void EnhanceSelected()
@@ -182,12 +216,15 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
         if (item == null || progress == null || progress.IsMaxLevel(item)) return;
 
         progress.LevelUp(item);
-        ShowWeapon(_selected);
+        ShowSelected();
     }
+
+    // ---------------------------------------------------------------- IItemGridHost
 
     public void ClickSlot(ItemGridView view, int index)
     {
-        ShowWeapon(index);
+        _selectedInventoryIndex = view.InventoryIndexAt(index);
+        ShowSelected();
     }
 
     public void BeginDrag(ItemGridView view, int index, PointerEventData eventData) { }

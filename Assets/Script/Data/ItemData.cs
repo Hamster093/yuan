@@ -13,6 +13,7 @@ public sealed class ItemData : ScriptableObject
         Consumable = 1,  // 消耗品：料理、药
         Weapon = 2,      // 武器：不可堆叠，可装备
         Quest = 3,       // 任务道具：不可丢弃
+        Equipment = 4,   // 装备：护甲/配件等，可在强化页筛选
     }
 
     [SerializeField, Tooltip("程序内唯一标识，存档按它存")]

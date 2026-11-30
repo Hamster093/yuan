@@ -58,6 +58,47 @@ public sealed class ItemGridView : MonoBehaviour
     public int SelectedIndex { get; private set; } = -1;
 
     /// <summary>
+    /// 分类过滤：设了之后只显示该分类的物品，其余格子留空。
+    /// 注意格子索引与库存索引不再一一对应，点击时用 <see cref="InventoryIndexAt"/> 换算。
+    /// </summary>
+    public void SetFilter(ItemData.Category? category)
+    {
+        _filter = category;
+        _visible.Clear();
+
+        if (inventory != null)
+        {
+            for (int i = 0; i < inventory.Stacks.Count; i++)
+            {
+                if (!Matches(i)) continue;
+                _visible.Add(i);
+            }
+        }
+
+        Refresh();
+    }
+
+    /// <summary>把界面上的第 slot 个格子换算成库存索引；空格返回 -1。</summary>
+    public int InventoryIndexAt(int slot)
+    {
+        if (_filter == null) return slot;
+
+        return slot >= 0 && slot < _visible.Count ? _visible[slot] : -1;
+    }
+
+    private ItemData.Category? _filter;
+    private readonly List<int> _visible = new List<int>();
+
+    private bool Matches(int inventoryIndex)
+    {
+        if (_filter == null) return true;
+
+        var data = inventory != null ? inventory.GetItemData(inventoryIndex) : null;
+
+        return data != null && data.ItemCategory == _filter.Value;
+    }
+
+    /// <summary>
     /// 运行时配置（界面在代码里搭的时候用）。配置完再调 Setup 绑定宿主。
     /// </summary>
     public void Configure(Inventory target, RectTransform contentRect, int maxSlotCount,
@@ -213,6 +254,16 @@ public sealed class ItemGridView : MonoBehaviour
     {
         if (inventory == null) return;
 
+        if (_filter != null)
+        {
+            _visible.Clear();
+
+            for (int i = 0; i < inventory.Stacks.Count; i++)
+            {
+                if (Matches(i)) _visible.Add(i);
+            }
+        }
+
         EnsureSlots();
 
         for (int i = 0; i < _slots.Count; i++)
@@ -220,8 +271,16 @@ public sealed class ItemGridView : MonoBehaviour
             var slot = _slots[i];
             if (slot == null) continue;
 
-            var stack = inventory.GetStack(i);
-            var data = inventory.GetItemData(i);
+            int source = _filter == null ? i : (i < _visible.Count ? _visible[i] : -1);
+
+            if (source < 0)
+            {
+                slot.Show(null, Color.white, 0, false);
+                continue;
+            }
+
+            var stack = inventory.GetStack(source);
+            var data = inventory.GetItemData(source);
 
             if (stack == null || stack.count <= 0)
             {

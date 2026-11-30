@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// 生成角色主界面：先按统一配色搭出层级，存成预制体，再把预制体实例放进场景。
-/// 和旧的 CharacterPanel / EquipmentPanel 保持同一套用法：预制体 + UIRoot 下实例 + UIManager 开关。
+/// 创建「角色主界面」：一个挂 CharacterHub 的节点 + 配套数据组件。
+/// 界面本体由 CharacterHub 在运行时按统一配色构建，所以这里不摆 UI。
 ///
 /// 菜单：Tools/UI/生成角色主界面 / 移除角色主界面
 /// </summary>
@@ -15,7 +15,6 @@ public static class CharacterHubSetupMenu
     const string HostName = "CharacterHub";
     const string CanvasName = "CharacterHubCanvas";
     const string DataName = "GameData";
-    const string PrefabPath = "Assets/UI/CharacterHub.prefab";
 
     const string SpriteFolder = "Assets/UI/Sprites";
     const string FontPath = "Assets/UI/Fonts/SimHei.ttf";
@@ -34,17 +33,17 @@ public static class CharacterHubSetupMenu
         var white = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteFolder}/ui_white.png");
         var ring = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpriteFolder}/ui_ring.png");
         var font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+        if (font == null) font = AssetDatabase.LoadAssetAtPath<Font>("Assets/UI/Fonts/SimHei.ttf");
 
         var database = EnsureWeapons();
 
         RemoveExisting();
-        RemoveOldPanels();
 
         var scene = SceneManager.GetActiveScene();
         var uiRoot = Object.FindObjectOfType<UIRoot>();
         var parent = uiRoot != null ? uiRoot.transform : null;
 
-        // ---- 数据组件 ----
+        // 数据组件
         var dataGo = new GameObject(DataName);
         if (parent != null) dataGo.transform.SetParent(parent, false);
 
@@ -57,7 +56,7 @@ public static class CharacterHubSetupMenu
 
         SeedWeapons(weaponStorage, database);
 
-        // ---- Canvas ----
+        // Canvas
         var canvasGo = new GameObject(CanvasName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         Undo.RegisterCreatedObjectUndo(canvasGo, "生成角色主界面");
         if (parent != null) canvasGo.transform.SetParent(parent, false);
@@ -71,9 +70,17 @@ public static class CharacterHubSetupMenu
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        // ---- 先在场景里搭好，再存成预制体 ----
-        var temp = new GameObject(HostName, typeof(RectTransform));
-        var hub = temp.AddComponent<CharacterHub>();
+        // Hub
+        var hubGo = new GameObject(HostName, typeof(RectTransform));
+        hubGo.transform.SetParent(canvasGo.transform, false);
+
+        var hubRect = (RectTransform)hubGo.transform;
+        hubRect.anchorMin = Vector2.zero;
+        hubRect.anchorMax = Vector2.one;
+        hubRect.offsetMin = Vector2.zero;
+        hubRect.offsetMax = Vector2.zero;
+
+        var hub = hubGo.AddComponent<CharacterHub>();
 
         var so = new SerializedObject(hub);
         so.FindProperty("whiteSprite").objectReferenceValue = white;
@@ -88,29 +95,15 @@ public static class CharacterHubSetupMenu
 
         so.FindProperty("panelId").stringValue = "character";
         so.FindProperty("fullscreen").boolValue = true;
-        // 开局显示，Awake 里会自动登记为"打开中"（这样光标才会释放、按钮才点得动）
+        // 先让它开局就显示，方便调布局；接好入口后勾回去
         so.FindProperty("startHidden").boolValue = false;
+
         so.ApplyModifiedPropertiesWithoutUndo();
 
-        hub.Rebuild();
-
-        var prefab = PrefabUtility.SaveAsPrefabAsset(temp, PrefabPath);
-        Object.DestroyImmediate(temp);
-
-        // ---- 预制体实例放进场景 ----
-        var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasGo.transform);
-
-        var hubRect = (RectTransform)instance.transform;
-        hubRect.anchorMin = Vector2.zero;
-        hubRect.anchorMax = Vector2.one;
-        hubRect.offsetMin = Vector2.zero;
-        hubRect.offsetMax = Vector2.zero;
-
         EditorSceneManager.MarkSceneDirty(scene);
-        Selection.activeGameObject = instance;
+        Selection.activeGameObject = hubGo;
 
-        Debug.Log($"[HUB] 已生成预制体 {PrefabPath} 并放入场景。"
-                  + "开局即显示；工具栏「角色」按钮会通过 UIManager.Open(\"character\") 打开它。");
+        Debug.Log("[HUB] 已生成角色主界面：角色 / 强化 / 装备 / 背包 四个页签。别忘保存场景。");
     }
 
     [MenuItem("Tools/UI/移除角色主界面", false, 25)]
@@ -124,7 +117,7 @@ public static class CharacterHubSetupMenu
 
         RemoveExisting();
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
-        Debug.Log("[HUB] 已移除场景内的实例（预制体本身保留）");
+        Debug.Log("[HUB] 已移除");
     }
 
     // ---------------------------------------------------------------- 工具
@@ -142,20 +135,6 @@ public static class CharacterHubSetupMenu
         }
     }
 
-    /// <summary>旧的单面板会和 Hub 抢 panelId("character")，必须清掉。</summary>
-    static void RemoveOldPanels()
-    {
-        foreach (var panel in Object.FindObjectsOfType<CharacterPanel>(true))
-        {
-            if (panel != null) Object.DestroyImmediate(panel.gameObject);
-        }
-
-        foreach (var panel in Object.FindObjectsOfType<EquipmentPanel>(true))
-        {
-            if (panel != null) Object.DestroyImmediate(panel.gameObject);
-        }
-    }
-
     static Inventory AddInventory(Transform parent, string name, int capacity, ItemDatabase database)
     {
         var go = new GameObject(name);
@@ -170,6 +149,7 @@ public static class CharacterHubSetupMenu
         return inventory;
     }
 
+    /// <summary>保证有物品总表和几把武器（没有就建资产）。</summary>
     static ItemDatabase EnsureWeapons()
     {
         EnsureFolder("Assets/Data");
@@ -212,13 +192,14 @@ public static class CharacterHubSetupMenu
                 iso.FindProperty("maxStack").intValue = 1;
                 iso.FindProperty("attackBonus").intValue = attack;
                 iso.FindProperty("enhanceCostBase").intValue = cost;
-                iso.FindProperty("description").stringValue = $"{name}：测试用武器，用于验证强化流程。";
+                iso.FindProperty("description").stringValue = $"{name}：一把测试用的武器，用于验证强化流程。";
                 iso.ApplyModifiedPropertiesWithoutUndo();
             }
 
             weapons.Add(item);
         }
 
+        // 把武器补进总表（已有的不重复加）
         var dso = new SerializedObject(database);
         var itemsProp = dso.FindProperty("items");
         var existing = new System.Collections.Generic.HashSet<string>();

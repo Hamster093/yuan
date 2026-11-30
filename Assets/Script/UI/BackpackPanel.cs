@@ -520,27 +520,39 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
     {
         ClosePopup();
 
-        if (view == null || view.Inventory == null) return;
+        if (view == null || view.Inventory == null)
+        {
+            Debug.LogWarning("[BAG] 右键：格子或库存为空", this);
+            return;
+        }
 
         int index = view.InventoryIndexAt(slotIndex);
         var item = view.Inventory.GetItemData(index);
-        if (item == null) return;
+        if (item == null)
+        {
+            Debug.LogWarning($"[BAG] 右键：格子 {slotIndex} → 库存 {index} 没有物品数据（ItemDatabase 里查不到）", this);
+            return;
+        }
 
         if (equipment == null) equipment = FindObjectOfType<PlayerEquipment>(true);
 
         bool equipped = equipment != null && equipment.IsEquipped(item.ItemId);
         bool canEquip = equipment != null && equipment.CanEquip(item, out _);
 
-        if (!equipped && !canEquip) return;   // 材料之类不弹菜单
+        Debug.Log($"[BAG] 右键：物品={item.DisplayName}({item.Category}/{item.EquipSlotKind}) "
+                  + $"装备栏={(equipment != null ? equipment.name : "未找到")} canEquip={canEquip} equipped={equipped}", this);
 
         _popup = new GameObject("ItemPopup", typeof(RectTransform), typeof(Image));
         _popup.transform.SetParent(transform, false);
 
         var rect = (RectTransform)_popup.transform;
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
+        // 用中心锚点：ScreenPointToLocalPointInRectangle 得到的是相对中心的坐标
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0f, 0f);
-        rect.sizeDelta = new Vector2(180f, equipped ? 108f : 60f);
+        rect.sizeDelta = new Vector2(200f, equipped ? 112f : 64f);
+
+        rect.SetAsLastSibling();
 
         var bg = _popup.GetComponent<Image>();
         bg.sprite = whiteSprite;
@@ -569,24 +581,36 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         }
         else
         {
-            AddPopupButton("装备", new Vector2(6f, y), () =>
+            if (canEquip)
             {
-                equipment.Equip(item);
-                AfterEquipChanged();
-            });
+                AddPopupButton("装备", new Vector2(6f, y), () =>
+                {
+                    equipment.Equip(item);
+                    AfterEquipChanged();
+                });
+            }
+            else
+            {
+                var disabled = AddPopupButton("不可装备", new Vector2(6f, y), null);
+                disabled.interactable = false;
+                disabled.targetGraphic.color = new Color(0.72f, 0.72f, 0.74f, 0.9f);
+            }
+
             y -= 50f;
         }
 
         AddPopupButton("取消", new Vector2(6f, y), ClosePopup);
     }
 
-    private void AddPopupButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
+    private Button AddPopupButton(string label, Vector2 position, UnityEngine.Events.UnityAction action)
     {
         var button = UiFactory.Button("Btn_" + label, _popup.transform, label, 20,
-            position, new Vector2(168f, 44f), whiteSprite, font, out var bg);
+            position, new Vector2(188f, 44f), whiteSprite, font, out var bg);
 
         bg.color = UiFactory.ButtonColor;
-        button.onClick.AddListener(action);
+        if (action != null) button.onClick.AddListener(action);
+
+        return button;
     }
 
     private void AfterEquipChanged()

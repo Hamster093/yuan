@@ -5,6 +5,13 @@ using UnityEngine.UI;
 public sealed class CharacterPanel : UIPanel
 {
     [SerializeField] private Button equipmentTabButton;
+
+    [SerializeField, Tooltip("Side2：打开背包面板")]
+    private Button backpackTabButton;
+
+    [SerializeField, Tooltip("Side4：打开强化面板")]
+    private Button enhanceTabButton;
+
     [SerializeField] private Button closeButton;
 
     protected override void Awake()
@@ -14,6 +21,16 @@ public sealed class CharacterPanel : UIPanel
         if (equipmentTabButton != null)
         {
             equipmentTabButton.onClick.AddListener(() => UIManager.Instance.Open("equipment"));
+        }
+
+        if (backpackTabButton != null)
+        {
+            backpackTabButton.onClick.AddListener(() => UIManager.Instance.Open("backpack"));
+        }
+
+        if (enhanceTabButton != null)
+        {
+            enhanceTabButton.onClick.AddListener(() => UIManager.Instance.Open("enhance"));
         }
 
         if (closeButton != null)

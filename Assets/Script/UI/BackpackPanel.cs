@@ -1,0 +1,233 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+/// <summary>
+/// 背包面板（id = backpack）：左边仓库、右边背包，支持拖拽搬运、删除选中、一键存放。
+/// 由 CharacterPanel 的 Side2 打开，用法与 EquipmentPanel 一致。
+/// </summary>
+public sealed class BackpackPanel : UIPanel, IItemGridHost
+{
+    [SerializeField] private Sprite whiteSprite;
+    [SerializeField] private Sprite ringSprite;
+    [SerializeField] private Font font;
+
+    [SerializeField] private Inventory backpack;
+    [SerializeField] private Inventory warehouse;
+
+    private ItemGridView _warehouseGrid;
+    private ItemGridView _backpackGrid;
+    private Text _capacityText;
+    private Image _dragGhost;
+    private RectTransform _dragLayer;
+
+    private ItemGridView _selectedView;
+    private int _selectedIndex = -1;
+
+    private ItemGridView _dragSource;
+    private int _dragIndex = -1;
+
+    protected override void Awake()
+    {
+        base.Awake();
+
+        if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
+
+        Build();
+    }
+
+    protected override void OnOpened()
+    {
+        _warehouseGrid?.Setup(this);
+        _backpackGrid?.Setup(this);
+        RefreshCapacity();
+    }
+
+    private void Build()
+    {
+        var body = UiFactory.Rect("Body", transform);
+        body.anchorMin = new Vector2(0.5f, 0.5f);
+        body.anchorMax = new Vector2(0.5f, 0.5f);
+        body.sizeDelta = new Vector2(1500f, 860f);
+
+        var bg = body.gameObject.AddComponent<Image>();
+        bg.sprite = whiteSprite;
+        bg.color = UiFactory.Background;
+
+        var title = UiFactory.Text("Title", body, "背包", 34, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)title.transform, 28f, -18f, 300f, 52f);
+
+        var close = UiFactory.Button("Close", body, "×", 40, new Vector2(1428f, -18f), new Vector2(44f, 44f), whiteSprite, font, out _);
+        close.onClick.AddListener(Close);
+
+        // 仓库
+        UiFactory.Panel("WarehousePanel", body, 0f, 0f, 0f, 0f, whiteSprite, Color.clear);
+
+        var left = UiFactory.Panel("Warehouse", body, 24f, -88f, 860f, 740f, whiteSprite, UiFactory.PanelColor);
+
+        var wTitle = UiFactory.Text("Title", left.transform, "仓库", 22, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)wTitle.transform, 16f, -10f, 200f, 36f);
+
+        _warehouseGrid = UiFactory.GridScroll("Grid", left.transform, UiFactory.Place(UiFactory.Rect("Slot", left.transform), 16f, -52f, 828f, 664f),
+            warehouse, 8, 92f, whiteSprite, ringSprite, font);
+
+        // 背包
+        var right = UiFactory.Panel("Backpack", body, 904f, -88f, 572f, 740f, whiteSprite, UiFactory.PanelColor);
+
+        var bTitle = UiFactory.Text("Title", right.transform, "背包", 22, TextAnchor.MiddleLeft, font, UiFactory.Ink);
+        UiFactory.Place((RectTransform)bTitle.transform, 16f, -10f, 200f, 36f);
+
+        _capacityText = UiFactory.Text("Capacity", right.transform, "0/40", 20, TextAnchor.MiddleRight, font, UiFactory.Sub);
+        UiFactory.Place((RectTransform)_capacityText.transform, 300f, -10f, 240f, 36f);
+
+        _backpackGrid = UiFactory.GridFixed("Grid", right.transform, UiFactory.Place(UiFactory.Rect("Slot", right.transform), 16f, -52f, 540f, 600f),
+            backpack, 6, 84f, whiteSprite, ringSprite, font);
+
+        var trash = UiFactory.Button("Trash", right.transform, "删除选中", 20, new Vector2(16f, -664f), new Vector2(180f, 56f),
+            whiteSprite, font, out var trashBg);
+        trashBg.color = new Color(0.62f, 0.22f, 0.24f, 0.95f);
+        trash.onClick.AddListener(DeleteSelected);
+
+        var storeAll = UiFactory.Button("StoreAll", right.transform, "一键存放", 20, new Vector2(212f, -664f), new Vector2(200f, 56f),
+            whiteSprite, font, out var storeBg);
+        storeBg.color = new Color(0.24f, 0.44f, 0.72f, 0.95f);
+        storeAll.onClick.AddListener(StoreAll);
+
+        // 拖拽层
+        _dragLayer = body;
+
+        var ghost = UiFactory.Rect("DragGhost", body);
+        ghost.sizeDelta = new Vector2(72f, 72f);
+
+        _dragGhost = ghost.gameObject.AddComponent<Image>();
+        _dragGhost.sprite = whiteSprite;
+        _dragGhost.raycastTarget = false;
+        _dragGhost.enabled = false;
+    }
+
+    // ---------------------------------------------------------------- IItemGridHost
+
+    public void ClickSlot(ItemGridView view, int index)
+    {
+        if (view == null || view.Inventory == null || view.Inventory.GetStack(index) == null)
+        {
+            ClearSelection();
+            return;
+        }
+
+        if (_selectedView != null) _selectedView.SetSelected(-1);
+
+        _selectedView = view;
+        _selectedIndex = index;
+        view.SetSelected(index);
+    }
+
+    public void BeginDrag(ItemGridView view, int index, PointerEventData eventData)
+    {
+        if (view == null || view.Inventory == null || view.Inventory.GetStack(index) == null) return;
+
+        _dragSource = view;
+        _dragIndex = index;
+
+        ClickSlot(view, index);
+
+        if (_dragGhost == null) return;
+
+        var data = view.Inventory.GetItemData(index);
+        _dragGhost.sprite = data != null && data.Icon != null ? data.Icon : view.FallbackSprite;
+        _dragGhost.color = Color.white;
+        _dragGhost.enabled = true;
+        _dragGhost.transform.SetAsLastSibling();
+
+        DragTo(eventData);
+    }
+
+    public void DragTo(PointerEventData eventData)
+    {
+        if (_dragGhost == null || _dragLayer == null || !_dragGhost.enabled) return;
+
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _dragLayer, eventData.position, eventData.pressEventCamera, out var local))
+        {
+            _dragGhost.rectTransform.anchoredPosition = local;
+        }
+    }
+
+    public void EndDrag()
+    {
+        CancelDrag();
+    }
+
+    public void DropOn(ItemGridView view, int index)
+    {
+        if (_dragSource == null || view == null || view.Inventory == null)
+        {
+            CancelDrag();
+            return;
+        }
+
+        var source = _dragSource;
+        int from = _dragIndex;
+
+        CancelDrag();
+        ClearSelection();
+
+        if (!(view == source && index == from)) source.Inventory.MoveTo(view.Inventory, from);
+
+        RefreshCapacity();
+    }
+
+    // ---------------------------------------------------------------- 按钮
+
+    public void DeleteSelected()
+    {
+        if (_selectedView == null || _selectedIndex < 0) return;
+
+        var inventory = _selectedView.Inventory;
+        int index = _selectedIndex;
+
+        ClearSelection();
+
+        if (inventory != null) inventory.RemoveAt(index);
+
+        RefreshCapacity();
+    }
+
+    public void StoreAll()
+    {
+        if (backpack == null || warehouse == null) return;
+
+        ClearSelection();
+
+        for (int i = backpack.Stacks.Count - 1; i >= 0; i--)
+        {
+            if (backpack.MoveTo(warehouse, i)) continue;
+            if (warehouse.FreeSlots <= 0) break;
+        }
+
+        RefreshCapacity();
+    }
+
+    private void ClearSelection()
+    {
+        if (_selectedView != null) _selectedView.SetSelected(-1);
+
+        _selectedView = null;
+        _selectedIndex = -1;
+    }
+
+    private void CancelDrag()
+    {
+        _dragSource = null;
+        _dragIndex = -1;
+
+        if (_dragGhost != null) _dragGhost.enabled = false;
+    }
+
+    private void RefreshCapacity()
+    {
+        if (_capacityText == null || backpack == null) return;
+
+        _capacityText.text = $"{backpack.SlotCount}/{backpack.SlotCapacity}";
+    }
+}

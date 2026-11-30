@@ -218,4 +218,41 @@ public static class BagEnhanceFixMenu
 
         return null;
     }
+
+    /// <summary>
+    /// 把强化面板的 Body 按当前代码布局烘进预制体。
+    /// 之后运行时会走 BindExisting，改预制体能直接生效。
+    /// </summary>
+    [MenuItem("Tools/UI/烘焙强化面板 Body", false, 41)]
+    public static void BakeEnhanceBody()
+    {
+        if (EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("烘焙", "请先退出 Play 模式", "好");
+            return;
+        }
+
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnhancePrefabPath);
+        if (prefab == null)
+        {
+            Debug.LogError($"[BAKE] 找不到 {EnhancePrefabPath}");
+            return;
+        }
+
+        var temp = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        var panel = temp.GetComponent<EnhancePanel>();
+        if (panel == null)
+        {
+            Debug.LogError("[BAKE] 预制体上没有 EnhancePanel 组件");
+            Object.DestroyImmediate(temp);
+            return;
+        }
+
+        panel.BuildForEditor();
+
+        PrefabUtility.SaveAsPrefabAsset(temp, EnhancePrefabPath);
+        Object.DestroyImmediate(temp);
+
+        Debug.Log("[BAKE] 强化面板 Body 已烘进预制体；运行时将直接使用它，不再重建。");
+    }
 }

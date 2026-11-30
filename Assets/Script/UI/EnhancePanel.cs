@@ -43,27 +43,66 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
-        Rebuild();
+        // 预制体里已经有 Body 就直接绑引用（改预制体能生效）；否则现搭
+        if (transform.Find("Body") != null) BindExisting();
+        else Build();
+
         BindTabs();
+    }
+
+    /// <summary>供生成器在编辑器里搭层级并烘进预制体。</summary>
+    public void BuildForEditor()
+    {
+        var old = transform.Find("Body");
+        if (old != null) DestroyImmediate(old.gameObject);
+
+        Build();
+    }
+
+    /// <summary>从已烘好的 Body 里按名字找回引用，不重建。</summary>
+    private void BindExisting()
+    {
+        var body = transform.Find("Body");
+
+        var gridNode = FindDeep(body, "Grid");
+        _grid = gridNode != null ? gridNode.GetComponent<ItemGridView>() : null;
+        if (_grid != null) _grid.SetInventory(source);
+
+        _name = FindText(body, "Name");
+        _level = FindText(body, "Level");
+        _stat = FindText(body, "Stat");
+        _desc = FindText(body, "Desc");
+        _cost = FindText(body, "Cost");
+
+        var buttonNode = FindDeep(body, "Enhance");
+        _enhanceButton = buttonNode != null ? buttonNode.GetComponent<Button>() : null;
+        if (_enhanceButton != null) _enhanceButton.onClick.AddListener(EnhanceSelected);
+    }
+
+    private static Transform FindDeep(Transform root, string name)
+    {
+        if (root == null) return null;
+        if (root.name == name) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), name);
+            if (found != null) return found;
+        }
+
+        return null;
+    }
+
+    private static Text FindText(Transform root, string name)
+    {
+        var node = FindDeep(root, name);
+        return node != null ? node.GetComponent<Text>() : null;
     }
 
     protected override void OnOpened()
     {
         _grid?.Setup(this);
         SelectTab(_tab);
-    }
-
-    /// <summary>重做 Body（保留预制体根上的 Background / Breadcrumb / Close / Side1-4）。</summary>
-    public void Rebuild()
-    {
-        var old = transform.Find("Body");
-        if (old != null)
-        {
-            if (Application.isPlaying) Destroy(old.gameObject);
-            else DestroyImmediate(old.gameObject);
-        }
-
-        Build();
     }
 
     private void BindTabs()

@@ -86,6 +86,13 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         var store = FindButton(body, "StoreAll", "StoreAllButton");
         if (store != null) store.onClick.AddListener(StoreAll);
 
+        // Overlay 是全屏底图，会把 Side1~4 的点击全吃掉；只保留视觉、关掉射线
+        var overlay = FindDeep(body, "Overlay");
+        if (overlay != null)
+        {
+            var overlayImage = overlay.GetComponent<UnityEngine.UI.Image>();
+            if (overlayImage != null) overlayImage.raycastTarget = false;
+        }
         var close = FindButton(body, "Close", "CloseButton");
         if (close != null) close.onClick.AddListener(Close);
     }

@@ -15,6 +15,9 @@ public sealed class MeleeAttack : MonoBehaviour
     [SerializeField, Tooltip("扇形刀光，留空则不播放特效")]
     private SlashArc slashArc;
 
+    [SerializeField, Tooltip("角色属性，留空自动从父级查找；没配也不影响，按基准攻击力结算")]
+    private PlayerStats stats;
+
     [Header("Shape")]
     [SerializeField, Min(0.1f)] private float radius = 2.2f;
 
@@ -118,6 +121,23 @@ public sealed class MeleeAttack : MonoBehaviour
     {
         if (combat == null) combat = GetComponentInParent<PlayerCombat>();
         if (slashArc == null) slashArc = GetComponentInChildren<SlashArc>(true);
+        if (stats == null) stats = GetComponentInParent<PlayerStats>();
+    }
+
+    /// <summary>
+    /// 表里的伤害基数 → 实际伤害（攻击力缩放 + 暴击）。
+    /// 没挂 PlayerStats 时原样返回，保证迁表前后手感一致。
+    /// </summary>
+    private int ResolveDamage(int baseDamage, out bool crit)
+    {
+        if (stats == null)
+        {
+            crit = false;
+            return baseDamage;
+        }
+
+        return DamageCalculator.ComputeOutgoing(
+            baseDamage, stats.Attack, stats.CritRate, stats.CritDamage, out crit);
     }
 
     private void Update()
@@ -270,12 +290,16 @@ public sealed class MeleeAttack : MonoBehaviour
             count++;
 
             Vector3 point = other.bounds.ClosestPoint(origin);
-            damageable.TakeDamage(hitDamage, point, forward);
+
+            // 暴击按"每个受击者单独掷"处理，和原神一致；飘字显示的是实际伤害
+            int finalDamage = ResolveDamage(hitDamage, out _);
+
+            damageable.TakeDamage(finalDamage, point, forward);
 
             if (damageable is EnemyHealth enemy)
             {
                 enemy.ApplyKnockback(forward, knockback);
-                DamagePopup.Spawn(point + Vector3.up * 0.2f, hitDamage);
+                DamagePopup.Spawn(point + Vector3.up * 0.2f, finalDamage);
             }
 
             SpawnSpark(point, forward);

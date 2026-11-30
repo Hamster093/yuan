@@ -4,7 +4,14 @@ using UnityEngine;
 /// <summary>敌人血量与受击表现：闪白、硬直、死亡。</summary>
 public sealed class EnemyHealth : MonoBehaviour, IDamageable
 {
-    [SerializeField, Min(1f)] private float maxHealth = 80f;
+    [SerializeField, Tooltip("敌人数据表；留空则用下面这些兜底字段")]
+    private EnemyData data;
+
+    [SerializeField, Min(1f), Tooltip("兜底最大生命：挂了 EnemyData 时以表为准")]
+    private float maxHealth = 80f;
+
+    [SerializeField, Min(0f), Tooltip("兜底防御：挂了 EnemyData 时以表为准")]
+    private float defense;
 
     [SerializeField, Min(0f), Tooltip("受击后的硬直时间")]
     private float staggerTime = 0.35f;
@@ -21,9 +28,24 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     public event Action Died;
 
     public float Current => _current;
-    public float Max => maxHealth;
+
+    /// <summary>最大生命：优先读数据表。</summary>
+    public float Max => data != null ? data.MaxHealth : maxHealth;
+
     public bool IsDead { get; private set; }
     public bool IsStaggered => Time.time < _staggerUntil;
+
+    /// <summary>受击硬直时长：优先读数据表。</summary>
+    private float StaggerTime => data != null ? data.StaggerTime : staggerTime;
+
+    /// <summary>死亡后销毁延迟：优先读数据表。</summary>
+    private float DeathLinger => data != null ? data.DeathLinger : deathLinger;
+
+    /// <summary>闪白强度：优先读数据表。</summary>
+    private float FlashIntensity => data != null ? data.FlashIntensity : flashIntensity;
+
+    /// <summary>防御减伤：优先读数据表。</summary>
+    public float Defense => data != null ? data.Defense : defense;
 
     /// <summary>霸体：为真时受击不进入硬直（攻击动作会完整播完）。</summary>
     public bool SuperArmor { get; set; }
@@ -41,7 +63,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
     private void Awake()
     {
-        _current = maxHealth;
+        _current = Max;
         _renderers = GetComponentsInChildren<Renderer>(true);
         _block = new MaterialPropertyBlock();
         _baseColors = new Color[_renderers.Length];
@@ -59,18 +81,21 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
     private void Start()
     {
-        HealthChanged?.Invoke(_current, maxHealth);
+        HealthChanged?.Invoke(_current, Max);
     }
 
     public void TakeDamage(int amount, Vector3 hitPoint, Vector3 hitDirection)
     {
         if (IsDead) return;
 
-        _current = Mathf.Max(0f, _current - amount);
-        if (!SuperArmor) _staggerUntil = Time.time + staggerTime;
+        // 防御减伤在受击方结算；表里没配防御时为 0，数值与改造前一致
+        int finalDamage = DamageCalculator.ApplyDefense(amount, Defense);
+
+        _current = Mathf.Max(0f, _current - finalDamage);
+        if (!SuperArmor) _staggerUntil = Time.time + StaggerTime;
         _flashUntil = Time.time + 0.12f;
 
-        HealthChanged?.Invoke(_current, maxHealth);
+        HealthChanged?.Invoke(_current, Max);
 
         // 轻微击退
         var controller = GetComponent<CharacterController>();
@@ -79,7 +104,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
             controller.Move(hitDirection.normalized * 0.25f);
         }
 
-        if (debugLogs) Debug.Log($"[ENEMY] 受到 {amount} 伤害，剩余 {_current:0}/{maxHealth:0}");
+        if (debugLogs) Debug.Log($"[ENEMY] 受到 {finalDamage} 伤害，剩余 {_current:0}/{Max:0}");
 
         if (_current <= 0f) Die();
     }
@@ -94,7 +119,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
         if (debugLogs) Debug.Log("[ENEMY] 死亡");
 
-        Destroy(gameObject, deathLinger);
+        Destroy(gameObject, DeathLinger);
     }
 
     /// <summary>受击击退：沿方向推一段距离（走 CharacterController，不会穿墙）。</summary>
@@ -123,7 +148,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
             if (renderer == null) continue;
 
             renderer.GetPropertyBlock(_block);
-            _block.SetColor(EmissionId, flashing ? Color.white * flashIntensity : Color.black);
+            _block.SetColor(EmissionId, flashing ? Color.white * FlashIntensity : Color.black);
             renderer.SetPropertyBlock(_block);
         }
     }

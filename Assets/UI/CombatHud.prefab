@@ -4565,7 +4565,6 @@ MonoBehaviour:
   - {fileID: 8644496348584777876}
   - {fileID: 2631463149519093938}
   fadeDuration: 0.15
-  releaseCursorOnExit: 0
 --- !u!114 &3416380344146776827
 MonoBehaviour:
   m_ObjectHideFlags: 0

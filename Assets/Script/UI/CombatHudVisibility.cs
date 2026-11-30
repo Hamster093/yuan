@@ -14,9 +14,6 @@ public sealed class CombatHudVisibility : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("淡入淡出时长")]
     private float fadeDuration = 0.15f;
 
-    [SerializeField, Tooltip("没有战斗时是否也把鼠标光标状态交还给游戏（预留）")]
-    private bool releaseCursorOnExit;
-
     private readonly List<CanvasGroup> _groups = new List<CanvasGroup>();
     private Coroutine _fade;
 

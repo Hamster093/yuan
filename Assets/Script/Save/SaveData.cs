@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 存档数据模型。用 JsonUtility 序列化，所以只允许扁平字段 + List，不要用 Dictionary。
+/// 新增字段时记得给默认值，旧存档读进来缺字段会拿到默认值。
+/// </summary>
+[Serializable]
+public sealed class SaveData
+{
+    /// <summary>存档结构版本。字段有不兼容改动时 +1，并在 SaveSystem 里做迁移。</summary>
+    public int version = 1;
+
+    public string savedAtUtc;
+
+    public string sceneName;
+
+    public PlayerSnapshot player = new PlayerSnapshot();
+
+    /// <summary>已解锁的传送锚点 id（M2 接入）。</summary>
+    public List<string> unlockedAnchors = new List<string>();
+
+    /// <summary>背包（M1 接入）。</summary>
+    public List<ItemStack> inventory = new List<ItemStack>();
+
+    /// <summary>抽卡保底计数（M4 接入）。</summary>
+    public int gachaPity;
+}
+
+[Serializable]
+public sealed class PlayerSnapshot
+{
+    public Vector3 position;
+    public float yaw;
+    public float health = 100f;
+}
+
+[Serializable]
+public sealed class ItemStack
+{
+    public string itemId;
+    public int count;
+}

@@ -12,7 +12,7 @@ public static class InventoryDebugMenu
 {
     const string DatabasePath = "Assets/Data/ItemDatabase.asset";
 
-    [MenuItem("Tools/存档/把物品全部放入仓库", false, 70)]
+    [MenuItem("Tools/存档/把物品全部放入仓库（挂运行时播种器）", false, 70)]
     public static void SeedWarehouse()
     {
         var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(DatabasePath);
@@ -49,7 +49,27 @@ public static class InventoryDebugMenu
             added++;
         }
 
-        Debug.Log($"[SEED] 仓库新增 {added} 种物品，当前 {warehouse.SlotCount}/{warehouse.SlotCapacity}");
+        // 编辑器里加的东西不会序列化，真正要让 Play 后看得到，必须挂运行时播种器
+        var seeder = warehouse.GetComponent<WarehouseSeeder>();
+        if (seeder == null) seeder = warehouse.gameObject.AddComponent<WarehouseSeeder>();
+
+        var sso = new SerializedObject(seeder);
+        sso.FindProperty("database").objectReferenceValue = database;
+        sso.FindProperty("target").objectReferenceValue = warehouse;
+        sso.FindProperty("onlyIfEmpty").boolValue = true;
+        sso.ApplyModifiedPropertiesWithoutUndo();
+
+        // 钱包缺失时补一个
+        if (Object.FindObjectOfType<PlayerWallet>(true) == null)
+        {
+            var walletGo = new GameObject("PlayerWallet");
+            var root = Object.FindObjectOfType<UIRoot>();
+            if (root != null) walletGo.transform.SetParent(root.transform, false);
+            walletGo.AddComponent<PlayerWallet>();
+            Debug.Log("[SEED] 场景里没有 PlayerWallet，已补一个（默认 2000）");
+        }
+
+        Debug.Log($"[SEED] 已在 {warehouse.name} 上挂播种器；进 Play 时会自动放入 {added} 种物品。");
     }
 
     [MenuItem("Tools/存档/保存当前进度", false, 71)]

@@ -81,6 +81,34 @@ public static class SubPanelSetupMenu
                   + "旧的 CharacterPanel / EquipmentPanel 未改动。");
     }
 
+    [MenuItem("Tools/UI/清理场景遗留 UI", false, 28)]
+    public static void CleanupScene()
+    {
+        // 只清理这几轮生成器留下的东西，不碰你自己搭的 UI
+        string[] leftovers =
+        {
+            "InventoryCanvas", "CharacterHubCanvas", "CharacterHub",
+            "GameData", "SubPanelData", "BackpackCanvas", "EnhanceCanvas",
+        };
+
+        int removed = 0;
+
+        foreach (var name in leftovers)
+        {
+            var go = GameObject.Find(name);
+            while (go != null)
+            {
+                Debug.Log($"[CLEAN] 删除遗留对象：{go.name}");
+                Object.DestroyImmediate(go);
+                removed++;
+                go = GameObject.Find(name);
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        Debug.Log($"[CLEAN] 完成，共删除 {removed} 个对象。");
+    }
+
     [MenuItem("Tools/UI/移除背包与强化面板", false, 27)]
     public static void Remove()
     {
@@ -122,6 +150,10 @@ public static class SubPanelSetupMenu
         so.FindProperty("startHidden").boolValue = true;
         extra(so);
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        // 把层级烘进预制体：先让面板在编辑器里搭一遍，再存资产
+        var build = panel.GetType().GetMethod("BuildForEditor");
+        build?.Invoke(panel, null);
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
         Object.DestroyImmediate(go);

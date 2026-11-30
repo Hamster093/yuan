@@ -33,7 +33,42 @@ public sealed class EnhancePanel : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
+        if (transform.Find("Body") != null) BindExisting();
+        else Build();
+    }
+
+    /// <summary>供生成器在编辑器里搭层级用。</summary>
+    public void BuildForEditor()
+    {
+        var old = transform.Find("Body");
+        if (old != null) DestroyImmediate(old.gameObject);
+
         Build();
+    }
+
+    private void BindExisting()
+    {
+        var body = transform.Find("Body");
+
+        var weaponRoot = body.Find("WeaponPanel");
+        if (weaponRoot != null)
+            _weaponGrid = weaponRoot.Find("Grid")?.GetComponent<ItemGridView>();
+
+        var detail = body.Find("Detail");
+        if (detail != null)
+        {
+            _name = detail.Find("Name")?.GetComponent<Text>();
+            _level = detail.Find("Level")?.GetComponent<Text>();
+            _stat = detail.Find("Stat")?.GetComponent<Text>();
+            _desc = detail.Find("Desc")?.GetComponent<Text>();
+            _cost = detail.Find("Cost")?.GetComponent<Text>();
+
+            _enhanceButton = detail.Find("Enhance")?.GetComponent<Button>();
+            if (_enhanceButton != null) _enhanceButton.onClick.AddListener(EnhanceSelected);
+        }
+
+        var close = body.Find("Close")?.GetComponent<Button>();
+        if (close != null) close.onClick.AddListener(Close);
     }
 
     protected override void OnOpened()

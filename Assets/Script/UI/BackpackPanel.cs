@@ -33,7 +33,47 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
+        // 预制体里已经烘好层级就直接绑引用，否则现搭（兼容旧场景）
+        if (transform.Find("Body") != null) BindExisting();
+        else Build();
+    }
+
+    /// <summary>供生成器在编辑器里搭层级用。</summary>
+    public void BuildForEditor()
+    {
+        var old = transform.Find("Body");
+        if (old != null) DestroyImmediate(old.gameObject);
+
         Build();
+    }
+
+    /// <summary>从已烘好的层级里找回引用（不重建）。</summary>
+    private void BindExisting()
+    {
+        var body = transform.Find("Body");
+        _dragLayer = body as RectTransform;
+
+        var warehouseRoot = body.Find("Warehouse");
+        if (warehouseRoot != null)
+            _warehouseGrid = warehouseRoot.Find("Grid")?.GetComponent<ItemGridView>();
+
+        var bagRoot = body.Find("Backpack");
+        if (bagRoot != null)
+        {
+            _backpackGrid = bagRoot.Find("Grid")?.GetComponent<ItemGridView>();
+            _capacityText = bagRoot.Find("Capacity")?.GetComponent<Text>();
+
+            var trash = bagRoot.Find("Trash")?.GetComponent<Button>();
+            if (trash != null) trash.onClick.AddListener(DeleteSelected);
+
+            var store = bagRoot.Find("StoreAll")?.GetComponent<Button>();
+            if (store != null) store.onClick.AddListener(StoreAll);
+        }
+
+        var close = body.Find("Close")?.GetComponent<Button>();
+        if (close != null) close.onClick.AddListener(Close);
+
+        _dragGhost = body.Find("DragGhost")?.GetComponent<Image>();
     }
 
     protected override void OnOpened()

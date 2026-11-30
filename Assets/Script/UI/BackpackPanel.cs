@@ -15,9 +15,13 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
     [SerializeField] private Inventory backpack;
     [SerializeField] private Inventory warehouse;
 
+    [SerializeField, Tooltip("金币显示；留空会自动在场景里找")]
+    private PlayerWallet wallet;
+
     private ItemGridView _warehouseGrid;
     private ItemGridView _backpackGrid;
     private Text _capacityText;
+    private Text _goldText;
     private Image _dragGhost;
     private RectTransform _dragLayer;
 
@@ -38,6 +42,71 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         else Build();
 
         BindTabs();
+        EnsureGoldText();
+
+        if (wallet == null) wallet = FindObjectOfType<PlayerWallet>();
+        if (wallet != null) wallet.Changed += OnGoldChanged;
+
+        RefreshGold();
+        LogBinding();
+    }
+
+    private void OnGoldChanged(int _)
+    {
+        RefreshGold();
+    }
+
+    private void RefreshGold()
+    {
+        if (_goldText == null) return;
+
+        _goldText.text = wallet != null ? $"金币 {wallet.Gold}" : "金币 -";
+    }
+
+    /// <summary>界面上没有金币文本就现建一个，挂在容量下面。</summary>
+    private void EnsureGoldText()
+    {
+        if (_goldText != null) return;
+
+        Transform parent = _capacityText != null ? _capacityText.transform.parent : transform;
+        if (parent == null) return;
+
+        var go = new GameObject("Gold", typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(240f, 30f);
+
+        if (_capacityText != null)
+        {
+            var capRect = (RectTransform)_capacityText.transform;
+            rect.anchoredPosition = capRect.anchoredPosition + new Vector2(0f, -34f);
+        }
+        else
+        {
+            rect.anchoredPosition = new Vector2(16f, -120f);
+        }
+
+        var text = go.GetComponent<Text>();
+        text.font = _capacityText != null ? _capacityText.font : font;
+        text.fontSize = 20;
+        text.alignment = TextAnchor.MiddleLeft;
+        text.color = new Color(0.35f, 0.36f, 0.38f);
+
+        _goldText = text;
+    }
+
+    /// <summary>绑定结果自检：仓库看不到东西时，先看这几行。</summary>
+    private void LogBinding()
+    {
+        Debug.Log($"[BAG] 仓库网格={(_warehouseGrid != null ? _warehouseGrid.name : "未找到")}"
+                  + $"，仓库库存={(warehouse != null ? $"{warehouse.name}({warehouse.SlotCount})" : "未赋值")}"
+                  + $"，背包网格={(_backpackGrid != null ? _backpackGrid.name : "未找到")}"
+                  + $"，背包库存={(backpack != null ? $"{backpack.name}({backpack.SlotCount})" : "未赋值")}"
+                  + $"，金币={(wallet != null ? wallet.Gold.ToString() : "无钱包")}", this);
     }
 
     /// <summary>侧边四个页签 + 关闭：按名字找按钮，找不到会报错。</summary>
@@ -78,6 +147,7 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         if (_backpackGrid != null) _backpackGrid.SetInventory(backpack);
 
         _capacityText = FindText(body, "Capacity");
+        _goldText = FindText(body, "Gold");
         _dragGhost = FindImage(body, "DragGhost");
 
         var trash = FindButton(body, "Trash", "TrashButton");

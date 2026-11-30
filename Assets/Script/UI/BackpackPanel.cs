@@ -82,24 +82,58 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         RefreshCapacity();
     }
 
-    /// <summary>背包区域只露出 5 格是因为高度被裁掉，补一个纵向滚动。</summary>
+    /// <summary>
+    /// 背包只露出一排（5 格）是因为 content 没有撑高、又被 RectMask2D 裁掉。
+    /// 这里补齐：content 顶对齐 + ContentSizeFitter，区域加纵向 ScrollRect。
+    /// </summary>
     private static void EnsureScroll(ItemGridView grid)
     {
         var area = grid.transform as RectTransform;
-        if (area == null || area.GetComponent<ScrollRect>() != null) return;
+        if (area == null) return;
 
         var content = grid.ContentRoot;
         if (content == null) return;
 
-        var scroll = area.gameObject.AddComponent<ScrollRect>();
+        // 1) content 必须顶对齐，否则 ScrollRect 算不出滚动范围
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = new Vector2(1f, 1f);
+        content.pivot = new Vector2(0.5f, 1f);
+        content.anchoredPosition = Vector2.zero;
+
+        // 2) 网格高度由布局算出来，必须有 Fitter，否则高度是 0
+        if (content.GetComponent<GridLayoutGroup>() == null)
+        {
+            var layout = content.gameObject.AddComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(84f, 84f);
+            layout.spacing = new Vector2(6f, 6f);
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 6;
+            layout.padding = new RectOffset(4, 4, 4, 4);
+        }
+
+        var fitter = content.GetComponent<ContentSizeFitter>();
+        if (fitter == null) fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        // 3) 区域没有滚动就补一个
+        var scroll = area.GetComponent<ScrollRect>();
+        if (scroll == null)
+        {
+            scroll = area.gameObject.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+        }
+
         scroll.viewport = area;
         scroll.content = content;
-        scroll.horizontal = false;
-        scroll.vertical = true;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 40f;
 
-        Debug.Log($"[BAG] 已给 {area.name} 补上纵向滚动");
+        // 4) 确保有裁剪（没有也会露到面板外）
+        if (area.GetComponent<RectMask2D>() == null) area.gameObject.AddComponent<RectMask2D>();
+
+        Debug.Log($"[BAG] 已修正 {area.name} 的滚动与撑高");
     }
 
     private static Inventory FindSceneInventory(string name)

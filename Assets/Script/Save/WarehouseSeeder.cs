@@ -20,8 +20,11 @@ public sealed class WarehouseSeeder : MonoBehaviour
     [SerializeField, Tooltip("只在容器为空时播种，避免每次进游戏都叠加")]
     private bool onlyIfEmpty = true;
 
-    [SerializeField, Tooltip("材料类的初始数量（循环使用）")]
-    private int[] amounts = { 348, 578, 633, 1485, 27700, 66, 486, 482, 258, 180, 140, 185 };
+    [SerializeField, Tooltip("只播种配了图标的物品，跳过早期没有图标的测试物品")]
+    private bool onlyWithIcon = true;
+
+    [SerializeField, Tooltip("材料类的初始数量（循环使用，且不会超过堆叠上限）")]
+    private int[] amounts = { 348, 578, 633, 1485, 999, 66, 486, 482, 258, 180, 140, 185 };
 
     [SerializeField] private bool debugLogs = true;
 
@@ -43,20 +46,26 @@ public sealed class WarehouseSeeder : MonoBehaviour
         }
 
         int added = 0;
+        int skipped = 0;
 
         foreach (var item in database.All)
         {
             if (item == null) continue;
+            if (onlyWithIcon && item.Icon == null) { skipped++; continue; }
             if (target.CountOf(item.ItemId) > 0) continue;
 
-            int amount = item.MaxStack > 1 ? amounts[added % amounts.Length] : 1;
+            // 不能超过堆叠上限，否则会被切成好几格（之前 27700 就是这么来的）
+            int amount = item.MaxStack > 1
+                ? Mathf.Min(item.MaxStack, amounts[added % amounts.Length])
+                : 1;
+
             target.Add(item, amount);
             added++;
         }
 
         if (debugLogs)
         {
-            Debug.Log($"[SEED] {target.name} 播种 {added} 种，当前 {target.SlotCount}/{target.SlotCapacity}", this);
+            Debug.Log($"[SEED] {target.name} 播种 {added} 种，跳过无图标 {skipped} 种，当前 {target.SlotCount}/{target.SlotCapacity}", this);
         }
     }
 }

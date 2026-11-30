@@ -289,7 +289,9 @@ public sealed class ItemGridView : MonoBehaviour
             }
 
             var sprite = data != null && data.Icon != null ? data.Icon : fallbackSprite;
-            slot.Show(sprite, RarityColor(data != null ? data.Rarity : 1), stack.count, i == SelectedIndex);
+
+            // 保持素材原色：品质色染色会把彩色图标冲成白色
+            slot.Show(sprite, Color.white, stack.count, i == SelectedIndex);
         }
     }
 

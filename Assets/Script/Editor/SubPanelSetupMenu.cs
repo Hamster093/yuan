@@ -105,8 +105,55 @@ public static class SubPanelSetupMenu
             }
         }
 
+        removed += RemoveDuplicatePanels();
+
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Debug.Log($"[CLEAN] 完成，共删除 {removed} 个对象。");
+    }
+
+    /// <summary>
+    /// 同名面板实例只保留第一个，其余删掉（重复实例会互相挡射线，表现为按钮点不到）。
+    /// </summary>
+    static int RemoveDuplicatePanels()
+    {
+        string[] names =
+        {
+            "GachaPanel", "ShopPanel", "CharacterPanel", "EquipmentPanel",
+            "BackpackPanel", "EnhancePanel", "BackpackCanvas", "EnhanceCanvas",
+        };
+
+        int removed = 0;
+
+        foreach (var target in names)
+        {
+            var found = new System.Collections.Generic.List<GameObject>();
+            CollectByName(SceneManager.GetActiveScene().GetRootGameObjects(), target, found);
+
+            for (int i = 1; i < found.Count; i++)
+            {
+                Debug.Log($"[CLEAN] 删除重复面板：{found[i].name}");
+                Object.DestroyImmediate(found[i]);
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    static void CollectByName(GameObject[] roots, string target, System.Collections.Generic.List<GameObject> found)
+    {
+        foreach (var root in roots)
+        {
+            if (root == null) continue;
+            Walk(root.transform, target, found);
+        }
+    }
+
+    static void Walk(Transform node, string target, System.Collections.Generic.List<GameObject> found)
+    {
+        if (node.name == target) found.Add(node.gameObject);
+
+        for (int i = 0; i < node.childCount; i++) Walk(node.GetChild(i), target, found);
     }
 
     [MenuItem("Tools/UI/移除背包与强化面板", false, 27)]

@@ -6,7 +6,7 @@ using UnityEngine;
 /// 面板之间不互相引用，只通过 id 开关，方便后续加背包、角色、商店等界面。
 /// </summary>
 [DefaultExecutionOrder(-100)]
-public sealed class UIManager : MonoBehaviour
+public sealed partial class UIManager : MonoBehaviour
 {
     public static UIManager Instance { get; private set; }
 

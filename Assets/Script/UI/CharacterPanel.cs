@@ -1,46 +1,50 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>角色面板：展示角色信息，右侧竖排按钮用于切换装备页。</summary>
+/// <summary>
+/// 角色主面板。右侧 Side1~Side4 是四个页签：
+///   Side1 角色（自己）/ Side2 背包 / Side3 装备 / Side4 强化
+///
+/// 关键改动：**不再用序列化字段拖按钮**。
+/// 按钮按名字（Side2 等）在 Awake 里现找，回调统一走 UIManager.Open&lt;T&gt;()。
+/// 这样即使面板实例被删/重新生成，也不会出现"字段是空的、点了没反应还不报错"。
+/// </summary>
 public sealed class CharacterPanel : UIPanel
 {
-    [SerializeField] private Button equipmentTabButton;
-
-    [SerializeField, Tooltip("Side2：打开背包面板")]
-    private Button backpackTabButton;
-
-    [SerializeField, Tooltip("Side4：打开强化面板")]
-    private Button enhanceTabButton;
-
-    [SerializeField] private Button closeButton;
-
     protected override void Awake()
     {
         base.Awake();
 
-        if (equipmentTabButton != null)
+        BindTab("Side1", () => UIManager.Open<CharacterPanel>());
+        BindTab("Side2", () => UIManager.Open<BackpackPanel>());
+        BindTab("Side3", () => UIManager.Open<EquipmentPanel>());
+        BindTab("Side4", () => UIManager.Open<EnhancePanel>());
+
+        BindTab("Close", CloseSelf);
+    }
+
+    /// <summary>按子物体名字找按钮并注册点击。找不到会明确报错，不再静默。</summary>
+    private void BindTab(string childName, UnityEngine.Events.UnityAction action)
+    {
+        var child = transform.Find(childName);
+        if (child == null)
         {
-            equipmentTabButton.onClick.AddListener(() => UIManager.Instance.Open("equipment"));
+            Debug.LogError($"[CHARACTER] 面板下没有名为 {childName} 的子物体，这个页签会失效", this);
+            return;
         }
 
-        if (backpackTabButton != null)
+        var button = child.GetComponent<Button>();
+        if (button == null)
         {
-            backpackTabButton.onClick.AddListener(() => UIManager.Instance.Open("backpack"));
+            Debug.LogError($"[CHARACTER] {childName} 上没有 Button 组件", this);
+            return;
         }
 
-        if (enhanceTabButton != null)
-        {
-            enhanceTabButton.onClick.AddListener(() => UIManager.Instance.Open("enhance"));
-        }
-
-        if (closeButton != null)
-        {
-            closeButton.onClick.AddListener(CloseSelf);
-        }
+        button.onClick.AddListener(action);
     }
 
     private void CloseSelf()
     {
-        UIManager.Instance.Close(PanelId);
+        if (UIManager.Instance != null) UIManager.Instance.Close(PanelId);
     }
 }

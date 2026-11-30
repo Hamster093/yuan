@@ -74,7 +74,7 @@ public static class SubPanelSetupMenu
         PrefabUtility.InstantiatePrefab(backpackPrefab, root);
         PrefabUtility.InstantiatePrefab(enhancePrefab, root);
 
-        WireCharacterPanel();
+        // Side2/Side4 现在由 CharacterPanel 在运行时按名字绑定，不再需要生成器接线
 
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log("[SUBPANEL] 已生成背包(id=backpack)与强化(id=enhance)，并把 CharacterPanel 的 Side2/Side4 接上。"
@@ -236,43 +236,6 @@ public static class SubPanelSetupMenu
         Object.DestroyImmediate(go);
 
         return prefab;
-    }
-
-    /// <summary>把 CharacterPanel 的 Side2 / Side4 接到新面板上。</summary>
-    static void WireCharacterPanel()
-    {
-        var panel = Object.FindObjectOfType<CharacterPanel>(true);
-        if (panel == null)
-        {
-            Debug.LogWarning("[SUBPANEL] 场景里没找到 CharacterPanel，Side2/Side4 没接上");
-            return;
-        }
-
-        var side2 = panel.transform.Find("Side2");
-        var side4 = panel.transform.Find("Side4");
-
-        var so = new SerializedObject(panel);
-
-        if (side2 != null)
-        {
-            so.FindProperty("backpackTabButton").objectReferenceValue = side2.GetComponent<Button>();
-        }
-        else
-        {
-            Debug.LogWarning("[SUBPANEL] CharacterPanel 下没找到 Side2");
-        }
-
-        if (side4 != null)
-        {
-            so.FindProperty("enhanceTabButton").objectReferenceValue = side4.GetComponent<Button>();
-        }
-        else
-        {
-            Debug.LogWarning("[SUBPANEL] CharacterPanel 下没找到 Side4");
-        }
-
-        so.ApplyModifiedPropertiesWithoutUndo();
-        EditorUtility.SetDirty(panel);
     }
 
     static void RemoveExisting()

@@ -1,0 +1,75 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// 把 PlayerStats 的数值写到面板文字上（按名字找节点）。
+/// CharacterPanel 上已有 Atk / Hp / Def 这些 Text，挂上它就会跟着装备变化。
+///
+/// 订阅方式：装备变化由 PlayerEquipment.Changed 驱动，不轮询。
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class StatsLabel : MonoBehaviour
+{
+    [SerializeField, Tooltip("属性来源；留空自动找场景里的 PlayerStats")]
+    private PlayerStats stats;
+
+    [SerializeField, Tooltip("装备栏；用于在装备变化时刷新")]
+    private PlayerEquipment equipment;
+
+    [SerializeField, Tooltip("攻击力文字节点名")]
+    private string attackNode = "Atk";
+
+    [SerializeField, Tooltip("生命文字节点名")]
+    private string healthNode = "Hp";
+
+    [SerializeField, Tooltip("防御文字节点名")]
+    private string defenseNode = "Def";
+
+    private Text _attack;
+    private Text _health;
+    private Text _defense;
+
+    private void Awake()
+    {
+        if (stats == null) stats = FindObjectOfType<PlayerStats>(true);
+        if (equipment == null) equipment = FindObjectOfType<PlayerEquipment>(true);
+
+        _attack = FindText(attackNode);
+        _health = FindText(healthNode);
+        _defense = FindText(defenseNode);
+    }
+
+    private void OnEnable()
+    {
+        if (equipment != null) equipment.Changed += Refresh;
+
+        Refresh();
+    }
+
+    private void OnDisable()
+    {
+        if (equipment != null) equipment.Changed -= Refresh;
+    }
+
+    private Text FindText(string nodeName)
+    {
+        if (string.IsNullOrEmpty(nodeName)) return null;
+
+        foreach (var text in GetComponentsInChildren<Text>(true))
+        {
+            if (text.name == nodeName) return text;
+        }
+
+        return null;
+    }
+
+    public void Refresh()
+    {
+        if (stats == null) return;
+
+        // 整数值直接覆盖，避免和静态占位文字混在一起
+        if (_attack != null) _attack.text = Mathf.RoundToInt(stats.Attack).ToString();
+        if (_health != null) _health.text = Mathf.RoundToInt(stats.MaxHealth).ToString();
+        if (_defense != null) _defense.text = Mathf.RoundToInt(stats.Defense).ToString();
+    }
+}

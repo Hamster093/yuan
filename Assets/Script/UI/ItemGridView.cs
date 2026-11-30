@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// 物品网格：按容器的格子数生成格子对象，订阅 Inventory.Changed 刷新。
+/// 不轮询——内容变了才有事件，没变化时一个 Update 都不跑。
+///
+/// 仓库和背包都用它，只是挂的 Inventory 和格子数不同。
+/// </summary>
+[DisallowMultipleComponent]
+public sealed class ItemGridView : MonoBehaviour
+{
+    [SerializeField] private Inventory inventory;
+
+    [SerializeField, Tooltip("格子往这里生成；留空则用本物体")]
+    private RectTransform content;
+
+    [SerializeField, Tooltip("格子数量；0 = 用容器容量")]
+    private int maxSlots;
+
+    [SerializeField, Tooltip("没有图标时用的纯白贴图")]
+    private Sprite fallbackSprite;
+
+    [SerializeField, Tooltip("选中高亮圈（ui_ring）")]
+    private Sprite ringSprite;
+
+    [SerializeField, Tooltip("数字用的字体；留空则从系统取一个中文字体")]
+    private Font font;
+
+    [SerializeField] private Vector2 slotSize = new Vector2(92f, 92f);
+
+    [SerializeField] private Color slotColor = new Color(0.16f, 0.17f, 0.20f, 0.9f);
+
+    [SerializeField] private Color countColor = Color.white;
+
+    /// <summary>品质配色，索引 0 = 1 星。</summary>
+    [SerializeField]
+    private Color[] rarityColors =
+    {
+        new Color(0.62f, 0.66f, 0.72f),   // 1
+        new Color(0.42f, 0.72f, 0.52f),   // 2
+        new Color(0.38f, 0.60f, 0.88f),   // 3
+        new Color(0.72f, 0.46f, 0.86f),   // 4
+        new Color(0.95f, 0.72f, 0.32f),   // 5
+    };
+
+    private readonly List<ItemSlotView> _slots = new List<ItemSlotView>();
+    private InventoryWindow _window;
+    private bool _subscribed;
+
+    public InventoryWindow Window => _window;
+
+    public Inventory Inventory => inventory;
+
+    public Sprite FallbackSprite => fallbackSprite;
+
+    public int SelectedIndex { get; private set; } = -1;
+
+    public void Setup(InventoryWindow window)
+    {
+        _window = window;
+
+        EnsureSlots();
+        Refresh();
+
+        if (!_subscribed && inventory != null)
+        {
+            inventory.Changed += Refresh;
+            _subscribed = true;
+        }
+    }
+
+    private void OnEnable()
+    {
+        if (!_subscribed && inventory != null)
+        {
+            inventory.Changed += Refresh;
+            _subscribed = true;
+        }
+
+        Refresh();
+    }
+
+    private void OnDisable()
+    {
+        if (!_subscribed || inventory == null) return;
+
+        inventory.Changed -= Refresh;
+        _subscribed = false;
+    }
+
+    /// <summary>重建格子对象（容量变了才需要）。</summary>
+    private void EnsureSlots()
+    {
+        int wanted = maxSlots > 0 ? maxSlots : (inventory != null ? inventory.SlotCapacity : 0);
+
+        if (wanted <= 0) wanted = 1;
+        if (wanted > 500) wanted = 500;
+
+        var parent = content != null ? content : (RectTransform)transform;
+
+        // 数量对得上就复用，避免每次打开面板都重建
+        if (_slots.Count == wanted) return;
+
+        foreach (var slot in _slots)
+        {
+            if (slot != null) Destroy(slot.gameObject);
+        }
+
+        _slots.Clear();
+
+        for (int i = 0; i < wanted; i++)
+        {
+            _slots.Add(CreateSlot(parent, i));
+        }
+    }
+
+    private ItemSlotView CreateSlot(RectTransform parent, int index)
+    {
+        var go = new GameObject($"Slot_{index:00}", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+
+        var rect = (RectTransform)go.transform;
+        rect.sizeDelta = slotSize;
+
+        var background = go.GetComponent<Image>();
+        background.color = slotColor;
+        background.raycastTarget = true;
+
+        var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+        iconGo.transform.SetParent(go.transform, false);
+
+        var iconRect = (RectTransform)iconGo.transform;
+        iconRect.anchorMin = Vector2.zero;
+        iconRect.anchorMax = Vector2.one;
+        iconRect.offsetMin = new Vector2(6f, 6f);
+        iconRect.offsetMax = new Vector2(-6f, -6f);
+
+        var icon = iconGo.GetComponent<Image>();
+        icon.raycastTarget = false;
+        icon.preserveAspect = true;
+        icon.enabled = false;
+
+        var ringGo = new GameObject("Selected", typeof(RectTransform), typeof(Image));
+        ringGo.transform.SetParent(go.transform, false);
+
+        var ringRect = (RectTransform)ringGo.transform;
+        ringRect.anchorMin = Vector2.zero;
+        ringRect.anchorMax = Vector2.one;
+        ringRect.offsetMin = new Vector2(-3f, -3f);
+        ringRect.offsetMax = new Vector2(3f, 3f);
+
+        var ring = ringGo.GetComponent<Image>();
+        ring.sprite = ringSprite;
+        ring.raycastTarget = false;
+        ring.enabled = false;
+
+        var countGo = new GameObject("Count", typeof(RectTransform), typeof(Text));
+        countGo.transform.SetParent(go.transform, false);
+
+        var countRect = (RectTransform)countGo.transform;
+        countRect.anchorMin = new Vector2(1f, 0f);
+        countRect.anchorMax = new Vector2(1f, 0f);
+        countRect.pivot = new Vector2(1f, 0f);
+        countRect.anchoredPosition = new Vector2(-4f, 2f);
+        countRect.sizeDelta = new Vector2(slotSize.x - 8f, 22f);
+
+        var text = countGo.GetComponent<Text>();
+        text.font = font != null ? font : FallbackFont();
+        text.fontSize = 16;
+        text.color = countColor;
+        text.alignment = TextAnchor.LowerRight;
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+        var view = go.AddComponent<ItemSlotView>();
+        view.Bind(this, index);
+        view.BindParts(background, icon, ring, text);
+
+        return view;
+    }
+
+    public void Refresh()
+    {
+        if (inventory == null) return;
+
+        EnsureSlots();
+
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            var slot = _slots[i];
+            if (slot == null) continue;
+
+            var stack = inventory.GetStack(i);
+            var data = inventory.GetItemData(i);
+
+            if (stack == null || stack.count <= 0)
+            {
+                slot.Show(null, Color.white, 0, i == SelectedIndex);
+                continue;
+            }
+
+            var sprite = data != null && data.Icon != null ? data.Icon : fallbackSprite;
+            slot.Show(sprite, RarityColor(data != null ? data.Rarity : 1), stack.count, i == SelectedIndex);
+        }
+    }
+
+    private Color RarityColor(int rarity)
+    {
+        if (rarityColors == null || rarityColors.Length == 0) return Color.white;
+
+        int index = Mathf.Clamp(rarity - 1, 0, rarityColors.Length - 1);
+
+        return rarityColors[index];
+    }
+
+    public void SetSelected(int index)
+    {
+        SelectedIndex = index;
+
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            if (_slots[i] != null) _slots[i].SetSelected(i == index);
+        }
+    }
+
+    private static Font FallbackFont()
+    {
+        // 没指定字体时退到系统中文字体，避免"方块字"
+        return Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 16);
+    }
+}

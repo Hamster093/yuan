@@ -41,6 +41,24 @@ public sealed class ItemData : ScriptableObject
     [SerializeField, Min(0), Tooltip("强化一级需要的金币基数，实际消耗 = 基数 × 当前等级")]
     private int enhanceCostBase = 500;
 
+    [Header("装备槽位（武器/装备用）")]
+    [SerializeField, Tooltip("武器填 Weapon；101~105 分别填 Slot1~Slot5")]
+    private EquipSlot equipSlot = EquipSlot.None;
+
+    /// <summary>装备槽位，数值顺序与 PlayerEquipment.Slot 一致。</summary>
+    public enum EquipSlot
+    {
+        None = 0,
+        Weapon = 1,
+        Slot1 = 2,
+        Slot2 = 3,
+        Slot3 = 4,
+        Slot4 = 5,
+        Slot5 = 6,
+    }
+
+    public EquipSlot EquipSlotKind => equipSlot;
+
     public string ItemId => itemId;
     public string DisplayName => displayName;
     public Category ItemCategory => category;

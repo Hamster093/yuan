@@ -76,8 +76,28 @@ public sealed class CharacterHub : UIPanel, IItemGridHost
 
         if (font == null) font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 18);
 
-        Build();
+        Rebuild();
         SelectPage(0);
+
+        // 关键：面板如果开局就是激活的，也必须走一次 Open 把它登记成"打开中"，
+        // 否则 CursorManager 认为没有面板打开，光标一直锁着 —— 表现就是"按钮点不动"。
+        if (gameObject.activeInHierarchy && UIManager.Instance != null)
+        {
+            UIManager.Instance.Open(PanelId);
+        }
+    }
+
+    /// <summary>清掉旧的内容节点后重建（预制体里存了结构也不会重复）。</summary>
+    public void Rebuild()
+    {
+        var existing = transform.Find("Body");
+        if (existing != null)
+        {
+            if (Application.isPlaying) Destroy(existing.gameObject);
+            else DestroyImmediate(existing.gameObject);
+        }
+
+        Build();
     }
 
     protected override void OnOpened()

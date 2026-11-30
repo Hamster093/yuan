@@ -46,10 +46,10 @@ public sealed class ItemGridView : MonoBehaviour
     };
 
     private readonly List<ItemSlotView> _slots = new List<ItemSlotView>();
-    private InventoryWindow _window;
+    private IItemGridHost _host;
     private bool _subscribed;
 
-    public InventoryWindow Window => _window;
+    public IItemGridHost Host => _host;
 
     public Inventory Inventory => inventory;
 
@@ -57,10 +57,24 @@ public sealed class ItemGridView : MonoBehaviour
 
     public int SelectedIndex { get; private set; } = -1;
 
-    public void Setup(InventoryWindow window)
+    /// <summary>
+    /// 运行时配置（界面在代码里搭的时候用）。配置完再调 Setup 绑定宿主。
+    /// </summary>
+    public void Configure(Inventory target, RectTransform contentRect, int maxSlotCount,
+        Sprite fallback, Sprite ring, Font textFont, Vector2 cellSize)
     {
-        _window = window;
+        inventory = target;
+        content = contentRect;
+        maxSlots = maxSlotCount;
+        fallbackSprite = fallback;
+        ringSprite = ring;
+        font = textFont;
+        slotSize = cellSize;
+    }
 
+    public void Setup(IItemGridHost host)
+    {
+        _host = host;
         EnsureSlots();
         Refresh();
 

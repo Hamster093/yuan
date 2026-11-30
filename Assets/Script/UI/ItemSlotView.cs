@@ -69,26 +69,26 @@ public sealed class ItemSlotView : MonoBehaviour,
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        Owner?.Window?.ClickSlot(Owner, Index);
+        Owner?.Host?.ClickSlot(Owner, Index);
     }
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        Owner?.Window?.BeginDrag(Owner, Index, eventData);
+        Owner?.Host?.BeginDrag(Owner, Index, eventData);
     }
 
     public void OnDrag(PointerEventData eventData)
     {
-        Owner?.Window?.DragTo(eventData);
+        Owner?.Host?.DragTo(eventData);
     }
 
     public void OnEndDrag(PointerEventData eventData)
     {
-        Owner?.Window?.EndDrag();
+        Owner?.Host?.EndDrag();
     }
 
     public void OnDrop(PointerEventData eventData)
     {
-        Owner?.Window?.DropOn(Owner, Index);
+        Owner?.Host?.DropOn(Owner, Index);
     }
 }

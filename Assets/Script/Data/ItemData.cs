@@ -33,6 +33,13 @@ public sealed class ItemData : ScriptableObject
 
     [SerializeField, TextArea(1, 3)] private string description;
 
+    [Header("装备数值（武器才用）")]
+    [SerializeField, Min(0), Tooltip("基础攻击力；强化每级按 weaponAttackPerLevel 递增")]
+    private int attackBonus;
+
+    [SerializeField, Min(0), Tooltip("强化一级需要的金币基数，实际消耗 = 基数 × 当前等级")]
+    private int enhanceCostBase = 500;
+
     public string ItemId => itemId;
     public string DisplayName => displayName;
     public Category ItemCategory => category;
@@ -40,7 +47,11 @@ public sealed class ItemData : ScriptableObject
     public int MaxStack => maxStack;
     public Sprite Icon => icon;
     public string Description => description;
+    public int AttackBonus => attackBonus;
+    public int EnhanceCostBase => enhanceCostBase;
 
     /// <summary>能不能在背包里叠在一起。</summary>
     public bool Stackable => maxStack > 1;
+
+    public bool IsWeapon => category == Category.Weapon;
 }

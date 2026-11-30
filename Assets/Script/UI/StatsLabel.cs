@@ -37,6 +37,10 @@ public sealed class StatsLabel : MonoBehaviour
         _attack = FindText(attackNode);
         _health = FindText(healthNode);
         _defense = FindText(defenseNode);
+
+        _attackPrefix = ExtractPrefix(_attack);
+        _healthPrefix = ExtractPrefix(_health);
+        _defensePrefix = ExtractPrefix(_defense);
     }
 
     private void OnEnable()
@@ -67,9 +71,21 @@ public sealed class StatsLabel : MonoBehaviour
     {
         if (stats == null) return;
 
-        // 整数值直接覆盖，避免和静态占位文字混在一起
-        if (_attack != null) _attack.text = Mathf.RoundToInt(stats.Attack).ToString();
-        if (_health != null) _health.text = Mathf.RoundToInt(stats.MaxHealth).ToString();
-        if (_defense != null) _defense.text = Mathf.RoundToInt(stats.Defense).ToString();
+        // 保留原文案前缀（"生命 100" → 前缀"生命 "），只替换数字
+        if (_attack != null) _attack.text = _attackPrefix + Mathf.RoundToInt(stats.Attack);
+        if (_health != null) _health.text = _healthPrefix + Mathf.RoundToInt(stats.MaxHealth);
+        if (_defense != null) _defense.text = _defensePrefix + Mathf.RoundToInt(stats.Defense);
     }
+
+    /// <summary>把"生命 100"这类文案拆成前缀 + 数字，前缀在 Awake 时缓存一次。</summary>
+    private static string ExtractPrefix(Text text)
+    {
+        if (text == null) return string.Empty;
+
+        return System.Text.RegularExpressions.Regex.Replace(text.text, @"[\d\s.]+$", string.Empty);
+    }
+
+    private string _attackPrefix = string.Empty;
+    private string _healthPrefix = string.Empty;
+    private string _defensePrefix = string.Empty;
 }

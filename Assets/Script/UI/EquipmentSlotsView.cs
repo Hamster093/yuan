@@ -3,25 +3,28 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 把 PlayerEquipment 的装备显示到面板槽位上。
-/// 按名字找槽位：WeaponSlot（武器）+ EquipSlot1~EquipSlot5（五个部位）。
 ///
-/// CharacterPanel 和 EquipmentPanel 共用这一个组件：
-/// 谁挂了它，谁的槽位就会随装备变化自动刷新（订阅 PlayerEquipment.Changed，无轮询）。
+/// 槽位按「容器」处理：容器本身是底图（不要改它），真正的物品图是容器下的子 Image。
+/// 子图不存在时会自动创建一个（EquipmentPanel 的 Slot3 就缺图）。
+///
+/// 两套命名都兼容：
+///   CharacterPanel：WeaponSlot + EquipSlot1~5
+///   EquipmentPanel：Slot0~Slot4
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class EquipmentSlotsView : MonoBehaviour
 {
-    [SerializeField, Tooltip("装备栏；留空会自动在场景里找")]
+    [SerializeField, Tooltip("装备栏；留空自动找")]
     private PlayerEquipment equipment;
 
-    [SerializeField, Tooltip("武器槽的 Image；留空按名字 WeaponSlot 找")]
-    private Image weaponSlot;
-
-    [SerializeField, Tooltip("五个部位槽的 Image；留空按名字 EquipSlot1~5 找")]
-    private Image[] equipSlots = new Image[5];
-
-    [SerializeField, Tooltip("没装备时把槽位图隐藏（避免显示白块）")]
+    [SerializeField, Tooltip("没装备时隐藏物品图（底图保留）")]
     private bool hideWhenEmpty = true;
+
+    private Image _weaponIcon;
+    private readonly Image[] _slotIcons = new Image[5];
+
+    private static readonly string[] CharacterSlots = { "EquipSlot1", "EquipSlot2", "EquipSlot3", "EquipSlot4", "EquipSlot5" };
+    private static readonly string[] EquipmentSlots = { "Slot0", "Slot1", "Slot2", "Slot3", "Slot4" };
 
     private void Awake()
     {
@@ -44,36 +47,55 @@ public sealed class EquipmentSlotsView : MonoBehaviour
     {
         if (equipment == null) equipment = FindObjectOfType<PlayerEquipment>(true);
 
-        if (weaponSlot == null) weaponSlot = FindImage("WeaponSlot", "武器");
+        var weaponContainer = FindDeep(transform, "WeaponSlot");
+        if (weaponContainer != null) _weaponIcon = EnsureIcon(weaponContainer);
 
-        if (equipSlots == null || equipSlots.Length < 5) equipSlots = new Image[5];
-
-        // 两套命名都兼容：CharacterPanel 用 EquipSlot1~5，EquipmentPanel 用 hujia / shipinN
-        string[][] candidates =
-        {
-            new[] { "EquipSlot1", "hujia_Image" },
-            new[] { "EquipSlot2", "shipin1_Image" },
-            new[] { "EquipSlot3", "shipin2_Image" },
-            new[] { "EquipSlot4", "shipin3_Image" },
-            new[] { "EquipSlot5", "shipin4_Image" },
-        };
-
+        // 先试 CharacterPanel 的命名，再试 EquipmentPanel 的
         for (int i = 0; i < 5; i++)
         {
-            if (equipSlots[i] != null) continue;
+            var container = FindDeep(transform, CharacterSlots[i]);
+            if (container == null) container = FindDeep(transform, EquipmentSlots[i]);
+            if (container == null) continue;
 
-            equipSlots[i] = FindImage(candidates[i]);
+            _slotIcons[i] = EnsureIcon(container);
         }
     }
 
-    private Image FindImage(params string[] nodeNames)
+    /// <summary>取容器下的物品图；没有就建一个铺满容器的子 Image。</summary>
+    private static Image EnsureIcon(Transform container)
     {
-        foreach (var nodeName in nodeNames)
+        var existing = container.Find("ItemIcon");
+        if (existing != null)
         {
-            foreach (var image in GetComponentsInChildren<Image>(true))
-            {
-                if (image.name == nodeName) return image;
-            }
+            var image = existing.GetComponent<Image>();
+            if (image != null) return image;
+        }
+
+        var go = new GameObject("ItemIcon", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(container, false);
+
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(4f, 4f);
+        rect.offsetMax = new Vector2(-4f, -4f);
+
+        var icon = go.GetComponent<Image>();
+        icon.raycastTarget = false;
+        icon.preserveAspect = true;
+        icon.enabled = false;
+
+        return icon;
+    }
+
+    private static Transform FindDeep(Transform root, string nodeName)
+    {
+        if (root.name == nodeName) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), nodeName);
+            if (found != null) return found;
         }
 
         return null;
@@ -84,28 +106,27 @@ public sealed class EquipmentSlotsView : MonoBehaviour
     {
         if (equipment == null) return;
 
-        Apply(weaponSlot, equipment.GetEquipped(PlayerEquipment.Slot.Weapon));
+        Apply(_weaponIcon, equipment.GetEquipped(PlayerEquipment.Slot.Weapon));
 
         for (int i = 0; i < 5; i++)
         {
-            Apply(equipSlots[i], equipment.GetEquipped((PlayerEquipment.Slot)((int)PlayerEquipment.Slot.Slot1 + i)));
+            Apply(_slotIcons[i], equipment.GetEquipped((PlayerEquipment.Slot)((int)PlayerEquipment.Slot.Slot1 + i)));
         }
     }
 
-    private void Apply(Image slot, ItemData item)
+    private void Apply(Image icon, ItemData item)
     {
-        if (slot == null) return;
+        if (icon == null) return;
 
-        if (item == null)
+        if (item == null || item.Icon == null)
         {
-            if (hideWhenEmpty) slot.enabled = false;
-            else slot.sprite = null;
+            if (hideWhenEmpty) icon.enabled = false;
+            else icon.sprite = null;
 
             return;
         }
 
-        slot.sprite = item.Icon;
-        slot.enabled = item.Icon != null;
-        slot.preserveAspect = true;
+        icon.sprite = item.Icon;
+        icon.enabled = true;
     }
 }

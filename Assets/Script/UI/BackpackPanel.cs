@@ -539,7 +539,7 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         bool equipped = equipment != null && equipment.IsEquipped(item.ItemId);
         bool canEquip = equipment != null && equipment.CanEquip(item, out _);
 
-        Debug.Log($"[BAG] 右键：物品={item.DisplayName}({item.Category}/{item.EquipSlotKind}) "
+        Debug.Log($"[BAG] 右键：物品={item.DisplayName}({item.ItemCategory}/{item.EquipSlotKind}) "
                   + $"装备栏={(equipment != null ? equipment.name : "未找到")} canEquip={canEquip} equipped={equipped}", this);
 
         _popup = new GameObject("ItemPopup", typeof(RectTransform), typeof(Image));

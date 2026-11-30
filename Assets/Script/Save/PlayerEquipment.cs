@@ -94,7 +94,7 @@ public sealed class PlayerEquipment : MonoBehaviour
         if (item.ItemCategory == ItemData.Category.Weapon) return Slot.Weapon;
         if (item.ItemCategory != ItemData.Category.Equipment) return Slot.None;
 
-        return item.EquipSlot;
+        return (Slot)(int)item.EquipSlotKind;
     }
 
     /// <summary>装备（自动替换同槽位）。返回是否成功。</summary>

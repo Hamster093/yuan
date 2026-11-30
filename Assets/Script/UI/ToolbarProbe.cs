@@ -1,59 +1,54 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// 工具栏按钮排查探针：把鼠标悬在目标按钮上按 hotkey，
-/// 打印"这一点到底被哪些 UI 元素接住了"。
+/// 工具栏按钮排查探针：**不需要鼠标、不需要按键**。
+/// 进 Play 后自动用目标按钮的屏幕中心做一次 UI 射线检测，打印"这个位置到底被谁接住了"。
 ///
-/// 用法：挂在 HUD 根节点（或任意常驻物体）→ 把 Target 拖成 BtnCharacter → Play →
-/// 鼠标移到按钮上 → 按 F10 → 看 Console 的 [PROBE] 输出。
-///
-/// 排查完就可以删掉这个组件。
+/// 用法：挂在 HUD 根节点 → 把 Target 拖成 BtnCharacter → Play → 看 Console 的 [PROBE]。
+/// 排查完删掉即可。
 /// </summary>
 public sealed class ToolbarProbe : MonoBehaviour
 {
     [SerializeField, Tooltip("要排查的按钮")]
     private Button target;
 
-    [SerializeField] private KeyCode hotkey = KeyCode.F10;
+    [SerializeField, Min(0.1f), Tooltip("进 Play 后等多久再检测（等 UI 布局稳定）")]
+    private float delay = 1f;
 
-    [SerializeField, Min(1)] private int maxHits = 6;
+    [SerializeField, Tooltip("也可以按这个键再测一次（可选）")]
+    private KeyCode hotkey = KeyCode.F9;
 
-    private readonly RaycastResult[] _results = new RaycastResult[16];
+    private void Start()
+    {
+        StartCoroutine(ProbeAfterDelay());
+    }
+
+    private IEnumerator ProbeAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(delay);
+        ProbeAtTarget();
+    }
 
     private void Update()
     {
-        if (!Input.GetKeyDown(hotkey)) return;
-
-        Probe();
+        if (hotkey != KeyCode.None && Input.GetKeyDown(hotkey)) ProbeAtTarget();
     }
 
-    private void Probe()
+    private void ProbeAtTarget()
     {
+        if (target == null)
+        {
+            Debug.LogWarning("[PROBE] 没有指定 Target，请把 BtnCharacter 拖进来");
+            return;
+        }
+
         var eventSystem = EventSystem.current;
         if (eventSystem == null)
         {
             Debug.LogWarning("[PROBE] 场景里没有 EventSystem");
-            return;
-        }
-
-        var data = new PointerEventData(eventSystem) { position = Input.mousePosition };
-
-        var hits = new System.Collections.Generic.List<RaycastResult>();
-        eventSystem.RaycastAll(data, hits);
-
-        Debug.Log($"[PROBE] 鼠标 ({Input.mousePosition.x:0},{Input.mousePosition.y:0}) 命中 {hits.Count} 个 UI");
-
-        for (int i = 0; i < Mathf.Min(hits.Count, maxHits); i++)
-        {
-            Debug.Log($"[PROBE] #{i} {hits[i].gameObject.name}  " +
-                      $"raycastTarget={(hits[i].gameObject.GetComponent<Graphic>() != null ? hits[i].gameObject.GetComponent<Graphic>().raycastTarget.ToString() : "-")}");
-        }
-
-        if (target == null)
-        {
-            Debug.Log("[PROBE] 没有指定 Target");
             return;
         }
 
@@ -67,12 +62,40 @@ public sealed class ToolbarProbe : MonoBehaviour
 
         Vector2 min = RectTransformUtility.WorldToScreenPoint(cam, corners[0]);
         Vector2 max = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
+        Vector2 center = (min + max) * 0.5f;
 
-        bool inside = Input.mousePosition.x >= min.x && Input.mousePosition.x <= max.x &&
-                      Input.mousePosition.y >= min.y && Input.mousePosition.y <= max.y;
+        var data = new PointerEventData(eventSystem) { position = center };
+        var hits = new System.Collections.Generic.List<RaycastResult>();
+        eventSystem.RaycastAll(data, hits);
 
-        Debug.Log($"[PROBE] Target={target.name} 屏幕矩形 x[{min.x:0},{max.x:0}] y[{min.y:0},{max.y:0}] " +
-                  $"鼠标在内={inside} interactable={target.interactable} active={target.gameObject.activeInHierarchy}");
+        Debug.Log($"[PROBE] === {target.name} === 屏幕矩形 x[{min.x:0},{max.x:0}] y[{min.y:0},{max.y:0}] 尺寸 {max.x - min.x:0}×{max.y - min.y:0}");
+        Debug.Log($"[PROBE] 中心点 ({center.x:0},{center.y:0}) 命中 {hits.Count} 个 UI");
+
+        bool found = false;
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var go = hits[i].gameObject;
+            var graphic = go.GetComponent<Graphic>();
+            bool isTarget = go == target.gameObject;
+            if (isTarget) found = true;
+
+            Debug.Log($"[PROBE] #{i} {go.name}{(isTarget ? "  <-- 就是它" : "")} " +
+                      $"raycastTarget={(graphic != null ? graphic.raycastTarget.ToString() : "-")} " +
+                      $"interactable={(go.GetComponent<Button>() != null ? go.GetComponent<Button>().interactable.ToString() : "-")}");
+        }
+
+        if (!found)
+        {
+            Debug.LogWarning("[PROBE] 命中列表里没有目标按钮 —— 它被完全盖住，或根本不在这个位置上");
+        }
+        else if (hits.Count > 0 && hits[0].gameObject != target.gameObject)
+        {
+            Debug.LogWarning($"[PROBE] 目标按钮被 {hits[0].gameObject.name} 盖住了（它在最上层）");
+        }
+        else
+        {
+            Debug.Log("[PROBE] 目标按钮在命中列表最上层，射线没问题 —— 那问题在 onClick 接线或 UIManager 注册");
+        }
 
         var group = target.GetComponentInParent<CanvasGroup>();
         if (group != null)
@@ -80,7 +103,6 @@ public sealed class ToolbarProbe : MonoBehaviour
             Debug.Log($"[PROBE] 父级 CanvasGroup alpha={group.alpha:0.00} blocksRaycasts={group.blocksRaycasts} interactable={group.interactable}");
         }
 
-        Debug.Log("[PROBE] 如果 #0 不是 BtnCharacter，就是它上面盖了别的 Graphic；" +
-                  "如果命中里根本没有它，说明矩形/画布位置不对。");
+        Debug.Log($"[PROBE] activeInHierarchy={target.gameObject.activeInHierarchy} interactable={target.interactable}");
     }
 }

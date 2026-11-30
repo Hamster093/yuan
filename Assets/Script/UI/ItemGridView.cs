@@ -72,6 +72,20 @@ public sealed class ItemGridView : MonoBehaviour
         slotSize = cellSize;
     }
 
+    /// <summary>运行时换绑库存（沿用旧界面的网格时用，会重新订阅事件）。</summary>
+    public void SetInventory(Inventory target)
+    {
+        if (target == inventory) return;
+
+        if (_subscribed && inventory != null) inventory.Changed -= Refresh;
+
+        inventory = target;
+
+        if (_subscribed && inventory != null) inventory.Changed += Refresh;
+
+        Refresh();
+    }
+
     public void Setup(IItemGridHost host)
     {
         _host = host;

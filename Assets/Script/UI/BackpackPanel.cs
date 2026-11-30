@@ -59,33 +59,89 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         Build();
     }
 
-    /// <summary>从已烘好的层级里找回引用（不重建）。</summary>
+    /// <summary>
+    /// 从已烘好的层级里找回引用（不重建）。
+    /// 兼容两套命名：我这版叫 Warehouse/Backpack，场景里的旧界面叫 WarehouseBlock/BackpackBlock。
+    /// 找到网格后把库存重新指向本面板的 backpack / warehouse。
+    /// </summary>
     private void BindExisting()
     {
         var body = transform.Find("Body");
+        if (body == null) body = transform;   // 直接复用整个 InventoryCanvas 时
+
         _dragLayer = body as RectTransform;
 
-        var warehouseRoot = body.Find("Warehouse");
-        if (warehouseRoot != null)
-            _warehouseGrid = warehouseRoot.Find("Grid")?.GetComponent<ItemGridView>();
+        _warehouseGrid = FindGrid(body, "Warehouse", "WarehouseBlock", "WarehouseScroll");
+        _backpackGrid = FindGrid(body, "Backpack", "BackpackBlock", "BackpackGrid");
 
-        var bagRoot = body.Find("Backpack");
-        if (bagRoot != null)
+        if (_warehouseGrid != null) _warehouseGrid.SetInventory(warehouse);
+        if (_backpackGrid != null) _backpackGrid.SetInventory(backpack);
+
+        _capacityText = FindText(body, "Capacity");
+        _dragGhost = FindImage(body, "DragGhost");
+
+        var trash = FindButton(body, "Trash", "TrashButton");
+        if (trash != null) trash.onClick.AddListener(DeleteSelected);
+
+        var store = FindButton(body, "StoreAll", "StoreAllButton");
+        if (store != null) store.onClick.AddListener(StoreAll);
+
+        var close = FindButton(body, "Close", "CloseButton");
+        if (close != null) close.onClick.AddListener(Close);
+    }
+
+    private static ItemGridView FindGrid(Transform root, params string[] names)
+    {
+        foreach (var name in names)
         {
-            _backpackGrid = bagRoot.Find("Grid")?.GetComponent<ItemGridView>();
-            _capacityText = bagRoot.Find("Capacity")?.GetComponent<Text>();
+            var node = FindDeep(root, name);
+            if (node == null) continue;
 
-            var trash = bagRoot.Find("Trash")?.GetComponent<Button>();
-            if (trash != null) trash.onClick.AddListener(DeleteSelected);
-
-            var store = bagRoot.Find("StoreAll")?.GetComponent<Button>();
-            if (store != null) store.onClick.AddListener(StoreAll);
+            var grid = node.GetComponent<ItemGridView>();
+            if (grid == null) grid = node.GetComponentInChildren<ItemGridView>(true);
+            if (grid != null) return grid;
         }
 
-        var close = body.Find("Close")?.GetComponent<Button>();
-        if (close != null) close.onClick.AddListener(Close);
+        return null;
+    }
 
-        _dragGhost = body.Find("DragGhost")?.GetComponent<Image>();
+    private static Text FindText(Transform root, string name)
+    {
+        var node = FindDeep(root, name);
+        return node != null ? node.GetComponent<Text>() : null;
+    }
+
+    private static Image FindImage(Transform root, string name)
+    {
+        var node = FindDeep(root, name);
+        return node != null ? node.GetComponent<Image>() : null;
+    }
+
+    private static Button FindButton(Transform root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var node = FindDeep(root, name);
+            if (node == null) continue;
+
+            var button = node.GetComponent<Button>();
+            if (button != null) return button;
+        }
+
+        return null;
+    }
+
+    private static Transform FindDeep(Transform root, string name)
+    {
+        if (root.name == name) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), name);
+            if (found != null) return found;
+        }
+
+        return null;
     }
 
     protected override void OnOpened()

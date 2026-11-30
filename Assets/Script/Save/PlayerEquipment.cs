@@ -29,6 +29,9 @@ public sealed class PlayerEquipment : MonoBehaviour
     [SerializeField, Tooltip("属性目标；留空自动取本物体上的 PlayerStats")]
     private PlayerStats stats;
 
+    [SerializeField, Tooltip("强化等级来源；留空自动在场景里找，找不到就只用基础攻击")]
+    private WeaponProgress progress;
+
     /// <summary>任意槽位变化时触发。</summary>
     public event Action Changed;
 
@@ -40,6 +43,24 @@ public sealed class PlayerEquipment : MonoBehaviour
     {
         if (stats == null) stats = GetComponent<PlayerStats>();
         if (database == null) database = FindDatabase();
+        if (progress == null) progress = FindObjectOfType<WeaponProgress>(true);
+    }
+
+    private void OnEnable()
+    {
+        if (progress != null) progress.Changed += OnProgressChanged;
+    }
+
+    private void OnDisable()
+    {
+        if (progress != null) progress.Changed -= OnProgressChanged;
+    }
+
+    /// <summary>强化等级变化后重算属性并通知界面。</summary>
+    private void OnProgressChanged(string _)
+    {
+        ApplyStats();
+        Changed?.Invoke();
     }
 
     private ItemDatabase FindDatabase()
@@ -148,7 +169,10 @@ public sealed class PlayerEquipment : MonoBehaviour
             if (database == null) break;
 
             var item = database.Find(pair.Value);
-            if (item != null) bonus += item.AttackBonus;
+            if (item == null) continue;
+
+            // 有强化进度就以「含强化成长」的攻击为准，否则用基础攻击
+            bonus += progress != null ? progress.GetAttack(item) : item.AttackBonus;
         }
 
         stats.SetEquipmentAttackBonus(bonus);

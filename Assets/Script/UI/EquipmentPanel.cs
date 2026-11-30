@@ -1,12 +1,14 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>装备面板：5 个槽位可点击查看详情，"更换"按钮切换装备状态（占位逻辑）。</summary>
+/// <summary>
+/// 装备面板（id = equipment）：5 个槽位可点击查看详情，"更换"按钮切换装备状态（占位逻辑）。
+///
+/// 页签与另外三个面板保持一致：Side1~4 + Close 都按名字绑定、统一走 UIManager.Open&lt;T&gt;()，
+/// 不再用序列化字段拖按钮（那种引用一断就静默失效）。
+/// </summary>
 public sealed class EquipmentPanel : UIPanel
 {
-    [SerializeField] private Button characterTabButton;
-    [SerializeField] private Button closeButton;
-
     [Header("槽位")]
     [SerializeField] private Button[] slotButtons = new Button[5];
     [SerializeField] private Text[] slotLabels = new Text[5];
@@ -33,15 +35,7 @@ public sealed class EquipmentPanel : UIPanel
     {
         base.Awake();
 
-        if (characterTabButton != null)
-        {
-            characterTabButton.onClick.AddListener(() => UIManager.Instance.Open("character"));
-        }
-
-        if (closeButton != null)
-        {
-            closeButton.onClick.AddListener(() => UIManager.Instance.Close(PanelId));
-        }
+        BindTabs();
 
         for (int i = 0; i < slotButtons.Length; i++)
         {
@@ -50,6 +44,16 @@ public sealed class EquipmentPanel : UIPanel
         }
 
         if (replaceButton != null) replaceButton.onClick.AddListener(ToggleEquip);
+    }
+
+    /// <summary>侧边四个页签 + 关闭：按名字找，找不到会明确报错。</summary>
+    private void BindTabs()
+    {
+        UiFactory.BindButton(transform, "Close", Close);
+        UiFactory.BindButton(transform, "Side1", () => UIManager.Open<CharacterPanel>());
+        UiFactory.BindButton(transform, "Side2", () => UIManager.Open<BackpackPanel>());
+        UiFactory.BindButton(transform, "Side3", () => UIManager.Open<EquipmentPanel>());
+        UiFactory.BindButton(transform, "Side4", () => UIManager.Open<EnhancePanel>());
     }
 
     protected override void OnOpened()

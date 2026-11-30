@@ -18,6 +18,9 @@ public sealed class SaveData
 
     public PlayerSnapshot player = new PlayerSnapshot();
 
+    /// <summary>金币（M1 起入档）。</summary>
+    public int gold = 2000;
+
     /// <summary>已解锁的传送锚点 id（M2 接入）。</summary>
     public List<string> unlockedAnchors = new List<string>();
 

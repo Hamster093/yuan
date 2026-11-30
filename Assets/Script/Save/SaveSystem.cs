@@ -161,18 +161,22 @@ public static class SaveSystem
         return true;
     }
 
-    /// <summary>抓背包快照；场景里没有 Inventory 就留空列表。</summary>
+    /// <summary>抓背包 + 金币快照；场景里缺哪个就跳过哪个。</summary>
     private static void CaptureInventory(SaveData data)
     {
         var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
         data.inventory = inventory != null ? inventory.Snapshot() : new List<ItemStack>();
+
+        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>();
+        if (wallet != null) data.gold = wallet.Gold;
     }
 
     private static void ApplyInventory(SaveData data)
     {
         var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
-        if (inventory == null) return;
+        if (inventory != null) inventory.LoadFrom(data.inventory);
 
-        inventory.LoadFrom(data.inventory);
+        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>();
+        if (wallet != null) wallet.SetGold(data.gold);
     }
 }

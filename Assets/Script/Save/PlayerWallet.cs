@@ -12,6 +12,13 @@ public sealed class PlayerWallet : MonoBehaviour
 
     public int Gold => gold;
 
+    /// <summary>读档用：直接设置余额（不走加减）。</summary>
+    public void SetGold(int amount)
+    {
+        gold = Mathf.Max(0, amount);
+        Changed?.Invoke(gold);
+    }
+
     public bool CanAfford(int amount)
     {
         return amount <= 0 || gold >= amount;

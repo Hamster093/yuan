@@ -100,7 +100,40 @@ GameScenes 工具栏「副本」
 
 ---
 
-## 5. 小地图（今天新增）
+## 4.1 数据层与存档（M0，2026-11-30）
+
+**目的**：数值不再散落在 prefab 里。改平衡只动 `Assets/Data` 下的资产。
+
+| 文件 | 作用 |
+|---|---|
+| `Script/Data/CharacterData.cs` | 角色表：最大生命、攻击、防御、暴击率、暴击伤害 |
+| `Script/Data/EnemyData.cs` | 敌人表：最大生命、防御、硬直、销毁延迟、闪白强度 |
+| `Script/Data/PlayerStats.cs` | 放在 Player 上，把表包成运行时读数 |
+| `Script/Data/DamageCalculator.cs` | 唯一的伤害公式：`基数 × 攻击力/100 × 暴击 × 100/(100+防御)` |
+| `Script/Save/SaveData.cs` | 存档结构（版本、场景、玩家位置/血量、锚点/背包/保底占位） |
+| `Script/Save/SaveSystem.cs` | 读写 `persistentDataPath/saves/slot0.json`，原子写入 |
+| `Script/Editor/GameDataSetupMenu.cs` | 菜单：生成数据资产并接线 / 检查配表 |
+
+**关键设计：攻击力基准 = 100**
+`MeleeAttack` 的伤害基数（10 / 15 / 20）没有变，只是多乘了一个 `攻击力/100`。
+攻击力默认就是 100，所以**迁表前后伤害逐点一致**；以后靠装备把攻击力堆上去，伤害才会涨。
+
+**兜底：表为空就用 prefab 旧字段**
+`PlayerHealth.maxHealth`、`EnemyHealth.maxHealth/staggerTime/...` 都还在，
+只有在资产接上去之后才以表为准。所以「代码更新了但还没跑菜单」的状态下，游戏行为完全不变。
+
+**首次使用**（在 Unity 里，非 Play 模式）：
+```
+Tools/数据/检查配表          ← 先看当前状态，只打印
+Tools/数据/生成默认数据资产   ← 建资产 + 给 prefab 接线，可重复执行
+```
+生成器只在**资产第一次创建**时用 prefab 现值做初始值；之后再跑只补引用，不会覆盖你在资产里调过的数。
+
+**存档还没接入 UI**：API 齐了（`Capture` / `Save` / `Load` / `Apply`），等 M1 背包做完再挂入口。
+
+---
+
+## 5. 小地图
 
 **架构**：正交俯视相机渲染到 RenderTexture → UI 侧 `RawImage` 塞在 `ui_circle` 的 Mask 里做圆形遮罩。
 敌人图标不走渲染，是把世界坐标投影成小地图本地坐标（图标大小恒定、能贴边、不占 draw call）。
@@ -181,6 +214,7 @@ GameScenes 工具栏「副本」
 | 相机跟随（速度上限 40 + 最大落后 3m，死区未动） | ✅ |
 | 切场景后按钮失效 | ✅ 已修（Unregister 实例校验 + TryGetPanel 兜底） |
 | 翻滚期间禁止跳 | ✅ 输入层丢弃 + 执行层判定 |
+| **M0 数据层（G1+A1+G0）** | ✅ 代码完成，**资产待跑菜单生成**（见 4.1 节） |
 
 ### 8.2 还挂着的（**都是你自己主动推迟的，不是"文档没写"**）
 
@@ -205,35 +239,27 @@ GameScenes 工具栏「副本」
 
 ---
 
-## 9. 未提交改动清单（本次会话产生）
+## 9. 提交与编译状态
 
-> 以下已在 2026-11-28 会话末尾按主题拆成多个提交，`git log` 可查。
+**历史**：2026-11-28 的改动已按主题拆成 8 个提交（`git log` 可查：cleanup / packages / camera / minimap / ui-fix / player / docs / gitattributes）。
+2026-11-30 新增 M0 数据层提交。
+
+**2026-11-30 的验证方式（Unity 当时没开，所以换了方法）**：
+用 dotnet SDK 的 Roslyn（`csc.dll`）+ Unity 自带的引用程序集，把
+`Assets/Script` 全量与三个 `Editor` 目录分别编译了一遍：
 
 ```
-M  BACKLOG.md
-M  Docs/HANDOVER.md
-M  Packages/manifest.json              + com.unity.nuget.newtonsoft-json
-M  Packages/packages-lock.json         Unity 自动生成
-M  Assets/Perfab/Player.prefab         摘掉 6 个 SwordTrail + 6 个旧 TrailRenderer + 相机字段改名
-M  Assets/Script/PlayerCombat.cs       删未使用字段
-M  Assets/Script/PlayerCamera.cs       followMaxSpeed + maxFollowDistance
-M  Assets/Script/UI/UIManager.cs       Unregister 加实例校验 + TryGetPanel 兜底（修切场景后按钮失效）
-M  Assets/Animations/Editor/SwordTrailRibbonConfig.cs  去掉旧 SwordTrail / TrailRenderer 引用
-M  Assets/UI/Editor/UIFoundationSetup.cs      去掉 RemoveOldHud
-M  Assets/UI/Editor/HudDataWiringSetup.cs     去掉旧 HUD 那段
-D  Assets/Script/SwordTrail.cs(+meta)
-D  Assets/Script/Combat/Hud.cs(+meta)
-D  Assets/Animations/Editor/HudSetup.cs(+meta)
-D  Assets/Perfab/.hud_setup
-A  Assets/Script/UI/Minimap.cs
-A  Assets/Script/Editor/MinimapSetupMenu.cs
+Assembly-CSharp.dll        : 56 个源文件，0 error
+Assembly-CSharp-Editor.dll : 54 个源文件，0 error
 ```
 
-**编译状态**
-- 第一批改动（死代码 + 警告 + 小地图首版）：**已在 Unity 里编译通过**，`Minimap` / `MinimapSetupMenu` 已确认在程序集里
-- 第二批改动（拖尾移除、相机、小地图根节点）：改的时候 Unity 窗口失去焦点、暂停了自动刷新，**尚未验证编译**。回 Unity 按 Ctrl+R 后看 Console
+剩余警告全是 `CS0649`（`[SerializeField]` 字段由序列化赋值，本地编译器识别不到），不是问题。
+顺手清掉了 `CombatHudVisibility.releaseCursorOnExit`（从未使用，CS0169）。
 
-**还没做的**：在场景里跑一次 `Tools/UI/生成小地图` 并实际试玩
+**仍需在 Unity 里确认的**：
+1. 打开工程等编译，Console 应该只剩 Mirror 那条 KCP 提示
+2. `Tools/数据/检查配表` → `Tools/数据/生成默认数据资产`
+3. 打一场，确认伤害数字与之前一致（应该逐点相同）
 
 ---
 

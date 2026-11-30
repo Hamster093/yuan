@@ -58,13 +58,19 @@
 
 ### M0 · 地基（4d）
 
-| 任务 | 成本 | 说明 |
-|---|---|---|
-| G1 配表 | 1d | `CharacterData` / `EnemyData` / `WeaponData` 走 ScriptableObject；把 `PlayerHealth.maxHealth`、`MeleeAttack.damage` 等硬编码值迁进去 |
-| A1 角色属性 | 2d | `Stats` 结构（生命/攻击/防御/暴击率/暴击伤害），伤害公式集中到一处，供玩家与敌人共用 |
-| G0 存档 | 1d | 本地 JSON（项目已引入 Newtonsoft），存等级/背包/任务/锚点/抽卡保底 |
+> **状态：代码已完成（2026-11-30）**。数据资产需要在 Unity 里跑一次 `Tools/数据/生成默认数据资产` 生成并接线；
+> 未跑之前所有组件走「表为空 → 用 prefab 旧字段」的兜底，行为与改造前完全一致。
+
+| 任务 | 成本 | 状态 | 说明 |
+|---|---|---|---|
+| G1 配表 | 1d | ✅ | `CharacterData` / `EnemyData` 走 ScriptableObject；`PlayerHealth` / `EnemyHealth` / `MeleeAttack` 已改成「优先读表，表空用旧字段」 |
+| A1 角色属性 | 2d | ✅ | `PlayerStats` + `DamageCalculator`：伤害 = 基数 × 攻击力/100 × 暴击 × 100/(100+防御) |
+| G0 存档 | 1d | ✅ | `SaveSystem` + `SaveData`，JsonUtility 写 `persistentDataPath/saves/slot0.json`，原子写入 |
 
 > **为什么先做 G1**：后面每个系统都要读数值。现在硬编码在 prefab 里，做背包时再回头改会翻两遍工。
+
+> **迁移安全性**：攻击力基准 = 100，所以迁表后伤害数字与改造前**逐点一致**；
+> 防御默认 0、暴击率默认 0，也只有主动在资产里调高才会生效。迁移没有引入任何手感变化。
 
 ### M1 · 物品与装备（4.5d）
 
@@ -145,9 +151,9 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 
 ## 6. 进度勾选
 
-- [ ] M0 G1 配表
-- [ ] M0 A1 角色属性
-- [ ] M0 G0 存档
+- [x] M0 G1 配表（代码完成，资产待跑菜单生成）
+- [x] M0 A1 角色属性
+- [x] M0 G0 存档
 - [ ] M1 C1 背包
 - [ ] M1 C2 武器
 - [ ] M1 F1 货币与掉落
@@ -158,3 +164,15 @@ M0 ──→ M1 ──→ M2 ──→ M3 ──→ M4
 - [ ] M4 F2 树脂副本
 - [ ] M4 F3 抽卡最小演示
 - [ ] M5 H1 合作联机
+
+---
+
+## 7. 本次会话产生的遗留待办
+
+1. **跑一次 `Tools/数据/生成默认数据资产`**（Unity 里，非 Play 模式）
+   - 会创建 `Assets/Data/Characters/Player.asset`、`Assets/Data/Enemies/Enemy_01.asset`
+   - 会给 `Player.prefab` 加 `PlayerStats` 并接好引用；给 `Enemy.prefab` 接 `EnemyData`
+   - 可先跑 `Tools/数据/检查配表` 看当前状态（只打印，不改东西）
+2. **存档目前只有 API，没有入口**：`SaveSystem.Capture()` / `Save()` / `Load()` / `Apply()` 已可用，
+   等 M1 背包做完再挂到 UI（菜单/QTE 键），现在不需要动
+3. **`PlayerHealth.RestoreHealth()`** 是读档用的新接口，暂时只有存档在用

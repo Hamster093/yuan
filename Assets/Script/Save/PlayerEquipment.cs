@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 玩家装备栏：武器 1 个 + 装备 5 个部位。
+/// 只存 itemId，数值从 ItemDatabase 还原；穿脱后把攻击力加成同步给 PlayerStats。
+///
+/// 槽位规则（按你的约定，不做扩展）：
+///   武器类 → Weapon
+///   装备 101~105 → Slot1~Slot5
+/// </summary>
+public sealed class PlayerEquipment : MonoBehaviour
+{
+    public enum Slot
+    {
+        None = 0,
+        Weapon = 1,
+        Slot1 = 2,
+        Slot2 = 3,
+        Slot3 = 4,
+        Slot4 = 5,
+        Slot5 = 6,
+    }
+
+    [SerializeField, Tooltip("物品总表，用来按 id 还原 ItemData")]
+    private ItemDatabase database;
+
+    [SerializeField, Tooltip("属性目标；留空自动取本物体上的 PlayerStats")]
+    private PlayerStats stats;
+
+    /// <summary>任意槽位变化时触发。</summary>
+    public event Action Changed;
+
+    private readonly Dictionary<Slot, string> _equipped = new Dictionary<Slot, string>();
+
+    public ItemDatabase Database => database;
+
+    private void Awake()
+    {
+        if (stats == null) stats = GetComponent<PlayerStats>();
+        if (database == null) database = FindDatabase();
+    }
+
+    private ItemDatabase FindDatabase()
+    {
+        // 场景里没有直接引用时，退而求其次找一次
+        var all = Resources.FindObjectsOfTypeAll<ItemDatabase>();
+        return all.Length > 0 ? all[0] : null;
+    }
+
+    public string GetEquippedId(Slot slot)
+    {
+        return _equipped.TryGetValue(slot, out var id) ? id : null;
+    }
+
+    public ItemData GetEquipped(Slot slot)
+    {
+        var id = GetEquippedId(slot);
+        if (string.IsNullOrEmpty(id) || database == null) return null;
+
+        return database.Find(id);
+    }
+
+    /// <summary>该 id 是否正被装备（任意槽位）。</summary>
+    public bool IsEquipped(string itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return false;
+
+        foreach (var pair in _equipped)
+        {
+            if (pair.Value == itemId) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>能否装备：必须有槽位、且不是任务/材料。</summary>
+    public bool CanEquip(ItemData item, out Slot slot)
+    {
+        slot = Slot.None;
+        if (item == null) return false;
+
+        slot = ResolveSlot(item);
+
+        return slot != Slot.None;
+    }
+
+    /// <summary>物品对应的槽位；不该进装备栏的返回 None。</summary>
+    public static Slot ResolveSlot(ItemData item)
+    {
+        if (item == null) return Slot.None;
+
+        if (item.ItemCategory == ItemData.Category.Weapon) return Slot.Weapon;
+        if (item.ItemCategory != ItemData.Category.Equipment) return Slot.None;
+
+        return item.EquipSlot;
+    }
+
+    /// <summary>装备（自动替换同槽位）。返回是否成功。</summary>
+    public bool Equip(ItemData item)
+    {
+        if (item == null) return false;
+
+        var slot = ResolveSlot(item);
+        if (slot == Slot.None) return false;
+
+        _equipped[slot] = item.ItemId;
+        ApplyStats();
+        Changed?.Invoke();
+
+        return true;
+    }
+
+    /// <summary>卸下某个槽位。</summary>
+    public bool Unequip(Slot slot)
+    {
+        if (!_equipped.Remove(slot)) return false;
+
+        ApplyStats();
+        Changed?.Invoke();
+
+        return true;
+    }
+
+    /// <summary>卸下指定物品（不管在哪个槽）。</summary>
+    public bool Unequip(string itemId)
+    {
+        Slot found = Slot.None;
+
+        foreach (var pair in _equipped)
+        {
+            if (pair.Value == itemId) { found = pair.Key; break; }
+        }
+
+        return found != Slot.None && Unequip(found);
+    }
+
+    /// <summary>所有装备的攻击力总和，推给 PlayerStats。</summary>
+    private void ApplyStats()
+    {
+        if (stats == null) return;
+
+        float bonus = 0f;
+
+        foreach (var pair in _equipped)
+        {
+            if (database == null) break;
+
+            var item = database.Find(pair.Value);
+            if (item != null) bonus += item.AttackBonus;
+        }
+
+        stats.SetEquipmentAttackBonus(bonus);
+    }
+}

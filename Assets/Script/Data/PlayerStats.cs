@@ -12,7 +12,15 @@ public sealed class PlayerStats : MonoBehaviour
 
     public CharacterData Data => data;
 
-    public float Attack => data != null ? data.Attack : DamageCalculator.ReferenceAttack;
+    public float Attack => (data != null ? data.Attack : DamageCalculator.ReferenceAttack) + _equipmentAttackBonus;
+
+    private float _equipmentAttackBonus;
+
+    /// <summary>装备提供的攻击力加成（由 PlayerEquipment 推送）。</summary>
+    public void SetEquipmentAttackBonus(float bonus)
+    {
+        _equipmentAttackBonus = Mathf.Max(0f, bonus);
+    }
 
     public float Defense => data != null ? data.Defense : 0f;
 

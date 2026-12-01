@@ -3,10 +3,13 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 寻访（抽卡）面板：顶部 4 个占位页签、右上金币、中间占位图、右下两个祈愿按钮。
+/// 寻访（抽卡）面板。
 ///
-/// 布局是运行时搭的（Build），你后面要换皮直接改这里的尺寸/贴图即可。
-/// 消耗：单抽 160 金币，十连 1600 金币；扣费成功后才算抽到。
+/// 布局两种来源：
+///   1. 预制体里已有 Background 等节点 → 只按名字绑引用（你自己在预制体里调布局）
+///   2. 什么都没有 → BuildForEditor() 现搭一套（菜单 Tools/UI/烘焙寻访与商店面板 用它烘预制体）
+///
+/// 消耗：单抽 160 金币，十连 1600 金币。
 /// </summary>
 public sealed class GachaPanel : UIPanel
 {
@@ -14,19 +17,23 @@ public sealed class GachaPanel : UIPanel
     private const int TenCost = 1600;
     private const int TenCount = 10;
 
+    private static readonly Color Paper = new Color(0.97f, 0.97f, 0.97f, 0.98f);
+    private static readonly Color Ink = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static readonly Color Accent = new Color(0.95f, 0.80f, 0.20f, 1f);
+    private static readonly Color TabIdle = new Color(0.86f, 0.87f, 0.89f, 1f);
+
     [SerializeField] private ItemDatabase database;
 
     private Text _goldText;
     private Text _resultText;
     private readonly Button[] _tabs = new Button[4];
-    private readonly Text[] _tabLabels = new Text[4];
-    private int _activeTab;
 
     protected override void Awake()
     {
         base.Awake();
 
-        if (GetComponentInChildren<Image>(true) == null) Build();
+        if (FindDeep(transform, "Background") == null) BuildForEditor();
+        else BindExisting();
 
         if (database == null)
         {
@@ -38,6 +45,7 @@ public sealed class GachaPanel : UIPanel
         }
 
         RefreshGold();
+        SelectTab(0);
     }
 
     protected override void OnOpened()
@@ -46,17 +54,59 @@ public sealed class GachaPanel : UIPanel
         SetResult(string.Empty);
     }
 
-    private void Update()
+    // ---------------------------------------------------------------- 绑定已有层级
+
+    private void BindExisting()
     {
-        if (!gameObject.activeInHierarchy) return;
+        _goldText = FindText("Amount");
+        _resultText = FindText("Result");
 
-        var wallet = FindObjectOfType<PlayerWallet>(true);
-        if (wallet == null) return;
-
-        if (_goldText != null && _goldText.text != wallet.Gold.ToString())
+        for (int i = 0; i < 4; i++)
         {
-            _goldText.text = wallet.Gold.ToString();
+            var node = FindDeep(transform, $"Tab_{i}");
+            if (node == null) continue;
+
+            var button = node.GetComponent<Button>();
+            if (button == null) continue;
+
+            int index = i;
+            button.onClick.AddListener(() => SelectTab(index));
+            _tabs[i] = button;
         }
+
+        BindButton("Btn_Single", () => Draw(SingleCost, 1));
+        BindButton("Btn_Ten", () => Draw(TenCost, TenCount));
+        BindButton("Close", Close);
+    }
+
+    private void BindButton(string nodeName, UnityEngine.Events.UnityAction action)
+    {
+        var node = FindDeep(transform, nodeName);
+        if (node == null) return;
+
+        var button = node.GetComponent<Button>();
+        if (button != null) button.onClick.AddListener(action);
+    }
+
+    private Text FindText(string nodeName)
+    {
+        var node = FindDeep(transform, nodeName);
+        if (node == null) return null;
+
+        return node.GetComponent<Text>() ?? node.GetComponentInChildren<Text>(true);
+    }
+
+    private static Transform FindDeep(Transform root, string nodeName)
+    {
+        if (root.name == nodeName) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), nodeName);
+            if (found != null) return found;
+        }
+
+        return null;
     }
 
     // ---------------------------------------------------------------- 抽卡
@@ -79,7 +129,6 @@ public sealed class GachaPanel : UIPanel
         }
 
         var rewards = RollRewards(count);
-
         var backpack = WorldState.FindInventory("BackpackInventory");
 
         if (backpack != null)
@@ -124,7 +173,6 @@ public sealed class GachaPanel : UIPanel
         }
 
         var parts = new List<string>();
-
         foreach (var pair in counts) parts.Add($"{pair.Key} ×{pair.Value}");
 
         return "获得：" + string.Join("，", parts);
@@ -143,103 +191,83 @@ public sealed class GachaPanel : UIPanel
 
     private void SelectTab(int index)
     {
-        _activeTab = index;
-
         for (int i = 0; i < _tabs.Length; i++)
         {
             if (_tabs[i] == null) continue;
 
             var image = _tabs[i].targetGraphic as Image;
-            if (image != null)
-            {
-                image.color = i == index
-                    ? new Color(0.95f, 0.82f, 0.05f, 0.95f)
-                    : new Color(0.30f, 0.32f, 0.38f, 0.95f);
-            }
+            if (image == null) continue;
+
+            image.color = i == index ? Accent : TabIdle;
         }
     }
 
-    // ---------------------------------------------------------------- 搭界面
+    // ---------------------------------------------------------------- 搭界面（烘预制体用）
 
-    private void Build()
+    /// <summary>白底布局。菜单会调用它把层级烘进预制体。</summary>
+    public void BuildForEditor()
     {
         var font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
 
-        // 背景
         var bg = MakeRect("Background", transform);
         Stretch(bg);
-        var bgImage = bg.gameObject.AddComponent<Image>();
-        bgImage.color = new Color(0.05f, 0.08f, 0.13f, 0.98f);
+        bg.gameObject.AddComponent<Image>().color = Paper;
 
-        // 顶部 4 个页签
         for (int i = 0; i < 4; i++)
         {
             var tab = MakeButton($"Tab_{i}", transform, $"卡池 {i + 1}", font,
-                new Vector2(340f + i * 190f, -24f), new Vector2(180f, 64f), new Color(0.30f, 0.32f, 0.38f, 0.95f));
+                new Vector2(340f + i * 190f, -24f), new Vector2(180f, 64f), TabIdle, Ink);
 
             int index = i;
             tab.onClick.AddListener(() => SelectTab(index));
-
             _tabs[i] = tab;
-            _tabLabels[i] = tab.GetComponentInChildren<Text>(true);
         }
 
-        // 右上金币
         var goldBox = MakeRect("GoldBox", transform);
-        Place(goldBox, 1160f, -26f, 240f, 44f);
+        Place(goldBox, 1500f, -26f, 240f, 44f);
 
         var goldIcon = MakeRect("Icon", goldBox);
         Place(goldIcon, 0f, 0f, 44f, 44f);
         var iconImage = goldIcon.gameObject.AddComponent<Image>();
         iconImage.sprite = Resources.Load<Sprite>("UI/gold_icon");
-        iconImage.color = iconImage.sprite != null ? Color.white : new Color(1f, 0.85f, 0.3f);
         iconImage.preserveAspect = true;
+        iconImage.color = iconImage.sprite != null ? Color.white : Accent;
 
         _goldText = MakeText("Amount", goldBox, "0", font, 24, new Vector2(52f, 0f), new Vector2(180f, 44f));
         _goldText.alignment = TextAnchor.MiddleLeft;
+        _goldText.color = Ink;
 
-        // 中间占位图
         var center = MakeRect("Illustration", transform);
-        Place(center, 400f, -140f, 600f, 380f);
+        Place(center, 460f, -150f, 1000f, 620f);
+        center.gameObject.AddComponent<Image>().color = new Color(0.90f, 0.91f, 0.93f, 1f);
 
-        var centerImage = center.gameObject.AddComponent<Image>();
-        centerImage.color = new Color(0.16f, 0.20f, 0.28f, 1f);
-
-        var hint = MakeText("Hint", center, "卡池插图占位\n（替换成你的立绘/背景）", font, 26,
-            Vector2.zero, new Vector2(600f, 380f));
+        var hint = MakeText("Hint", center, "卡池插图占位（替换成你的立绘/背景）", font, 26,
+            Vector2.zero, new Vector2(1000f, 620f));
         hint.alignment = TextAnchor.MiddleCenter;
-        hint.color = new Color(0.75f, 0.78f, 0.85f);
+        hint.color = new Color(0.55f, 0.57f, 0.60f);
 
-        // 结果文字
-        var result = MakeRect("Result", transform);
-        Place(result, 400f, -540f, 600f, 90f);
-        _resultText = MakeText("Text", result, string.Empty, font, 20, Vector2.zero, new Vector2(600f, 90f));
+        var resultBox = MakeRect("Result", transform);
+        Place(resultBox, 460f, -790f, 1000f, 70f);
+        _resultText = resultBox.gameObject.AddComponent<Text>();
+        _resultText.font = font;
+        _resultText.fontSize = 20;
+        _resultText.color = Ink;
         _resultText.alignment = TextAnchor.UpperLeft;
         _resultText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _resultText.raycastTarget = false;
 
-        // 右下两个按钮
-        var single = MakeButton("Btn_Single", transform, $"祈愿1次\n{SingleCost}", font,
-            new Vector2(1080f, -620f), new Vector2(300f, 110f), new Color(0.95f, 0.82f, 0.05f, 0.95f));
+        MakeButton("Btn_Single", transform, $"祈愿1次\n{SingleCost}", font,
+            new Vector2(1180f, -880f), new Vector2(300f, 110f), Accent, Ink)
+            .onClick.AddListener(() => Draw(SingleCost, 1));
 
-        single.onClick.AddListener(() => Draw(SingleCost, 1));
-        single.GetComponentInChildren<Text>(true).color = new Color(0.15f, 0.12f, 0.05f);
+        MakeButton("Btn_Ten", transform, $"祈愿10次\n{TenCost}", font,
+            new Vector2(1510f, -880f), new Vector2(300f, 110f), Accent, Ink)
+            .onClick.AddListener(() => Draw(TenCost, TenCount));
 
-        var ten = MakeButton("Btn_Ten", transform, $"祈愿10次\n{TenCost}", font,
-            new Vector2(1400f, -620f), new Vector2(300f, 110f), new Color(0.95f, 0.82f, 0.05f, 0.95f));
-
-        ten.onClick.AddListener(() => Draw(TenCost, TenCount));
-        ten.GetComponentInChildren<Text>(true).color = new Color(0.15f, 0.12f, 0.05f);
-
-        // 关闭
-        var close = MakeButton("Close", transform, "×", font,
-            new Vector2(1760f, -24f), new Vector2(64f, 64f), new Color(0.30f, 0.32f, 0.38f, 0.95f));
-
-        close.onClick.AddListener(Close);
-
-        SelectTab(0);
+        MakeButton("Close", transform, "×", font,
+            new Vector2(1830f, -26f), new Vector2(64f, 64f), TabIdle, Ink)
+            .onClick.AddListener(Close);
     }
-
-    // ---------------------------------------------------------------- 小工具
 
     private static RectTransform MakeRect(string name, Transform parent)
     {
@@ -276,7 +304,7 @@ public sealed class GachaPanel : UIPanel
         text.font = font;
         text.fontSize = size;
         text.text = content;
-        text.color = new Color(0.96f, 0.96f, 0.96f);
+        text.color = Ink;
         text.alignment = TextAnchor.MiddleCenter;
         text.raycastTarget = false;
 
@@ -284,19 +312,19 @@ public sealed class GachaPanel : UIPanel
     }
 
     private static Button MakeButton(string name, Transform parent, string label, Font font,
-        Vector2 position, Vector2 size, Color color)
+        Vector2 position, Vector2 size, Color background, Color textColor)
     {
         var rect = MakeRect(name, parent);
         Place(rect, position.x, position.y, size.x, size.y);
 
         var image = rect.gameObject.AddComponent<Image>();
-        image.color = color;
+        image.color = background;
 
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
 
         var text = MakeText("Label", rect, label, font, 22, Vector2.zero, size);
-        text.color = Color.white;
+        text.color = textColor;
 
         return button;
     }

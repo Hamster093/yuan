@@ -6,10 +6,16 @@ using UnityEngine.UI;
 /// 商店面板：左侧商品列表（图标 + 下方标价），选中后右侧固定窗口显示说明，
 /// 说明下方有购买按钮；购买成功放入背包并扣金币。
 ///
-/// 商品来自 ItemDatabase（有图标的物品），价格按品质换算：100 × 品质。
+/// 布局两种来源同 GachaPanel：
+///   预制体里已有 Background → 按名字绑引用；否则 BuildForEditor() 现搭。
 /// </summary>
 public sealed class ShopPanel : UIPanel
 {
+    private static readonly Color Paper = new Color(0.97f, 0.97f, 0.97f, 0.98f);
+    private static readonly Color Ink = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static readonly Color Accent = new Color(0.95f, 0.80f, 0.20f, 1f);
+    private static readonly Color Card = new Color(0.90f, 0.91f, 0.93f, 1f);
+
     [SerializeField] private ItemDatabase database;
 
     private readonly List<ItemData> _goods = new List<ItemData>();
@@ -20,7 +26,6 @@ public sealed class ShopPanel : UIPanel
     private Text _detailBody;
     private Text _detailPrice;
     private Button _buyButton;
-    private Text _buyLabel;
     private Text _goldText;
 
     private ItemData _selected;
@@ -29,7 +34,8 @@ public sealed class ShopPanel : UIPanel
     {
         base.Awake();
 
-        if (GetComponentInChildren<Image>(true) == null) Build();
+        if (FindDeep(transform, "Background") == null) BuildForEditor();
+        else BindExisting();
 
         if (database == null)
         {
@@ -50,15 +56,52 @@ public sealed class ShopPanel : UIPanel
         RefreshGold();
     }
 
-    private void Update()
+    // ---------------------------------------------------------------- 绑定已有层级
+
+    private void BindExisting()
     {
-        if (!gameObject.activeInHierarchy) return;
-        if (_goldText == null) return;
+        _goldText = FindText("Amount");
+        _detailName = FindText("DetailName");
+        _detailBody = FindText("DetailBody");
+        _detailPrice = FindText("DetailPrice");
 
-        var wallet = FindObjectOfType<PlayerWallet>(true);
-        var text = wallet != null ? wallet.Gold.ToString() : "0";
+        var content = FindDeep(transform, "Content");
+        if (content != null) _listContent = (RectTransform)content;
 
-        if (_goldText.text != text) _goldText.text = text;
+        var buy = FindDeep(transform, "Buy");
+        if (buy != null)
+        {
+            _buyButton = buy.GetComponent<Button>();
+            if (_buyButton != null) _buyButton.onClick.AddListener(Buy);
+        }
+
+        var close = FindDeep(transform, "Close");
+        if (close != null)
+        {
+            var button = close.GetComponent<Button>();
+            if (button != null) button.onClick.AddListener(Close);
+        }
+    }
+
+    private Text FindText(string nodeName)
+    {
+        var node = FindDeep(transform, nodeName);
+        if (node == null) return null;
+
+        return node.GetComponent<Text>() ?? node.GetComponentInChildren<Text>(true);
+    }
+
+    private static Transform FindDeep(Transform root, string nodeName)
+    {
+        if (root.name == nodeName) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), nodeName);
+            if (found != null) return found;
+        }
+
+        return null;
     }
 
     // ---------------------------------------------------------------- 数据
@@ -105,12 +148,11 @@ public sealed class ShopPanel : UIPanel
             layout.preferredHeight = 96f;
 
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.20f, 0.22f, 0.27f, 0.95f);
+            bg.color = Card;
 
             var button = go.GetComponent<Button>();
             button.targetGraphic = bg;
 
-            // 图标
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconGo.transform.SetParent(go.transform, false);
 
@@ -126,15 +168,12 @@ public sealed class ShopPanel : UIPanel
             icon.preserveAspect = true;
             icon.raycastTarget = false;
 
-            // 名称
             var nameText = MakeText("Name", go.transform, item.DisplayName, font, 19,
-                new Vector2(80f, -8f), new Vector2(150f, 30f));
+                new Vector2(80f, -8f), new Vector2(180f, 30f), Ink);
             nameText.alignment = TextAnchor.MiddleLeft;
 
-            // 标价（图标下方）
             var priceText = MakeText("Price", go.transform, $"{PriceOf(item)} 金币", font, 16,
-                new Vector2(80f, -40f), new Vector2(150f, 24f));
-            priceText.color = new Color(0.98f, 0.84f, 0.35f);
+                new Vector2(80f, -40f), new Vector2(180f, 24f), new Color(0.72f, 0.55f, 0.10f));
             priceText.alignment = TextAnchor.MiddleLeft;
 
             var captured = item;
@@ -162,7 +201,6 @@ public sealed class ShopPanel : UIPanel
         if (_detailBody != null) _detailBody.text = string.IsNullOrEmpty(item.Description) ? "暂无说明" : item.Description;
         if (_detailPrice != null) _detailPrice.text = $"价格：{PriceOf(item)} 金币";
         if (_buyButton != null) _buyButton.interactable = true;
-        if (_buyLabel != null) _buyLabel.text = "购买";
     }
 
     private void Buy()
@@ -199,36 +237,37 @@ public sealed class ShopPanel : UIPanel
         if (_goldText != null) _goldText.text = wallet != null ? wallet.Gold.ToString() : "0";
     }
 
-    // ---------------------------------------------------------------- 搭界面
+    // ---------------------------------------------------------------- 搭界面（烘预制体用）
 
-    private void Build()
+    /// <summary>白底布局。菜单会调用它把层级烘进预制体。</summary>
+    public void BuildForEditor()
     {
         var font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
 
         var bg = MakeRect("Background", transform);
         Stretch(bg);
-        bg.gameObject.AddComponent<Image>().color = new Color(0.06f, 0.08f, 0.12f, 0.98f);
+        bg.gameObject.AddComponent<Image>().color = Paper;
 
-        var title = MakeText("Title", transform, "商店", font, 30, new Vector2(60f, -24f), new Vector2(200f, 48f));
+        var title = MakeText("Title", transform, "商店", font, 30,
+            new Vector2(60f, -24f), new Vector2(200f, 48f), Ink);
         title.alignment = TextAnchor.MiddleLeft;
 
-        // 金币
         var goldBox = MakeRect("GoldBox", transform);
-        Place(goldBox, 1560f, -26f, 220f, 44f);
+        Place(goldBox, 1600f, -26f, 220f, 44f);
 
         var goldIcon = MakeRect("Icon", goldBox);
         Place(goldIcon, 0f, 0f, 44f, 44f);
         var iconImage = goldIcon.gameObject.AddComponent<Image>();
         iconImage.sprite = Resources.Load<Sprite>("UI/gold_icon");
         iconImage.preserveAspect = true;
-        iconImage.color = iconImage.sprite != null ? Color.white : new Color(1f, 0.85f, 0.3f);
+        iconImage.color = iconImage.sprite != null ? Color.white : Accent;
 
-        _goldText = MakeText("Amount", goldBox, "0", font, 24, new Vector2(52f, 0f), new Vector2(160f, 44f));
+        _goldText = MakeText("Amount", goldBox, "0", font, 24, new Vector2(52f, 0f), new Vector2(160f, 44f), Ink);
         _goldText.alignment = TextAnchor.MiddleLeft;
 
-        // 左侧列表（滚动）
+        // 左侧滚动列表
         var listRoot = MakeRect("List", transform);
-        Place(listRoot, 60f, -90f, 760f, 780f);
+        Place(listRoot, 60f, -90f, 760f, 900f);
 
         var viewport = MakeRect("Viewport", listRoot);
         Stretch(viewport);
@@ -261,56 +300,55 @@ public sealed class ShopPanel : UIPanel
 
         // 右侧详情
         var detail = MakeRect("Detail", transform);
-        Place(detail, 860f, -90f, 1000f, 780f);
-        detail.gameObject.AddComponent<Image>().color = new Color(0.13f, 0.15f, 0.20f, 0.98f);
+        Place(detail, 860f, -90f, 1000f, 900f);
+        detail.gameObject.AddComponent<Image>().color = Card;
 
-        _detailName = MakeText("Name", detail, "未选择商品", font, 28, new Vector2(24f, -24f), new Vector2(950f, 44f));
-        _detailName.alignment = TextAnchor.MiddleLeft;
+        var detailName = MakeText("DetailName", detail, "未选择商品", font, 28,
+            new Vector2(24f, -24f), new Vector2(950f, 44f), Ink);
+        detailName.alignment = TextAnchor.MiddleLeft;
+        _detailName = detailName;
 
-        var bodyRect = MakeRect("Body", detail);
-        Place(bodyRect, 24f, -84f, 950f, 460f);
+        var bodyRect = MakeRect("DetailBody", detail);
+        Place(bodyRect, 24f, -84f, 950f, 560f);
         _detailBody = bodyRect.gameObject.AddComponent<Text>();
         _detailBody.font = font;
         _detailBody.fontSize = 20;
-        _detailBody.color = new Color(0.88f, 0.90f, 0.94f);
+        _detailBody.color = new Color(0.25f, 0.26f, 0.30f);
         _detailBody.alignment = TextAnchor.UpperLeft;
         _detailBody.horizontalOverflow = HorizontalWrapMode.Wrap;
         _detailBody.verticalOverflow = VerticalWrapMode.Truncate;
         _detailBody.raycastTarget = false;
 
-        _detailPrice = MakeText("Price", detail, "价格：—", font, 22,
-            new Vector2(24f, -570f), new Vector2(600f, 40f));
-        _detailPrice.alignment = TextAnchor.MiddleLeft;
-        _detailPrice.color = new Color(0.98f, 0.84f, 0.35f);
+        var detailPrice = MakeText("DetailPrice", detail, "价格：—", font, 22,
+            new Vector2(24f, -660f), new Vector2(600f, 40f), new Color(0.72f, 0.55f, 0.10f));
+        detailPrice.alignment = TextAnchor.MiddleLeft;
+        _detailPrice = detailPrice;
 
-        // 购买按钮
         var buy = MakeRect("Buy", detail);
-        Place(buy, 700f, -640f, 260f, 90f);
+        Place(buy, 690f, -740f, 260f, 90f);
         var buyImage = buy.gameObject.AddComponent<Image>();
-        buyImage.color = new Color(0.95f, 0.82f, 0.05f, 0.95f);
+        buyImage.color = Accent;
 
         _buyButton = buy.gameObject.AddComponent<Button>();
         _buyButton.targetGraphic = buyImage;
         _buyButton.onClick.AddListener(Buy);
 
-        _buyLabel = MakeText("Label", buy, "购买", font, 26, Vector2.zero, new Vector2(260f, 90f));
-        _buyLabel.color = new Color(0.15f, 0.12f, 0.05f);
+        var buyLabel = MakeText("Label", buy, "购买", font, 26, Vector2.zero, new Vector2(260f, 90f), Ink);
+        buyLabel.color = Ink;
 
         // 关闭
         var close = MakeRect("Close", transform);
-        Place(close, 1800f, -24f, 64f, 64f);
+        Place(close, 1840f, -24f, 64f, 64f);
         var closeImage = close.gameObject.AddComponent<Image>();
-        closeImage.color = new Color(0.30f, 0.32f, 0.38f, 0.95f);
+        closeImage.color = Card;
 
         var closeButton = close.gameObject.AddComponent<Button>();
         closeButton.targetGraphic = closeImage;
         closeButton.onClick.AddListener(Close);
 
-        var closeLabel = MakeText("Label", close, "×", font, 26, Vector2.zero, new Vector2(64f, 64f));
-        closeLabel.color = Color.white;
+        var closeLabel = MakeText("Label", close, "×", font, 26, Vector2.zero, new Vector2(64f, 64f), Ink);
+        closeLabel.color = Ink;
     }
-
-    // ---------------------------------------------------------------- 小工具
 
     private static RectTransform MakeRect(string name, Transform parent)
     {
@@ -338,7 +376,7 @@ public sealed class ShopPanel : UIPanel
     }
 
     private static Text MakeText(string name, Transform parent, string content, Font font, int size,
-        Vector2 position, Vector2 size2)
+        Vector2 position, Vector2 size2, Color color)
     {
         var rect = MakeRect(name, parent);
         Place(rect, position.x, position.y, size2.x, size2.y);
@@ -347,7 +385,7 @@ public sealed class ShopPanel : UIPanel
         text.font = font;
         text.fontSize = size;
         text.text = content;
-        text.color = new Color(0.96f, 0.96f, 0.96f);
+        text.color = color;
         text.alignment = TextAnchor.MiddleCenter;
         text.raycastTarget = false;
 

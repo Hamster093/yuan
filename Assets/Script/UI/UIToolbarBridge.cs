@@ -19,10 +19,12 @@ public sealed class UIToolbarBridge : MonoBehaviour
 
     private void Awake()
     {
-        Bind(characterButton, () => UIManager.Instance.Open("character"));
-        Bind(equipmentButton, () => UIManager.Instance.Open("equipment"));
-        Bind(gachaButton, () => UIManager.Instance.Open("gacha"));
-        Bind(shopButton, () => UIManager.Instance.Open("shop"));
+        // 用泛型 Open：按 id 找不到时会退到"场景里找实例 / 实例化预制体"，
+        // 不会因为面板实例未激活（Awake 没跑、没注册）而静默失败。
+        Bind(characterButton, () => UIManager.Open<CharacterPanel>());
+        Bind(equipmentButton, () => UIManager.Open<EquipmentPanel>());
+        Bind(gachaButton, () => UIManager.Open<GachaPanel>());
+        Bind(shopButton, () => UIManager.Open<ShopPanel>());
         Bind(dungeonButton, EnterDungeon);
     }
 

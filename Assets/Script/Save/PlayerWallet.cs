@@ -31,6 +31,8 @@ public sealed class PlayerWallet : MonoBehaviour
 
         gold = Mathf.Max(0, gold + amount);
         Changed?.Invoke(gold);
+
+        if (amount > 0) GoldNotifications.Notify(amount);
     }
 
     /// <summary>够就扣并返回 true，不够返回 false（不扣）。</summary>

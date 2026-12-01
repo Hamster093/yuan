@@ -21,6 +21,23 @@ public sealed class CharacterPanel : UIPanel
         BindTab("Side4", () => UIManager.Open<EnhancePanel>());
 
         BindTab("Close", CloseSelf);
+        BindTab("LevelUp", LevelUpClicked);
+    }
+
+    /// <summary>升级：每级 攻击+2 / 生命+10 / 防御+1，数值由 PlayerLevel 推给 PlayerStats。</summary>
+    private void LevelUpClicked()
+    {
+        var level = FindObjectOfType<PlayerLevel>(true);
+        if (level == null)
+        {
+            Debug.LogError("[CHARACTER] 场景里没有 PlayerLevel，点升级不会有反应", this);
+            return;
+        }
+
+        if (!level.LevelUp())
+        {
+            Debug.Log("[CHARACTER] 已满级");
+        }
     }
 
     /// <summary>按子物体名字找按钮并注册点击。找不到会明确报错，不再静默。</summary>

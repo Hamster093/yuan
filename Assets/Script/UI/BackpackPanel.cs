@@ -49,6 +49,11 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         BindTabs();
         ResolveSceneData();
 
+        // 预制体里 BackpackGrid 的 maxSlots 被存成了 5，这里按容量强制改回
+        if (_backpackGrid != null && backpack != null) _backpackGrid.SetMaxSlots(backpack.SlotCapacity);
+
+        BindWarehouseTabs();
+
         if (_backpackGrid != null) EnsureScroll(_backpackGrid);
 
         if (wallet == null) wallet = FindObjectOfType<PlayerWallet>(true);
@@ -406,7 +411,15 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
     {
         ClosePopup();
 
-        if (view == null || view.Inventory == null || view.Inventory.GetStack(index) == null)
+        if (view == null || view.Inventory == null)
+        {
+            ClearSelection();
+            return;
+        }
+
+        // 过滤后格子索引 ≠ 库存索引，统一换算
+        int inv = view.InventoryIndexAt(index);
+        if (inv < 0 || view.Inventory.GetStack(inv) == null)
         {
             ClearSelection();
             return;
@@ -415,22 +428,25 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
         if (_selectedView != null) _selectedView.SetSelected(-1);
 
         _selectedView = view;
-        _selectedIndex = index;
+        _selectedIndex = inv;
         view.SetSelected(index);
     }
 
     public void BeginDrag(ItemGridView view, int index, PointerEventData eventData)
     {
-        if (view == null || view.Inventory == null || view.Inventory.GetStack(index) == null) return;
+        if (view == null || view.Inventory == null) return;
+
+        int inv = view.InventoryIndexAt(index);
+        if (inv < 0 || view.Inventory.GetStack(inv) == null) return;
 
         _dragSource = view;
-        _dragIndex = index;
+        _dragIndex = inv;
 
         ClickSlot(view, index);
 
         if (_dragGhost == null) return;
 
-        var data = view.Inventory.GetItemData(index);
+        var data = view.Inventory.GetItemData(inv);
         _dragGhost.sprite = data != null && data.Icon != null ? data.Icon : view.FallbackSprite;
         _dragGhost.color = Color.white;
         _dragGhost.enabled = true;
@@ -465,11 +481,12 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
         var source = _dragSource;
         int from = _dragIndex;
+        int target = view.InventoryIndexAt(index);
 
         CancelDrag();
         ClearSelection();
 
-        if (!(view == source && index == from)) source.Inventory.MoveTo(view.Inventory, from);
+        if (!(view == source && target == from)) source.Inventory.MoveTo(view.Inventory, from);
 
         RefreshCapacity();
     }
@@ -511,6 +528,59 @@ public sealed class BackpackPanel : UIPanel, IItemGridHost
 
         if (_backpackGrid != null) _backpackGrid.SetEquipment(equipment);
         if (_warehouseGrid != null) _warehouseGrid.SetEquipment(equipment);
+    }
+
+    // ---------------------------------------------------------------- 仓库分类页签
+
+    private readonly Button[] _warehouseTabs = new Button[4];
+    private readonly Text[] _warehouseTabLabels = new Text[4];
+
+    /// <summary>Tab_0 全部 / Tab_1 材料 / Tab_2 武器 / Tab_3 装备。</summary>
+    private void BindWarehouseTabs()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var node = FindDeep(transform, $"Tab_{i}");
+            if (node == null) continue;
+
+            _warehouseTabs[i] = node.GetComponent<Button>();
+            _warehouseTabLabels[i] = node.GetComponentInChildren<Text>(true);
+
+            int index = i;
+            if (_warehouseTabs[i] != null) _warehouseTabs[i].onClick.AddListener(() => SelectWarehouseTab(index));
+        }
+
+        SelectWarehouseTab(0);
+    }
+
+    private void SelectWarehouseTab(int index)
+    {
+        // 只过滤仓库，背包永远显示全部
+        if (_warehouseGrid != null)
+        {
+            switch (index)
+            {
+                case 1: _warehouseGrid.SetFilter(ItemData.Category.Material); break;
+                case 2: _warehouseGrid.SetFilter(ItemData.Category.Weapon); break;
+                case 3: _warehouseGrid.SetFilter(ItemData.Category.Equipment); break;
+                default: _warehouseGrid.SetFilter(null); break;
+            }
+        }
+
+        for (int i = 0; i < _warehouseTabs.Length; i++)
+        {
+            if (_warehouseTabs[i] == null) continue;
+
+            var bg = _warehouseTabs[i].targetGraphic as Image;
+            if (bg != null)
+            {
+                bg.color = i == index
+                    ? new Color(0.95f, 0.82f, 0.05f, 0.95f)
+                    : new Color(0.36f, 0.36f, 0.38f, 0.95f);
+            }
+        }
+
+        ClearSelection();
     }
 
     // ---------------------------------------------------------------- 右键菜单

@@ -12,6 +12,7 @@ public static class EquipmentBindMenu
 {
     const string CharacterPrefab = "Assets/UI/CharacterPanel.prefab";
     const string EquipmentPrefab = "Assets/UI/EquipmentPanel.prefab";
+    const string PlayerPrefab = "Assets/Perfab/Player.prefab";
 
     [MenuItem("Tools/装备/挂载槽位同步与属性显示", false, 81)]
     public static void Bind()
@@ -24,9 +25,38 @@ public static class EquipmentBindMenu
 
         BindPrefab<CharacterPanel>(CharacterPrefab, true);
         BindPrefab<EquipmentPanel>(EquipmentPrefab, false);
+        SetupPlayerLevel();
 
         AssetDatabase.SaveAssets();
-        Debug.Log("[EQUIP] 已挂载槽位同步/属性显示组件");
+        Debug.Log("[EQUIP] 已挂载槽位同步/属性显示组件，Player 已具备等级组件");
+    }
+
+    /// <summary>给 Player 加 PlayerLevel（每级 攻击+2 / 生命+10 / 防御+1）。</summary>
+    static void SetupPlayerLevel()
+    {
+        var contents = PrefabUtility.LoadPrefabContents(PlayerPrefab);
+        if (contents == null)
+        {
+            Debug.LogWarning($"[EQUIP] 打不开 {PlayerPrefab}");
+            return;
+        }
+
+        try
+        {
+            var stats = contents.GetComponent<PlayerStats>();
+            var level = contents.GetComponent<PlayerLevel>();
+            if (level == null) level = contents.AddComponent<PlayerLevel>();
+
+            var so = new SerializedObject(level);
+            so.FindProperty("stats").objectReferenceValue = stats;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefab);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(contents);
+        }
     }
 
     static void BindPrefab<T>(string path, bool withStats) where T : Component

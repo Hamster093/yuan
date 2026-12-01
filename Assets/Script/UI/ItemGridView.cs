@@ -66,6 +66,23 @@ public sealed class ItemGridView : MonoBehaviour
 
     public int SelectedIndex { get; private set; } = -1;
 
+    /// <summary>强制格子数量并重建（预制体里存错 maxSlots 时用）。</summary>
+    public void SetMaxSlots(int count)
+    {
+        if (count <= 0 || count == maxSlots) return;
+
+        maxSlots = count;
+
+        foreach (var slot in _slots)
+        {
+            if (slot != null) Destroy(slot.gameObject);
+        }
+
+        _slots.Clear();
+        EnsureSlots();
+        Refresh();
+    }
+
     /// <summary>
     /// 分类过滤：设了之后只显示该分类的物品，其余格子留空。
     /// 注意格子索引与库存索引不再一一对应，点击时用 <see cref="InventoryIndexAt"/> 换算。

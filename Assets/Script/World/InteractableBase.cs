@@ -20,6 +20,11 @@ public abstract class InteractableBase : MonoBehaviour
 
     protected Player CurrentPlayer { get; private set; }
 
+    private static readonly System.Collections.Generic.List<InteractableBase> Inside =
+        new System.Collections.Generic.List<InteractableBase>();
+
+    private static InteractableBase _focus;
+
     public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
 
     /// <summary>当前能不能交互（宝箱开过了、采集物冷却中都会返回 false）。</summary>
@@ -37,17 +42,58 @@ public abstract class InteractableBase : MonoBehaviour
         if (player == null) return;
 
         CurrentPlayer = player;
+
+        if (!Inside.Contains(this)) Inside.Add(this);
+
         OnPlayerEnter(player);
     }
 
-    private void OnTriggerStay(Collider other)
+    /// <summary>
+    /// 按键检测放在 Update 里：OnTriggerStay 只在物理帧触发，
+    /// 用它读 GetKeyDown 会漏按键（表现为"按 F 没反应"）。
+    /// 同时只让离玩家最近的交互物响应，避免多个重叠时一起触发。
+    /// </summary>
+    private void Update()
     {
         if (CurrentPlayer == null) return;
-        if (!CanInteract) return;
+
+        if (Nearest() != this)
+        {
+            if (_focus == this) _focus = null;
+            return;
+        }
+
+        _focus = this;
+
+        if (!CanInteract)
+        {
+            InteractionPrompt.Hide();
+            return;
+        }
 
         InteractionPrompt.Show(BuildPrompt());
 
         if (Input.GetKeyDown(interactKey)) Interact();
+    }
+
+    private static InteractableBase Nearest()
+    {
+        InteractableBase best = null;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < Inside.Count; i++)
+        {
+            var item = Inside[i];
+            if (item == null || item.CurrentPlayer == null) continue;
+
+            float distance = (item.transform.position - item.CurrentPlayer.transform.position).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+
+            bestDistance = distance;
+            best = item;
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -68,7 +114,14 @@ public abstract class InteractableBase : MonoBehaviour
         var player = other.GetComponentInParent<Player>();
         if (player == null || player != CurrentPlayer) return;
 
-        InteractionPrompt.Hide();
+        Inside.Remove(this);
+
+        if (_focus == this)
+        {
+            InteractionPrompt.Hide();
+            _focus = null;
+        }
+
         CurrentPlayer = null;
         OnPlayerExit(player);
     }

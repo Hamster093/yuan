@@ -3,57 +3,104 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 金币获得提示：屏幕右侧中间弹出「金币图标 +200」，上浮淡出。
-/// 自动创建，不需要挂场景。
+/// 通用飘字提示：屏幕右侧中间弹出「图标 + 文字」，上浮淡出。
+/// 金币只是其中一种用法；以后拾取材料、获得经验都走这里。
 ///
-/// 图标从 Resources/UI/gold_icon 读取（跑一次 Tools/UI/准备金币图标 生成）。
-/// 读不到就退化成纯文字，不会报错。
+///   FloatingToast.Show("+3 晶核", icon);
+///   FloatingToast.ShowGold(200);
+///
+/// 自动创建，不需要挂场景。图标从 Resources 读取，读不到就只显示文字。
 /// </summary>
-public sealed class GoldToast : MonoBehaviour
+public sealed class FloatingToast : MonoBehaviour
 {
-    private const string IconResourcePath = "UI/gold_icon";
+    private const string GoldIconPath = "UI/gold_icon";
 
-    /// <summary>多条同时出现时的纵向间距。</summary>
     private const float RowSpacing = 56f;
-
-    /// <summary>上浮距离与时长。</summary>
     private const float FloatDistance = 56f;
     private const float LifeTime = 1.1f;
 
-    private static GoldToast _instance;
+    private static FloatingToast _instance;
 
     private RectTransform _root;
-    private Sprite _icon;
     private Font _font;
+    private Sprite _goldIcon;
     private int _activeRows;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        if (FindObjectOfType<GoldToast>() != null) return;
+        if (FindObjectOfType<FloatingToast>() != null) return;
 
-        var go = new GameObject("[GoldToast]");
+        var go = new GameObject("[FloatingToast]");
         DontDestroyOnLoad(go);
-        go.AddComponent<GoldToast>();
+        go.AddComponent<FloatingToast>();
+    }
+
+    /// <summary>弹一条飘字。icon 为空则只显示文字。</summary>
+    public static void Show(string text, Sprite icon = null, Color? color = null)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+
+        Ensure();
+
+        _instance.StartCoroutine(_instance.ShowRow(text, icon, color ?? new Color(1f, 0.85f, 0.3f, 1f)));
+    }
+
+    /// <summary>金币飘字（带金币图标）。</summary>
+    public static void ShowGold(int amount)
+    {
+        if (amount <= 0) return;
+
+        Ensure();
+
+        _instance.StartCoroutine(_instance.ShowRow($"+{amount}", _instance._goldIcon,
+            new Color(1f, 0.85f, 0.3f, 1f)));
+    }
+
+    private static void Ensure()
+    {
+        if (_instance != null) return;
+
+        var existing = FindObjectOfType<FloatingToast>();
+        if (existing != null)
+        {
+            _instance = existing;
+            return;
+        }
+
+        var go = new GameObject("[FloatingToast]");
+        DontDestroyOnLoad(go);
+        _instance = go.AddComponent<FloatingToast>();
     }
 
     private void Awake()
     {
+        if (_instance != null && _instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
         _instance = this;
 
-        _icon = Resources.Load<Sprite>(IconResourcePath);
+        _goldIcon = Resources.Load<Sprite>(GoldIconPath);
         _font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 26);
 
         Build();
 
-        GoldNotifications.Gained += OnGained;
+        GoldNotifications.Gained += OnGoldGained;
     }
 
     private void OnDestroy()
     {
-        GoldNotifications.Gained -= OnGained;
+        GoldNotifications.Gained -= OnGoldGained;
 
         if (_instance == this) _instance = null;
+    }
+
+    private void OnGoldGained(int amount)
+    {
+        ShowGold(amount);
     }
 
     private void Build()
@@ -78,20 +125,15 @@ public sealed class GoldToast : MonoBehaviour
         _root.anchorMax = new Vector2(1f, 0.5f);
         _root.pivot = new Vector2(1f, 0.5f);
         _root.anchoredPosition = new Vector2(-80f, 0f);
-        _root.sizeDelta = new Vector2(240f, 400f);
+        _root.sizeDelta = new Vector2(300f, 400f);
     }
 
-    private void OnGained(int amount)
-    {
-        StartCoroutine(ShowRow(amount));
-    }
-
-    private IEnumerator ShowRow(int amount)
+    private IEnumerator ShowRow(string content, Sprite icon, Color color)
     {
         int slot = _activeRows++;
         float y = -slot * RowSpacing;
 
-        var rowGo = new GameObject("Gold+", typeof(RectTransform));
+        var rowGo = new GameObject("Toast", typeof(RectTransform));
         rowGo.transform.SetParent(_root, false);
 
         var row = (RectTransform)rowGo.transform;
@@ -99,10 +141,11 @@ public sealed class GoldToast : MonoBehaviour
         row.anchorMax = new Vector2(1f, 0.5f);
         row.pivot = new Vector2(1f, 0.5f);
         row.anchoredPosition = new Vector2(0f, y);
-        row.sizeDelta = new Vector2(220f, 48f);
+        row.sizeDelta = new Vector2(280f, 48f);
 
-        // 图标
-        if (_icon != null)
+        float textOffset = 0f;
+
+        if (icon != null)
         {
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             iconGo.transform.SetParent(rowGo.transform, false);
@@ -111,16 +154,17 @@ public sealed class GoldToast : MonoBehaviour
             iconRect.anchorMin = new Vector2(0f, 0.5f);
             iconRect.anchorMax = new Vector2(0f, 0.5f);
             iconRect.pivot = new Vector2(0f, 0.5f);
-            iconRect.anchoredPosition = new Vector2(0f, 0f);
+            iconRect.anchoredPosition = Vector2.zero;
             iconRect.sizeDelta = new Vector2(40f, 40f);
 
             var image = iconGo.GetComponent<Image>();
-            image.sprite = _icon;
+            image.sprite = icon;
             image.preserveAspect = true;
             image.raycastTarget = false;
+
+            textOffset = 48f;
         }
 
-        // 文字
         var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
         textGo.transform.SetParent(rowGo.transform, false);
 
@@ -128,16 +172,17 @@ public sealed class GoldToast : MonoBehaviour
         textRect.anchorMin = new Vector2(0f, 0.5f);
         textRect.anchorMax = new Vector2(1f, 0.5f);
         textRect.pivot = new Vector2(0f, 0.5f);
-        textRect.anchoredPosition = new Vector2(_icon != null ? 48f : 0f, 0f);
-        textRect.sizeDelta = new Vector2(-(_icon != null ? 48f : 0f), 44f);
+        textRect.anchoredPosition = new Vector2(textOffset, 0f);
+        textRect.sizeDelta = new Vector2(-textOffset, 44f);
 
         var text = textGo.GetComponent<Text>();
         text.font = _font;
         text.fontSize = 26;
         text.alignment = TextAnchor.MiddleLeft;
-        text.color = new Color(1f, 0.85f, 0.3f, 1f);
-        text.text = $"+{amount}";
+        text.color = color;
+        text.text = content;
         text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
 
         float elapsed = 0f;
 

@@ -67,6 +67,20 @@ public static class AnchorRegistry
         return new List<string>(Unlocked);
     }
 
+    /// <summary>测试用：把场景里所有锚点一次性解锁。</summary>
+    public static void UnlockAll()
+    {
+        bool changed = false;
+
+        foreach (var pair in Anchors)
+        {
+            if (string.IsNullOrEmpty(pair.Key)) continue;
+            if (Unlocked.Add(pair.Key)) changed = true;
+        }
+
+        if (changed) UnlockChanged?.Invoke();
+    }
+
     /// <summary>所有已解锁的锚点（按名字排序，方便列表显示）。</summary>
     public static List<TeleportAnchor> UnlockedAnchors()
     {

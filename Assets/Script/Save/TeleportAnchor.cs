@@ -92,7 +92,7 @@ public sealed class TeleportAnchor : MonoBehaviour
 
         if (Input.GetKeyDown(openKey))
         {
-            AnchorMenu.Open(this);
+            UIManager.Open<AnchorMenuPanel>();
         }
     }
 

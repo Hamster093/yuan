@@ -74,7 +74,11 @@ public static class GameBootstrap
     {
         if (!SaveSystem.Exists())
         {
-            Debug.Log("[BOOT] 没有存档，按新游戏开始");
+            // 新游戏：清掉上次运行留下的静态缓存（关掉 Domain Reload 时会残留）
+            PlayerProgress.Reset();
+            WorldState.Reset();
+
+            Debug.Log("[BOOT] 没有存档，按新游戏开始（已清空运行时缓存）");
             return;
         }
 

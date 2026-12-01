@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed class PlayerWallet : MonoBehaviour
 {
     [SerializeField, Min(0), Tooltip("初始金币；演示阶段直接给足")]
-    private int gold = 999999;
+    private int gold = 9999999;
 
     public event Action<int> Changed;
 

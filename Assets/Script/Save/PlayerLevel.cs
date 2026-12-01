@@ -36,6 +36,14 @@ public sealed class PlayerLevel : MonoBehaviour
         ApplyStats();
     }
 
+    /// <summary>读档用：直接设置等级并重算属性。</summary>
+    public void SetLevel(int value)
+    {
+        level = Mathf.Clamp(value, 1, maxLevel);
+        ApplyStats();
+        Changed?.Invoke(level);
+    }
+
     /// <summary>升一级；已满级返回 false。</summary>
     public bool LevelUp()
     {

@@ -177,4 +177,36 @@ public sealed class PlayerEquipment : MonoBehaviour
 
         stats.SetEquipmentAttackBonus(bonus);
     }
+
+    /// <summary>导出给存档用。</summary>
+    public System.Collections.Generic.List<EquippedItem> Snapshot()
+    {
+        var list = new System.Collections.Generic.List<EquippedItem>();
+
+        foreach (var pair in _equipped)
+        {
+            list.Add(new EquippedItem { slot = (int)pair.Key, itemId = pair.Value });
+        }
+
+        return list;
+    }
+
+    /// <summary>读档还原装备。</summary>
+    public void LoadFrom(System.Collections.Generic.List<EquippedItem> items)
+    {
+        _equipped.Clear();
+
+        if (items != null)
+        {
+            foreach (var entry in items)
+            {
+                if (entry == null || string.IsNullOrEmpty(entry.itemId)) continue;
+
+                _equipped[(Slot)entry.slot] = entry.itemId;
+            }
+        }
+
+        ApplyStats();
+        Changed?.Invoke();
+    }
 }

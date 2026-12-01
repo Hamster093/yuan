@@ -27,8 +27,24 @@ public sealed class SaveData
     /// <summary>背包（M1 接入）。</summary>
     public List<ItemStack> inventory = new List<ItemStack>();
 
+    /// <summary>仓库内容（与背包分开存）。</summary>
+    public List<ItemStack> warehouse = new List<ItemStack>();
+
+    /// <summary>角色等级。</summary>
+    public int level = 1;
+
+    /// <summary>已装备的物品（槽位 + 物品 id）。</summary>
+    public List<EquippedItem> equipped = new List<EquippedItem>();
+
     /// <summary>抽卡保底计数（M4 接入）。</summary>
     public int gachaPity;
+}
+
+[Serializable]
+public sealed class EquippedItem
+{
+    public int slot;
+    public string itemId;
 }
 
 [Serializable]

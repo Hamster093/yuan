@@ -161,22 +161,54 @@ public static class SaveSystem
         return true;
     }
 
-    /// <summary>抓背包 + 金币快照；场景里缺哪个就跳过哪个。</summary>
+    /// <summary>抓背包/仓库/金币/等级/装备/锚点快照；场景里缺哪个就跳过哪个。</summary>
     private static void CaptureInventory(SaveData data)
     {
-        var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
-        data.inventory = inventory != null ? inventory.Snapshot() : new List<ItemStack>();
+        var backpack = FindInventory("BackpackInventory");
+        data.inventory = backpack != null ? backpack.Snapshot() : new List<ItemStack>();
 
-        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>();
+        var warehouse = FindInventory("WarehouseInventory");
+        data.warehouse = warehouse != null ? warehouse.Snapshot() : new List<ItemStack>();
+
+        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>(true);
         if (wallet != null) data.gold = wallet.Gold;
+
+        var level = UnityEngine.Object.FindObjectOfType<PlayerLevel>(true);
+        if (level != null) data.level = level.Level;
+
+        var equipment = UnityEngine.Object.FindObjectOfType<PlayerEquipment>(true);
+        if (equipment != null) data.equipped = equipment.Snapshot();
+
+        data.unlockedAnchors = AnchorRegistry.Snapshot();
     }
 
     private static void ApplyInventory(SaveData data)
     {
-        var inventory = UnityEngine.Object.FindObjectOfType<Inventory>();
-        if (inventory != null) inventory.LoadFrom(data.inventory);
+        var backpack = FindInventory("BackpackInventory");
+        if (backpack != null) backpack.LoadFrom(data.inventory);
 
-        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>();
+        var warehouse = FindInventory("WarehouseInventory");
+        if (warehouse != null) warehouse.LoadFrom(data.warehouse);
+
+        var wallet = UnityEngine.Object.FindObjectOfType<PlayerWallet>(true);
         if (wallet != null) wallet.SetGold(data.gold);
+
+        var level = UnityEngine.Object.FindObjectOfType<PlayerLevel>(true);
+        if (level != null) level.SetLevel(data.level);
+
+        var equipment = UnityEngine.Object.FindObjectOfType<PlayerEquipment>(true);
+        if (equipment != null) equipment.LoadFrom(data.equipped);
+
+        AnchorRegistry.LoadUnlocked(data.unlockedAnchors);
+    }
+
+    private static Inventory FindInventory(string name)
+    {
+        foreach (var inventory in UnityEngine.Object.FindObjectsOfType<Inventory>(true))
+        {
+            if (inventory.name == name) return inventory;
+        }
+
+        return null;
     }
 }

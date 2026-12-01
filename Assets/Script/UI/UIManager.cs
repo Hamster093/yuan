@@ -239,16 +239,18 @@ public sealed partial class UIManager : MonoBehaviour
                 continue;
             }
 
-            Close(panel.PanelId);
+            panel.Close();
             return;
         }
     }
 
     public void CloseAll()
     {
-        for (int i = _openStack.Count - 1; i >= 0; i--)
+        // 面板的 Close() 会自己从 _openStack 里摘除，所以必须遍历副本
+        var snapshot = new List<UIPanel>(_openStack);
+
+        foreach (var panel in snapshot)
         {
-            var panel = _openStack[i];
             if (panel != null) panel.Close();
         }
 
@@ -257,13 +259,14 @@ public sealed partial class UIManager : MonoBehaviour
 
     private void CloseAllFullscreen(UIPanel except)
     {
-        for (int i = _openStack.Count - 1; i >= 0; i--)
+        // 同上：遍历副本，避免 Close() 移除元素时索引错位
+        var snapshot = new List<UIPanel>(_openStack);
+
+        foreach (var panel in snapshot)
         {
-            var panel = _openStack[i];
             if (panel == null || panel == except || !panel.IsFullscreen) continue;
 
             panel.Close();
-            _openStack.RemoveAt(i);
         }
     }
 }

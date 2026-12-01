@@ -298,10 +298,18 @@ public sealed class ShopPanel : UIPanel
         RefreshGold();
     }
 
+    private WalletLabel _goldLabel;
+
+    /// <summary>金币文本走事件驱动（WalletLabel 订阅 PlayerWallet.Changed），不轮询。</summary>
     private void RefreshGold()
     {
-        var wallet = FindObjectOfType<PlayerWallet>(true);
-        if (_goldText != null) _goldText.text = wallet != null ? wallet.Gold.ToString() : "0";
+        if (_goldLabel == null && _goldText != null)
+        {
+            _goldLabel = WalletLabel.Bind(FindObjectOfType<PlayerWallet>(true), _goldText);
+        }
+
+        if (_goldLabel != null) _goldLabel.Refresh();
+        else if (_goldText != null) _goldText.text = "0";
     }
 
     // ---------------------------------------------------------------- 搭界面（烘预制体用）

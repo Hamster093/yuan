@@ -56,6 +56,9 @@ public static class GameBootstrap
         Subscribe();
         Capture();
 
+        // 统一刷新所有金币文本（读档/切场景后一次性推给 UI，避免各自轮询）
+        WalletLabel.RefreshAll();
+
         Debug.Log($"[BOOT] 场景就绪：金币 {PlayerProgress.Gold}，等级 {PlayerProgress.Level}，"
                   + $"背包 {(_backpack != null ? _backpack.Stacks.Count : 0)} 格，"
                   + $"仓库 {(_warehouse != null ? _warehouse.Stacks.Count : 0)} 格");

@@ -1,15 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// 采集物：按 F 采一份进背包，采完隐藏，过一段时间自行恢复。
+/// 采集物：按 F 采一次获得金币，采完隐藏，过一段时间自行恢复。
 /// 视觉用两个子节点切换：AvailableVisual / GatheredVisual。
 /// </summary>
 public sealed class GatherNode : InteractableBase
 {
-    [SerializeField, Tooltip("采到的东西")]
-    private ItemData item;
-
-    [SerializeField, Min(1)] private int amount = 1;
+    [SerializeField, Min(0), Tooltip("采集一次获得的金币")]
+    private int gold = 50;
 
     [SerializeField, Min(0), Tooltip("多久后重新长出；0 = 不再恢复")]
     private float respawnSeconds = 30f;
@@ -36,16 +34,16 @@ public sealed class GatherNode : InteractableBase
 
     protected override void Interact()
     {
-        if (_gathered || item == null) return;
+        if (_gathered) return;
 
-        var backpack = FindBackpack();
-        if (backpack == null)
+        var wallet = FindWallet();
+        if (wallet == null)
         {
-            Debug.LogWarning("[GATHER] 找不到背包", this);
+            Debug.LogWarning("[GATHER] 场景里没有 PlayerWallet", this);
             return;
         }
 
-        backpack.Add(item, Mathf.Max(1, amount));
+        wallet.Add(gold);
 
         _gathered = true;
         _readyAt = Time.time + respawnSeconds;
@@ -53,7 +51,7 @@ public sealed class GatherNode : InteractableBase
         RefreshVisual();
         InteractionPrompt.Hide();
 
-        Debug.Log($"[GATHER] 采集 {DisplayName} ×{amount}（{item.DisplayName}）", this);
+        Debug.Log($"[GATHER] 采集 {DisplayName}，获得 {gold} 金币", this);
     }
 
     private void RefreshVisual()

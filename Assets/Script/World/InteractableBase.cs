@@ -69,6 +69,12 @@ public abstract class InteractableBase : MonoBehaviour
 
     // ---------------------------------------------------------------- 工具
 
+    /// <summary>找场景里的钱包（含未激活对象）。</summary>
+    protected static PlayerWallet FindWallet()
+    {
+        return FindObjectOfType<PlayerWallet>(true);
+    }
+
     /// <summary>找场景里的背包（按名字），找不到就用第一个 Inventory。</summary>
     protected static Inventory FindBackpack()
     {

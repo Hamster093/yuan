@@ -1,22 +1,13 @@
-using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 宝箱：按 F 打开，把配置好的物品塞进背包。
-/// 默认只能开一次（Repeatable 勾上可重复开，用于测试）。
+/// 宝箱：按 F 打开，直接给金币（掉落统一走金币）。
+/// 默认只能开一次。
 /// </summary>
 public sealed class LootChest : InteractableBase
 {
-    [Serializable]
-    public sealed class LootEntry
-    {
-        public ItemData item;
-        [Min(1)] public int count = 1;
-    }
-
-    [SerializeField, Tooltip("开箱掉落")]
-    private List<LootEntry> loot = new List<LootEntry>();
+    [SerializeField, Min(0), Tooltip("开箱获得的金币")]
+    private int gold = 200;
 
     [SerializeField, Tooltip("开过之后还能再开（仅测试用）")]
     private bool repeatable;
@@ -41,23 +32,15 @@ public sealed class LootChest : InteractableBase
     {
         if (!CanInteract) return;
 
-        var backpack = FindBackpack();
-        if (backpack == null)
+        var wallet = FindWallet();
+
+        if (wallet == null)
         {
-            Debug.LogWarning("[CHEST] 场景里找不到背包，掉落的物品会丢失", this);
+            Debug.LogWarning("[CHEST] 场景里没有 PlayerWallet，金币发不出去", this);
             return;
         }
 
-        int given = 0;
-
-        foreach (var entry in loot)
-        {
-            if (entry == null || entry.item == null) continue;
-
-            backpack.Add(entry.item, Mathf.Max(1, entry.count));
-            given++;
-        }
-
+        wallet.Add(gold);
         IsOpened = true;
 
         SetChildActive(openedVisualName, true);
@@ -65,6 +48,6 @@ public sealed class LootChest : InteractableBase
 
         InteractionPrompt.Hide();
 
-        Debug.Log($"[CHEST] 打开 {DisplayName}，放入 {given} 种物品", this);
+        Debug.Log($"[CHEST] 打开 {DisplayName}，获得 {gold} 金币", this);
     }
 }

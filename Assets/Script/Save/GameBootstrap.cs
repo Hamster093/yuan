@@ -1,0 +1,178 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 游戏状态总入口：把"读档 / 跨场景状态 / 自动保存"合成一条固定流程。
+///
+/// 每个场景加载完成时按顺序执行：
+///   1. 绑定场景对象（Player、背包、仓库、任务系统）
+///   2. 第一个场景才尝试读档
+///   3. 把缓存状态套到新场景
+///   4. 订阅变化事件
+///   5. 记录一次当前状态
+///
+/// 顺序固定，避免"先捕获空状态、后读档"导致数据被覆盖。
+/// 不需要在场景里挂任何东西。
+/// </summary>
+public static class GameBootstrap
+{
+    private static bool _firstSceneHandled;
+
+    private static GameObject _player;
+    private static Inventory _backpack;
+    private static Inventory _warehouse;
+    private static QuestManager _quests;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Init()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+
+        HandleScene();
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        HandleScene();
+    }
+
+    private static void HandleScene()
+    {
+        EnsureQuitSaver();
+
+        Bind();
+
+        if (!_firstSceneHandled)
+        {
+            _firstSceneHandled = true;
+            TryLoadSave();
+        }
+
+        ApplyState();
+        Subscribe();
+        Capture();
+
+        Debug.Log($"[BOOT] 场景就绪：金币 {PlayerProgress.Gold}，等级 {PlayerProgress.Level}，"
+                  + $"背包 {(_backpack != null ? _backpack.Stacks.Count : 0)} 格，"
+                  + $"仓库 {(_warehouse != null ? _warehouse.Stacks.Count : 0)} 格");
+    }
+
+    // ---------------------------------------------------------------- 绑定
+
+    private static void Bind()
+    {
+        var player = Object.FindObjectOfType<Player>(true);
+        _player = player != null ? player.gameObject : null;
+
+        _backpack = WorldState.FindInventory("BackpackInventory");
+        _warehouse = WorldState.FindInventory("WarehouseInventory");
+        _quests = Object.FindObjectOfType<QuestManager>(true);
+    }
+
+    private static void TryLoadSave()
+    {
+        if (!SaveSystem.Exists())
+        {
+            Debug.Log("[BOOT] 没有存档，按新游戏开始");
+            return;
+        }
+
+        var data = SaveSystem.Load();
+        if (data == null)
+        {
+            Debug.LogWarning("[BOOT] 存档读取失败，按新游戏开始");
+            return;
+        }
+
+        SaveSystem.Apply(data);
+
+        // 同步到内存缓存，之后切场景靠它们保持
+        PlayerProgress.Restore(data.gold, data.level, data.equipped);
+        WorldState.Restore(data.inventory, data.warehouse, data.quests, data.unlockedAnchors);
+
+        Debug.Log("[BOOT] 已自动读取存档");
+    }
+
+    // ---------------------------------------------------------------- 套用与记录
+
+    private static void ApplyState()
+    {
+        PlayerProgress.ApplyTo(_player);
+        WorldState.ApplyToScene();
+    }
+
+    private static void Subscribe()
+    {
+        Unsubscribe();
+
+        if (_player != null)
+        {
+            var wallet = _player.GetComponent<PlayerWallet>();
+            if (wallet != null) wallet.Changed += OnGoldChanged;
+
+            var level = _player.GetComponent<PlayerLevel>();
+            if (level != null) level.Changed += OnLevelChanged;
+
+            var equipment = _player.GetComponent<PlayerEquipment>();
+            if (equipment != null) equipment.Changed += OnEquipmentChanged;
+        }
+
+        if (_backpack != null) _backpack.Changed += Capture;
+        if (_warehouse != null) _warehouse.Changed += Capture;
+        if (_quests != null) _quests.Changed += Capture;
+
+        AnchorRegistry.UnlockChanged -= Capture;
+        AnchorRegistry.UnlockChanged += Capture;
+    }
+
+    private static void Unsubscribe()
+    {
+        if (_backpack != null) _backpack.Changed -= Capture;
+        if (_warehouse != null) _warehouse.Changed -= Capture;
+        if (_quests != null) _quests.Changed -= Capture;
+    }
+
+    private static void Capture()
+    {
+        if (_player != null) PlayerProgress.CaptureFrom(_player);
+
+        WorldState.CaptureFromScene();
+    }
+
+    private static void OnGoldChanged(int _) => Capture();
+
+    private static void OnLevelChanged(int _) => Capture();
+
+    private static void OnEquipmentChanged() => Capture();
+
+    // ---------------------------------------------------------------- 退出保存
+
+    private static void EnsureQuitSaver()
+    {
+        if (Object.FindObjectOfType<AutoSaveOnExit>() != null) return;
+
+        var go = new GameObject("[AutoSave]");
+        Object.DontDestroyOnLoad(go);
+        go.AddComponent<AutoSaveOnExit>();
+    }
+}
+
+/// <summary>退出 / 切到后台时写盘一次。</summary>
+public sealed class AutoSaveOnExit : MonoBehaviour
+{
+    private void OnApplicationQuit()
+    {
+        if (SaveSystem.Save(SaveSystem.Capture()))
+        {
+            Debug.Log("[SAVE] 退出前已自动保存");
+        }
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (!paused) return;
+
+        SaveSystem.Save(SaveSystem.Capture());
+    }
+}

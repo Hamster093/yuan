@@ -29,6 +29,20 @@ public sealed class TeleportAnchor : MonoBehaviour
     public string AnchorId => anchorId;
     public string DisplayName => displayName;
 
+    /// <summary>由 AnchorRoot 统一分配 id 时用。</summary>
+    public void SetAnchorId(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+
+        anchorId = id;
+    }
+
+    /// <summary>由 AnchorRoot 统一改名时用。</summary>
+    public void SetDisplayName(string value)
+    {
+        displayName = value;
+    }
+
     public Vector3 SpawnPosition => spawnPoint != null ? spawnPoint.position : transform.position;
 
     public Quaternion SpawnRotation => spawnPoint != null ? spawnPoint.rotation : transform.rotation;

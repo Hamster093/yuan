@@ -305,3 +305,10 @@ Assembly-CSharp-Editor.dll : 54 个源文件，0 error
 Play 模式下改场景不会保存；一次性脚本容易抢跑，优先给菜单。
 今天要做：<在这里写目标>
 ```
+
+### 3D 立绘与飘字位置（2026-12-01）
+
+- 飘字根节点位置由用户调整为 
+ew Vector2(150f, -300f)（FloatingToast.Build）。
+- 三个面板的立绘：CharacterPanel 播 Intro→Idle，EnhancePanel / EquipmentPanel 直接 Idle。
+

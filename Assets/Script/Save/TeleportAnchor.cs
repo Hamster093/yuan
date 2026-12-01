@@ -20,10 +20,7 @@ public sealed class TeleportAnchor : MonoBehaviour
     [SerializeField, Tooltip("解锁后玩家落点；留空用本物体位置")]
     private Transform spawnPoint;
 
-    [SerializeField, Tooltip("靠近时自动解锁；默认关闭，改为按 F 解锁")]
-    private bool unlockOnEnter;
-
-    [SerializeField, Tooltip("按这个键打开传送列表")]
+    [SerializeField, Tooltip("按这个键打开传送列表 / 解锁")]
     private KeyCode openKey = KeyCode.F;
 
     public string AnchorId => anchorId;
@@ -77,13 +74,9 @@ public sealed class TeleportAnchor : MonoBehaviour
 
         _playerInside = true;
 
-        // 默认不自动解锁：需要走近后按 F 解锁
-        if (!unlockOnEnter) return;
-
-        if (AnchorRegistry.Unlock(anchorId))
-        {
-            Debug.Log($"[ANCHOR] 解锁：{displayName}（{anchorId}）");
-        }
+        // 注意：这里不自动解锁。
+        // 解锁只能靠玩家按 F（见 Update），
+        // 之前"靠近就解锁"是旧字段 unlockOnEnter 在场景里存成 true 导致的。
     }
 
     private bool _playerInside;

@@ -86,18 +86,26 @@ public sealed class GachaPanel : UIPanel
             _tabs[i] = button;
         }
 
-        BindButton("Btn_Single", () => Draw(SingleCost, 1));
-        BindButton("Btn_Ten", () => Draw(TenCost, TenCount));
-        BindButton("Close", Close);
+        bool single = BindButton("Btn_Single", () => Draw(SingleCost, 1));
+        bool ten = BindButton("Btn_Ten", () => Draw(TenCost, TenCount));
+        bool close = BindButton("Close", Close);
+
+        Debug.Log($"[GACHA] 绑定完成：金币文本={(_goldText != null)} 单抽={single} 十连={ten} 关闭={close}", this);
+
+        if (!single) Debug.LogError("[GACHA] 没找到 Btn_Single，按钮点了不会有反应（节点名被改过？）", this);
     }
 
-    private void BindButton(string nodeName, UnityEngine.Events.UnityAction action)
+    private bool BindButton(string nodeName, UnityEngine.Events.UnityAction action)
     {
         var node = FindDeep(transform, nodeName);
-        if (node == null) return;
+        if (node == null) return false;
 
         var button = node.GetComponent<Button>();
-        if (button != null) button.onClick.AddListener(action);
+        if (button == null) return false;
+
+        button.onClick.AddListener(action);
+
+        return true;
     }
 
     private Text FindText(string nodeName)
@@ -130,15 +138,21 @@ public sealed class GachaPanel : UIPanel
         if (wallet == null)
         {
             SetResult("找不到钱包");
+            Debug.LogWarning("[GACHA] 场景里没有 PlayerWallet，无法扣费", this);
             return;
         }
+
+        int before = wallet.Gold;
 
         if (!wallet.TrySpend(cost))
         {
             SetResult($"金币不足（需要 {cost}）");
             FloatingToast.Show("金币不足");
+            Debug.LogWarning($"[GACHA] 扣费失败：需要 {cost}，当前 {before}", wallet);
             return;
         }
+
+        Debug.Log($"[GACHA] 扣费 {cost}：{before} → {wallet.Gold}（钱包={wallet.name}）", wallet);
 
         var rewards = RollRewards(count);
         var backpack = WorldState.FindInventory("BackpackInventory");
@@ -151,6 +165,7 @@ public sealed class GachaPanel : UIPanel
         QuestEvents.Gacha(count);
         SetResult(BuildResultText(rewards));
         FloatingToast.Show($"祈愿 {count} 次，消耗 {cost} 金币");
+        RefreshGold();
     }
 
     private List<ItemData> RollRewards(int count)

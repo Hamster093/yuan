@@ -22,8 +22,10 @@ public sealed class GatherNode : InteractableBase
         RefreshVisual();
     }
 
-    private void Update()
+    protected override void Update()
     {
+        base.Update();
+
         if (!_gathered) return;
         if (respawnSeconds <= 0f) return;
         if (Time.time < _readyAt) return;

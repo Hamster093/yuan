@@ -52,8 +52,11 @@ public abstract class InteractableBase : MonoBehaviour
     /// 按键检测放在 Update 里：OnTriggerStay 只在物理帧触发，
     /// 用它读 GetKeyDown 会漏按键（表现为"按 F 没反应"）。
     /// 同时只让离玩家最近的交互物响应，避免多个重叠时一起触发。
+    ///
+    /// 子类要写自己的 Update 时必须 override 并调用 base.Update()，
+    /// 否则会把这里的交互逻辑整个顶掉（采集物之前就是这么失效的）。
     /// </summary>
-    private void Update()
+    protected virtual void Update()
     {
         if (CurrentPlayer == null) return;
 

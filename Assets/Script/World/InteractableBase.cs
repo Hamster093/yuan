@@ -45,9 +45,22 @@ public abstract class InteractableBase : MonoBehaviour
         if (CurrentPlayer == null) return;
         if (!CanInteract) return;
 
-        InteractionPrompt.Show(string.Format(promptFormat, DisplayName));
+        InteractionPrompt.Show(BuildPrompt());
 
         if (Input.GetKeyDown(interactKey)) Interact();
+    }
+
+    /// <summary>
+    /// 拼提示文字。不用 string.Format：格式串里带 { } 或没写 {0} 时它会抛 FormatException。
+    /// </summary>
+    private string BuildPrompt()
+    {
+        string format = string.IsNullOrEmpty(promptFormat) ? "[F] {0}" : promptFormat;
+
+        if (format.Contains("{0}")) return format.Replace("{0}", DisplayName);
+
+        // 没写占位符就把名字接在后面，保证玩家知道自己在跟什么交互
+        return $"{format} {DisplayName}";
     }
 
     private void OnTriggerExit(Collider other)

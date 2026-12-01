@@ -16,6 +16,9 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class GameBootstrap
 {
+    /// <summary>新游戏初始金币（调试用）。</summary>
+    public const int StartingGold = 9999999;
+
     private static bool _firstSceneHandled;
 
     private static GameObject _player;
@@ -78,7 +81,15 @@ public static class GameBootstrap
             PlayerProgress.Reset();
             WorldState.Reset();
 
-            Debug.Log("[BOOT] 没有存档，按新游戏开始（已清空运行时缓存）");
+            // PlayerWallet 可能挂在场景物体上（不在 Player 预制体里），
+            // 这里统一把初始金币写成调试值，避免受旧序列化值影响。
+            var wallet = _player != null ? _player.GetComponent<PlayerWallet>() : null;
+            if (wallet == null) wallet = Object.FindObjectOfType<PlayerWallet>(true);
+
+            if (wallet != null) wallet.SetGold(StartingGold);
+            else Debug.LogWarning("[BOOT] 场景里没有 PlayerWallet，初始金币没设置");
+
+            Debug.Log($"[BOOT] 没有存档，按新游戏开始（已清空运行时缓存，初始金币 {StartingGold}）");
             return;
         }
 

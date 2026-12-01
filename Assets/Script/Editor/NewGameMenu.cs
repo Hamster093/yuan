@@ -28,7 +28,11 @@ public static class NewGameMenu
                       : "现在运行 Play 就是全新档。"));
     }
 
-    /// <summary>把 Player 预制体里的初始金币改大（Prefab 上存的值会覆盖代码默认值）。</summary>
+    /// <summary>
+    /// 把 Player 预制体里的初始金币改大。
+    /// 注意：PlayerWallet 可能挂在场景物体上而不是预制体上；找不到时会提示，
+    /// 此时以运行时 GameBootstrap 写入的初始金币为准（已经是 9999999）。
+    /// </summary>
     [MenuItem("Tools/存档/把初始金币设为 9999999", false, 42)]
     public static void SetStartingGold()
     {
@@ -44,9 +48,12 @@ public static class NewGameMenu
         try
         {
             var wallet = contents.GetComponent<PlayerWallet>();
+            if (wallet == null) wallet = contents.GetComponentInChildren<PlayerWallet>(true);
+
             if (wallet == null)
             {
-                Debug.LogError("[NEWGAME] Player 上没有 PlayerWallet");
+                Debug.Log("[NEWGAME] Player 预制体上没有 PlayerWallet（它挂在场景里）。"
+                          + "无需处理：运行时 GameBootstrap 会把新档初始金币设为 9999999。");
                 return;
             }
 

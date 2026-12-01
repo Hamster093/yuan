@@ -39,11 +39,11 @@ public sealed class CharacterPreviewRig : MonoBehaviour
     [SerializeField, Tooltip("模型放置的高度，只要能离开地图就行")]
     private float farHeight = 2000f;
 
-    [SerializeField, Tooltip("相机到模型的距离")]
-    private float cameraDistance = 4.2f;
+    [SerializeField, Tooltip("相机相对模型的位置（你调好的值：0, 1.178, -3.386）")]
+    private Vector3 cameraOffset = new Vector3(0f, 1.178f, -3.386f);
 
-    [SerializeField, Tooltip("相机高度（相对模型根节点）")]
-    private float cameraHeight = 1.1f;
+    [SerializeField, Tooltip("相机欧拉角（你调好的值：8.52, 0.257, -1.809）")]
+    private Vector3 cameraEuler = new Vector3(8.52f, 0.257f, -1.809f);
 
     [SerializeField, Tooltip("自转速度，0 = 不转（正面对着相机）")]
     private float rotateSpeed;
@@ -121,14 +121,14 @@ public sealed class CharacterPreviewRig : MonoBehaviour
         camera.backgroundColor = background;
         camera.fieldOfView = 30f;
         camera.nearClipPlane = 0.1f;
-        camera.farClipPlane = cameraDistance + 4f;
+        camera.farClipPlane = Mathf.Abs(cameraOffset.z) + 10f;
         camera.allowHDR = false;
         camera.allowMSAA = true;
         camera.targetTexture = Texture;
 
-        var focus = holder.transform.position + Vector3.up * cameraHeight;
-        cameraGo.transform.position = focus + Vector3.back * cameraDistance;
-        cameraGo.transform.LookAt(focus);
+        // 直接用调好的偏移与角度，不再 LookAt 推算（你验证过的构图更准）
+        cameraGo.transform.position = holder.transform.position + cameraOffset;
+        cameraGo.transform.eulerAngles = cameraEuler;
     }
 
     /// <summary>打开面板时调用：先播开场（剑花），再进待机。</summary>

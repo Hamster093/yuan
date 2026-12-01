@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8a5e2648d4ae2541800b590a77c0166, type: 3}
+  m_Name: Dialogue_dlg_turnin_03
+  m_EditorClassIdentifier: 
+  dialogueId: dlg_turnin_03
+  speakerName: "\u6751\u957F"
+  lines:
+  - text: "\u6EE1\u8F7D\u800C\u5F52\u554A\u3002"
+  - text: "\u8FD9\u4E9B\u7ED9\u4F60\uFF0C\u7B97\u662F\u5206\u8D26\u3002"
+  turnInQuests:
+  - quest_03
+  acceptQuests:
+  - quest_04

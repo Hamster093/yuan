@@ -312,3 +312,29 @@ Play 模式下改场景不会保存；一次性脚本容易抢跑，优先给菜
 ew Vector2(150f, -300f)（FloatingToast.Build）。
 - 三个面板的立绘：CharacterPanel 播 Intro→Idle，EnhancePanel / EquipmentPanel 直接 Idle。
 
+
+---
+
+## 2026-12-01 阶段总结
+
+### 已完成系统
+- 背包 / 仓库 / 分类页签；装备 6 槽（右键装备、已装备头像）；强化面板；等级系统（升级按钮、每级 +2攻/+10生命/+1防）
+- 3D 立绘：CharacterPanel 播 Intro→Idle，Enhance/Equipment 直接 Idle；相机偏移 (0,1.178,-3.386)，欧拉 (8.52,0.257,-1.809)
+- 传送锚点：靠近按 F 解锁，F 打开列表；AnchorRoot 自动去重 id
+- 交互物：宝箱 / 采集 / 机关，统一只产出金币；飘字 FloatingToast（位置 150,-300）
+- 任务：事件总线 QuestEvents（Kill/Gather/OpenChest/UnlockAnchor/Plant/Gacha/Fish/Buy/Talk）+ QuestManager + 两段式交付（回 NPC）
+- 对话：DialogueData（id 驱动，结束执行 turnIn/accept）+ DialogueUI（对话中屏蔽玩家输入）
+- 存档：GameBootstrap 单一入口（读档 → 套用 → 订阅 → 捕获），PlayerProgress / WorldState 跨场景保持，退出自动保存
+- 商店 / 寻访面板：白底，可烘预制体；金币显示统一 WalletLabel（事件驱动）
+
+### 常用菜单
+- Tools/一键初始化（立绘/装备/背包/神像）
+- Tools/任务/生成示例任务、生成示例对话、放置任务 NPC、任务编辑器、NPC 编辑器
+- Tools/UI/生成寻访与商店面板、重新烘焙寻访与商店面板、生成立绘渲染台、生成立绘动画控制器、生成传送列表面板、准备金币图标
+- Tools/世界/批量放置神像锚点、放置测试交互物/*
+- Tools/存档/开始新档、删除存档、保存当前进度、读取存档
+- Tools/场景/整理层级与 UI 顺序、整理场景根物体（分组）、还原根物体（取消分组）
+- Tools/调试/打印玩家属性链路
+
+### 已删除的一次性工具
+ArtItemImportMenu、SubPanelSetupMenu、AnchorSetupMenu、ToolbarProbe、UIDiagnostics

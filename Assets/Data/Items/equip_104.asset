@@ -21,3 +21,4 @@ MonoBehaviour:
   description: "\u88C5\u5907\uFF1A\u7531\u62A0\u56FE\u7D20\u6750\u5BFC\u5165\u7684\u6D4B\u8BD5\u7269\u54C1\u3002"
   attackBonus: 12
   enhanceCostBase: 300
+  equipSlot: 5

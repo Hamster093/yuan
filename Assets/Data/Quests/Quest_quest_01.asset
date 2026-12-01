@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b864cbac3bbcd99429feda1074341b62, type: 3}
+  m_Name: Quest_quest_01
+  m_EditorClassIdentifier: 
+  questId: quest_01
+  title: "\u521D\u8BBF"
+  description: "\u89E3\u9501\u4E00\u5904\u4F20\u9001\u951A\u70B9\uFF0C\u719F\u6089\u5730\u5F62\u3002"
+  objectives:
+  - type: 3
+    targetId: 
+    required: 1
+    note: "\u89E3\u9501\u951A\u70B9 \xD71"
+  rewardGold: 500
+  prerequisiteQuestId: 
+  autoAccept: 0

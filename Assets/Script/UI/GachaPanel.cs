@@ -24,6 +24,18 @@ public sealed class GachaPanel : UIPanel
 
     [SerializeField] private ItemDatabase database;
 
+    [SerializeField, Tooltip("界面字体；烘焙预制体时必须指向字体资产，否则文字不可见")]
+    private Font font;
+
+    /// <summary>优先用序列化的字体资产（能存进预制体），没有才退回系统字体。</summary>
+    private Font ResolveFont()
+    {
+        if (font != null) return font;
+
+        font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
+        return font;
+    }
+
     private Text _goldText;
     private Text _resultText;
     private readonly Button[] _tabs = new Button[4];
@@ -207,7 +219,7 @@ public sealed class GachaPanel : UIPanel
     /// <summary>白底布局。菜单会调用它把层级烘进预制体。</summary>
     public void BuildForEditor()
     {
-        var font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
+        var font = ResolveFont();
 
         var bg = MakeRect("Background", transform);
         Stretch(bg);

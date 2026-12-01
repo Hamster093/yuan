@@ -2,18 +2,32 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 把寻访/商店面板的运行时布局烘进预制体，之后你在预制体里调布局和图片即可。
+/// 把寻访/商店面板的布局烘进预制体，并写入可序列化的字体资产
+/// （运行时动态字体写不进预制体，会导致文字不可见）。
 ///
-/// 菜单：Tools/UI/烘焙寻访与商店面板
-/// 已经有 Background 的会跳过（避免覆盖你手改的布局）。
+/// 菜单：
+///   Tools/UI/烘焙寻访与商店面板        —— 已有层级就跳过
+///   Tools/UI/重新烘焙寻访与商店面板    —— 清空层级后重新生成
 /// </summary>
 public static class ShopGachaBakeMenu
 {
     const string GachaPath = "Assets/UI/GachaPanel.prefab";
     const string ShopPath = "Assets/UI/ShopPanel.prefab";
+    const string FontPath = "Assets/UI/Fonts/SimHei.ttf";
 
     [MenuItem("Tools/UI/烘焙寻访与商店面板", false, 95)]
     public static void Bake()
+    {
+        BakeInternal(false);
+    }
+
+    [MenuItem("Tools/UI/重新烘焙寻访与商店面板", false, 96)]
+    public static void Rebake()
+    {
+        BakeInternal(true);
+    }
+
+    static void BakeInternal(bool overwrite)
     {
         if (EditorApplication.isPlaying)
         {
@@ -21,74 +35,71 @@ public static class ShopGachaBakeMenu
             return;
         }
 
-        BakeGacha();
-        BakeShop();
+        var font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
+
+        if (font == null) Debug.LogWarning($"[BAKE] 找不到字体 {FontPath}，文字可能仍然不可见");
+
+        BakeOne<GachaPanel>(GachaPath, font, overwrite);
+        BakeOne<ShopPanel>(ShopPath, font, overwrite);
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        Debug.Log("[BAKE] 寻访/商店面板布局已烘进预制体，可以直接在预制体里调整。");
+        Debug.Log("[BAKE] 完成。预制体里已带占位文字/按钮，可直接调布局与图片。");
     }
 
-    static void BakeGacha()
+    static void BakeOne<T>(string path, Font font, bool overwrite) where T : Component
     {
-        var contents = PrefabUtility.LoadPrefabContents(GachaPath);
+        var contents = PrefabUtility.LoadPrefabContents(path);
         if (contents == null)
         {
-            Debug.LogWarning($"[BAKE] 打不开 {GachaPath}");
+            Debug.LogWarning($"[BAKE] 打不开 {path}");
             return;
         }
 
         try
         {
-            if (FindDeep(contents.transform, "Background") != null)
-            {
-                Debug.Log("[BAKE] 寻访面板已有层级，跳过");
-                return;
-            }
-
-            var panel = contents.GetComponent<GachaPanel>();
+            var panel = contents.GetComponent<T>();
             if (panel == null)
             {
-                Debug.LogWarning("[BAKE] 预制体上没有 GachaPanel 组件");
+                Debug.LogWarning($"[BAKE] {path} 上没有 {typeof(T).Name}");
                 return;
             }
 
-            panel.BuildForEditor();
-            PrefabUtility.SaveAsPrefabAsset(contents, GachaPath);
-        }
-        finally
-        {
-            PrefabUtility.UnloadPrefabContents(contents);
-        }
-    }
+            // 先写好字体字段，BuildForEditor 才会用它
+            var so = new SerializedObject(panel);
+            var fontProperty = so.FindProperty("font");
+            if (fontProperty != null && font != null) fontProperty.objectReferenceValue = font;
+            so.ApplyModifiedPropertiesWithoutUndo();
 
-    static void BakeShop()
-    {
-        var contents = PrefabUtility.LoadPrefabContents(ShopPath);
-        if (contents == null)
-        {
-            Debug.LogWarning($"[BAKE] 打不开 {ShopPath}");
-            return;
-        }
+            bool hasBackground = FindDeep(contents.transform, "Background") != null;
 
-        try
-        {
-            if (FindDeep(contents.transform, "Background") != null)
+            if (hasBackground && !overwrite)
             {
-                Debug.Log("[BAKE] 商店面板已有层级，跳过");
+                Debug.Log($"[BAKE] {path} 已有层级，跳过（要重做请用「重新烘焙」）");
+                PrefabUtility.SaveAsPrefabAsset(contents, path);
                 return;
             }
 
-            var panel = contents.GetComponent<ShopPanel>();
-            if (panel == null)
+            if (overwrite)
             {
-                Debug.LogWarning("[BAKE] 预制体上没有 ShopPanel 组件");
+                // 清空旧层级（保留根上的组件）
+                for (int i = contents.transform.childCount - 1; i >= 0; i--)
+                {
+                    Object.DestroyImmediate(contents.transform.GetChild(i).gameObject);
+                }
+            }
+
+            var method = panel.GetType().GetMethod("BuildForEditor");
+            if (method == null)
+            {
+                Debug.LogWarning($"[BAKE] {typeof(T).Name} 没有 BuildForEditor");
                 return;
             }
 
-            panel.BuildForEditor();
-            PrefabUtility.SaveAsPrefabAsset(contents, ShopPath);
+            method.Invoke(panel, null);
+
+            PrefabUtility.SaveAsPrefabAsset(contents, path);
         }
         finally
         {

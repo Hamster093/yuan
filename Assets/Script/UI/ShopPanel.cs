@@ -18,6 +18,17 @@ public sealed class ShopPanel : UIPanel
 
     [SerializeField] private ItemDatabase database;
 
+    [SerializeField, Tooltip("界面字体；烘焙预制体时必须指向字体资产，否则文字不可见")]
+    private Font font;
+
+    private Font ResolveFont()
+    {
+        if (font != null) return font;
+
+        font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
+        return font;
+    }
+
     private readonly List<ItemData> _goods = new List<ItemData>();
     private readonly List<Button> _rows = new List<Button>();
 
@@ -137,7 +148,16 @@ public sealed class ShopPanel : UIPanel
 
         _rows.Clear();
 
-        var font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 20);
+        // 预制体里如果有 RowTemplate，就按它的布局克隆，方便在编辑器里调样式
+        var template = _listContent.Find("RowTemplate");
+
+        if (template != null)
+        {
+            BuildRowsFromTemplate(template);
+            return;
+        }
+
+        var font = ResolveFont();
 
         foreach (var item in _goods)
         {
@@ -175,6 +195,53 @@ public sealed class ShopPanel : UIPanel
             var priceText = MakeText("Price", go.transform, $"{PriceOf(item)} 金币", font, 16,
                 new Vector2(80f, -40f), new Vector2(180f, 24f), new Color(0.72f, 0.55f, 0.10f));
             priceText.alignment = TextAnchor.MiddleLeft;
+
+            var captured = item;
+            button.onClick.AddListener(() => Select(captured));
+
+            _rows.Add(button);
+        }
+    }
+
+    /// <summary>用预制体里的 RowTemplate 克隆商品行。</summary>
+    private void BuildRowsFromTemplate(Transform template)
+    {
+        foreach (var item in _goods)
+        {
+            var clone = Instantiate(template.gameObject, _listContent);
+            clone.name = "Row_" + item.ItemId;
+            clone.SetActive(true);
+
+            var button = clone.GetComponent<Button>();
+            if (button == null) button = clone.AddComponent<Button>();
+
+            var image = clone.GetComponent<Image>();
+            if (image != null) button.targetGraphic = image;
+
+            var icon = FindDeep(clone.transform, "Icon");
+            if (icon != null)
+            {
+                var iconImage = icon.GetComponent<Image>();
+                if (iconImage != null)
+                {
+                    iconImage.sprite = item.Icon;
+                    iconImage.preserveAspect = true;
+                }
+            }
+
+            var nameText = FindDeep(clone.transform, "Name");
+            if (nameText != null)
+            {
+                var text = nameText.GetComponent<Text>();
+                if (text != null) text.text = item.DisplayName;
+            }
+
+            var priceText = FindDeep(clone.transform, "Price");
+            if (priceText != null)
+            {
+                var text = priceText.GetComponent<Text>();
+                if (text != null) text.text = $"{PriceOf(item)} 金币";
+            }
 
             var captured = item;
             button.onClick.AddListener(() => Select(captured));
@@ -242,7 +309,7 @@ public sealed class ShopPanel : UIPanel
     /// <summary>白底布局。菜单会调用它把层级烘进预制体。</summary>
     public void BuildForEditor()
     {
-        var font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 22);
+        var font = ResolveFont();
 
         var bg = MakeRect("Background", transform);
         Stretch(bg);
@@ -298,6 +365,9 @@ public sealed class ShopPanel : UIPanel
 
         _listContent = content;
 
+        // 行模板：烘焙后留一个隐藏的 RowTemplate，你可以在编辑器里调它的布局
+        CreateRowTemplate(content, font);
+
         // 右侧详情
         var detail = MakeRect("Detail", transform);
         Place(detail, 860f, -90f, 1000f, 900f);
@@ -348,6 +418,47 @@ public sealed class ShopPanel : UIPanel
 
         var closeLabel = MakeText("Label", close, "×", font, 26, Vector2.zero, new Vector2(64f, 64f), Ink);
         closeLabel.color = Ink;
+    }
+
+    /// <summary>行模板：隐藏起来供运行时克隆，你在预制体里调它就能改所有商品行样式。</summary>
+    private static void CreateRowTemplate(Transform content, Font font)
+    {
+        var go = new GameObject("RowTemplate", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+        go.transform.SetParent(content, false);
+        go.SetActive(false);
+
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(0f, 96f);
+
+        go.GetComponent<LayoutElement>().preferredHeight = 96f;
+        go.GetComponent<Image>().color = Card;
+
+        var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+        iconGo.transform.SetParent(go.transform, false);
+
+        var iconRect = (RectTransform)iconGo.transform;
+        iconRect.anchorMin = new Vector2(0f, 1f);
+        iconRect.anchorMax = new Vector2(0f, 1f);
+        iconRect.pivot = new Vector2(0f, 1f);
+        iconRect.anchoredPosition = new Vector2(8f, -8f);
+        iconRect.sizeDelta = new Vector2(64f, 64f);
+
+        var icon = iconGo.GetComponent<Image>();
+        icon.color = new Color(0.78f, 0.80f, 0.83f);
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        var nameText = MakeText("Name", go.transform, "商品名称", font, 19,
+            new Vector2(80f, -8f), new Vector2(180f, 30f), Ink);
+        nameText.alignment = TextAnchor.MiddleLeft;
+
+        var priceText = MakeText("Price", go.transform, "100 金币", font, 16,
+            new Vector2(80f, -40f), new Vector2(180f, 24f), new Color(0.72f, 0.55f, 0.10f));
+        priceText.alignment = TextAnchor.MiddleLeft;
     }
 
     private static RectTransform MakeRect(string name, Transform parent)

@@ -18,9 +18,17 @@ public sealed class CharacterPreviewView : MonoBehaviour
 
     private RawImage _raw;
 
-    private void Start()
+    private void OnEnable()
     {
-        // 等渲染台 Awake 之后再取纹理
+        // 每次打开面板都重播开场（剑花 → 待机）
+        if (rig == null) rig = FindObjectOfType<CharacterPreviewRig>(true);
+        if (rig != null) rig.PlayIntro();
+
+        if (_raw == null) Build();
+    }
+
+    private void Build()
+    {
         if (rig == null) rig = FindObjectOfType<CharacterPreviewRig>(true);
 
         if (rig == null || rig.Texture == null)

@@ -208,6 +208,14 @@ public sealed partial class UIManager : MonoBehaviour
         if (debugLogs) Debug.Log($"[UI] 关闭 {panelId}");
     }
 
+    /// <summary>面板自己调用 Close() 时回调这里，保证打开栈同步（否则光标不会锁回去）。</summary>
+    public void NotifyClosed(UIPanel panel)
+    {
+        if (panel == null) return;
+
+        _openStack.Remove(panel);
+    }
+
     public void Toggle(string panelId)
     {
         if (IsOpen(panelId)) Close(panelId);

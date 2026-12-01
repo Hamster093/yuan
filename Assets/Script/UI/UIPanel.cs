@@ -72,6 +72,10 @@ public abstract class UIPanel : MonoBehaviour
     {
         OnClosed();
         gameObject.SetActive(false);
+
+        // 关键：面板自己关闭时也要通知 UIManager 从"打开栈"里移除，
+        // 否则 HasFullscreenOpen 一直为 true，光标会永远保持释放状态。
+        if (UIManager.Instance != null) UIManager.Instance.NotifyClosed(this);
     }
 
     protected virtual void OnOpened() { }

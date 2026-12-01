@@ -122,6 +122,15 @@ public sealed class MeleeAttack : MonoBehaviour
         if (combat == null) combat = GetComponentInParent<PlayerCombat>();
         if (slashArc == null) slashArc = GetComponentInChildren<SlashArc>(true);
         if (stats == null) stats = GetComponentInParent<PlayerStats>();
+
+        // 再兜一层：层级找不到就全场景找，避免"伤害不吃装备加成"
+        if (stats == null) stats = FindObjectOfType<PlayerStats>(true);
+
+        if (stats == null)
+        {
+            Debug.LogWarning("[MELEE] 没有找到 PlayerStats，伤害会直接使用配置里的固定值"
+                             + "（装备/等级加成不会生效）", this);
+        }
     }
 
     /// <summary>

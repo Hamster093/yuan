@@ -44,6 +44,15 @@ public sealed class PlayerStats : MonoBehaviour
     private float _levelHealth;
     private float _levelDefense;
 
+    /// <summary>诊断用：装备提供的攻击加成。</summary>
+    public float EquipmentAttackBonus => _equipmentAttackBonus;
+
+    /// <summary>诊断用：等级提供的攻击加成。</summary>
+    public float LevelAttackBonus => _levelAttack;
+
+    /// <summary>诊断用：表里的基础攻击。</summary>
+    public float BaseAttack => data != null ? data.Attack : DamageCalculator.ReferenceAttack;
+
     /// <summary>运行时替换数据表（换角色/读档时用）。</summary>
     public void SetData(CharacterData value)
     {

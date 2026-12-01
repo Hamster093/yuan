@@ -38,6 +38,9 @@ public sealed class SaveData
 
     /// <summary>抽卡保底计数（M4 接入）。</summary>
     public int gachaPity;
+
+    /// <summary>任务进度（接取/完成/各项计数）。</summary>
+    public List<QuestProgress> quests = new List<QuestProgress>();
 }
 
 [Serializable]

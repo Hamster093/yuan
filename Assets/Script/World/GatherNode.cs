@@ -47,6 +47,8 @@ public sealed class GatherNode : InteractableBase
 
         wallet.Add(gold);
 
+        QuestEvents.Gather(DisplayName);
+
         _gathered = true;
         _readyAt = Time.time + respawnSeconds;
 

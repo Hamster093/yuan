@@ -43,6 +43,8 @@ public sealed class LootChest : InteractableBase
         wallet.Add(gold);
         IsOpened = true;
 
+        QuestEvents.OpenChest(DisplayName);
+
         SetChildActive(openedVisualName, true);
         SetChildActive(closedVisualName, false);
 

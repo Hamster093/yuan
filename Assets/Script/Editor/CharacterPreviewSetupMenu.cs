@@ -48,8 +48,8 @@ public static class CharacterPreviewSetupMenu
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        BindView(CharacterPrefab);
-        BindView(EnhancePrefab);
+        BindView(CharacterPrefab, true);
+        BindView(EnhancePrefab, false);
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();
@@ -57,7 +57,8 @@ public static class CharacterPreviewSetupMenu
         Debug.Log("[PREVIEW] 完成：场景里有 CharacterPreview 渲染台，角色/强化面板已挂显示组件。");
     }
 
-    static void BindView(string prefabPath)
+    /// <summary>给面板挂显示组件。playIntro：角色面板播开场，强化面板直接待机。</summary>
+    static void BindView(string prefabPath, bool playIntro)
     {
         var contents = PrefabUtility.LoadPrefabContents(prefabPath);
         if (contents == null)
@@ -68,10 +69,14 @@ public static class CharacterPreviewSetupMenu
 
         try
         {
-            if (contents.GetComponent<CharacterPreviewView>() == null)
-            {
-                contents.AddComponent<CharacterPreviewView>();
-            }
+            var view = contents.GetComponent<CharacterPreviewView>();
+            if (view == null) view = contents.AddComponent<CharacterPreviewView>();
+
+            // 每次都写一遍，保证角色/强化两种行为符合预期
+            var so = new SerializedObject(view);
+            var prop = so.FindProperty("playIntroOnOpen");
+            if (prop != null) prop.boolValue = playIntro;
+            so.ApplyModifiedPropertiesWithoutUndo();
 
             PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
         }

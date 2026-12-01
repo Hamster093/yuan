@@ -16,13 +16,20 @@ public sealed class CharacterPreviewView : MonoBehaviour
     [SerializeField, Tooltip("渲染台；留空自动在场景里找")]
     private CharacterPreviewRig rig;
 
+    [SerializeField, Tooltip("打开面板时是否先播开场（剑花）；关掉就直接待机")]
+    private bool playIntroOnOpen = true;
+
     private RawImage _raw;
 
     private void OnEnable()
     {
-        // 每次打开面板都重播开场（剑花 → 待机）
         if (rig == null) rig = FindObjectOfType<CharacterPreviewRig>(true);
-        if (rig != null) rig.PlayIntro();
+
+        if (rig != null)
+        {
+            if (playIntroOnOpen) rig.PlayIntro();
+            else rig.PlayIdle();
+        }
 
         if (_raw == null) Build();
     }

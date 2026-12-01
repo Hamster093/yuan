@@ -41,9 +41,9 @@ public static class DialogueSetupMenu
         Create("dlg_turnin_01", "村长", new[]
         {
             "锚点亮了？做得好。",
-            "既然你已经熟悉了路，接下来这几件事就交给你。",
-            "采集、寻宝、清剿——挑你感兴趣的做。",
-        }, new[] { "quest_01" }, new[] { "quest_02", "quest_03", "quest_04" });
+            "既然你已经熟悉了路，下一件事就交给你。",
+            "去附近采几株草药回来。",
+        }, new[] { "quest_01" }, new[] { "quest_02" });
 
         Create("dlg_accept_02", "村长", new[]
         {
@@ -55,7 +55,7 @@ public static class DialogueSetupMenu
         {
             "这些草药品质很好。",
             "收下这点报酬，别嫌少。",
-        }, new[] { "quest_02" }, null);
+        }, new[] { "quest_02" }, new[] { "quest_03" });
 
         Create("dlg_accept_03", "村长", new[]
         {
@@ -67,7 +67,7 @@ public static class DialogueSetupMenu
         {
             "满载而归啊。",
             "这些给你，算是分账。",
-        }, new[] { "quest_03" }, null);
+        }, new[] { "quest_03" }, new[] { "quest_04" });
 
         Create("dlg_accept_04", "村长", new[]
         {
@@ -98,10 +98,11 @@ public static class DialogueSetupMenu
     {
         var path = $"{Folder}/Dialogue_{id}.asset";
         var existing = AssetDatabase.LoadAssetAtPath<DialogueData>(path);
-        if (existing != null) return existing;
 
-        var dialogue = ScriptableObject.CreateInstance<DialogueData>();
-        AssetDatabase.CreateAsset(dialogue, path);
+        // 已存在也覆盖，改台词/改链后重跑即可生效
+        var dialogue = existing != null ? existing : ScriptableObject.CreateInstance<DialogueData>();
+
+        if (existing == null) AssetDatabase.CreateAsset(dialogue, path);
 
         var so = new SerializedObject(dialogue);
         so.FindProperty("dialogueId").stringValue = id;
@@ -149,13 +150,26 @@ public static class DialogueSetupMenu
             return;
         }
 
-        var accept = AssetDatabase.LoadAssetAtPath<DialogueData>($"{Folder}/Dialogue_dlg_accept_01.asset");
-        var turnIn = AssetDatabase.LoadAssetAtPath<DialogueData>($"{Folder}/Dialogue_dlg_turnin_01.asset");
         var idle = AssetDatabase.LoadAssetAtPath<DialogueData>($"{Folder}/Dialogue_dlg_idle.asset");
 
         var so = new SerializedObject(giver);
-        so.FindProperty("acceptDialogue").objectReferenceValue = accept;
-        so.FindProperty("turnInDialogue").objectReferenceValue = turnIn;
+
+        // 每个任务一段接取/交付对话
+        var list = so.FindProperty("dialogues");
+        list.arraySize = 4;
+
+        for (int i = 0; i < 4; i++)
+        {
+            string questId = $"quest_0{i + 1}";
+            var entry = list.GetArrayElementAtIndex(i);
+
+            entry.FindPropertyRelative("questId").stringValue = questId;
+            entry.FindPropertyRelative("acceptDialogue").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<DialogueData>($"{Folder}/Dialogue_dlg_accept_0{i + 1}.asset");
+            entry.FindPropertyRelative("turnInDialogue").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<DialogueData>($"{Folder}/Dialogue_dlg_turnin_0{i + 1}.asset");
+        }
+
         so.FindProperty("idleDialogue").objectReferenceValue = idle;
         so.ApplyModifiedPropertiesWithoutUndo();
 

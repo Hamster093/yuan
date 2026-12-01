@@ -227,9 +227,12 @@ public sealed class Player : NetworkBehaviour
     /// <summary>读输入 → 算速度 → 驱动 CharacterController。</summary>
     private void Simulate()
     {
-        // 输入先统一进缓冲，后按的覆盖先按的
-        if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
-        if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
+        // 对话期间屏蔽跳跃/闪避
+        if (!DialogueUI.IsOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
+            if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
+        }
 
         Vector3 wishDirection = ReadWishDirection();
 
@@ -471,6 +474,9 @@ public sealed class Player : NetworkBehaviour
     /// <summary>WASD 以相机朝向为基准换算成世界方向；斜向归一化，避免斜着走更快。</summary>
     private Vector3 ReadWishDirection()
     {
+        // 对话/界面占用输入时不移动
+        if (DialogueUI.IsOpen) return Vector3.zero;
+
         var input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         if (input.sqrMagnitude < 0.01f) return Vector3.zero;
 

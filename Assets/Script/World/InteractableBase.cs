@@ -59,6 +59,7 @@ public abstract class InteractableBase : MonoBehaviour
     protected virtual void Update()
     {
         if (CurrentPlayer == null) return;
+        if (DialogueUI.IsOpen) return;
 
         if (Nearest() != this)
         {

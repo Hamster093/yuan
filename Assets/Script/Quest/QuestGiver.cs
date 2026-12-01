@@ -13,17 +13,30 @@ using UnityEngine;
 /// </summary>
 public sealed class QuestGiver : InteractableBase
 {
+    /// <summary>某个任务专属的对话（接取/交付各一段）。</summary>
+    [System.Serializable]
+    public sealed class QuestDialogue
+    {
+        public string questId;
+        public DialogueData acceptDialogue;
+        public DialogueData turnInDialogue;
+    }
+
     [SerializeField, Tooltip("这个 NPC 提供的任务 id（按顺序）")]
     private List<string> questIds = new List<string>();
 
     [SerializeField, Tooltip("任务系统；留空自动找")]
     private QuestManager manager;
 
-    [Header("对话")]
-    [SerializeField, Tooltip("交付任务时的对话（可留空，留空则直接交付）")]
+    [Header("对话（按任务配置）")]
+    [SerializeField, Tooltip("每个任务一段接取对话、一段交付对话")]
+    private List<QuestDialogue> dialogues = new List<QuestDialogue>();
+
+    [Header("兜底对话")]
+    [SerializeField, Tooltip("没有配置专属对话时使用")]
     private DialogueData turnInDialogue;
 
-    [SerializeField, Tooltip("接任务时的对话（可留空，留空则直接接取）")]
+    [SerializeField, Tooltip("没有配置专属对话时使用")]
     private DialogueData acceptDialogue;
 
     [SerializeField, Tooltip("没有可接/可交任务时的闲聊")]
@@ -49,9 +62,11 @@ public sealed class QuestGiver : InteractableBase
 
         if (turnIn != null)
         {
-            if (turnInDialogue != null)
+            var dialogue = FindDialogue(turnIn, accept: false) ?? turnInDialogue;
+
+            if (dialogue != null)
             {
-                DialogueUI.Play(turnInDialogue);
+                DialogueUI.Play(dialogue, () => manager.TurnIn(turnIn));
                 return;
             }
 
@@ -64,9 +79,11 @@ public sealed class QuestGiver : InteractableBase
 
         if (accept != null)
         {
-            if (acceptDialogue != null)
+            var dialogue = FindDialogue(accept, accept: true) ?? acceptDialogue;
+
+            if (dialogue != null)
             {
-                DialogueUI.Play(acceptDialogue);
+                DialogueUI.Play(dialogue, () => manager.Accept(accept));
                 return;
             }
 
@@ -143,6 +160,18 @@ public sealed class QuestGiver : InteractableBase
         foreach (var quest in manager.Quests)
         {
             if (quest != null && quest.QuestId == id) return quest;
+        }
+
+        return null;
+    }
+
+    private DialogueData FindDialogue(string questId, bool accept)
+    {
+        foreach (var entry in dialogues)
+        {
+            if (entry == null || entry.questId != questId) continue;
+
+            return accept ? entry.acceptDialogue : entry.turnInDialogue;
         }
 
         return null;

@@ -84,8 +84,8 @@ public sealed class PlayerCamera : MonoBehaviour
 
         float dt = Time.unscaledDeltaTime;
 
-        // 光标被释放（Alt / 打开面板）时不转视角，避免点 UI 时镜头乱晃
-        if (Cursor.lockState == CursorLockMode.Locked)
+        // 光标被释放（Alt / 打开面板 / 对话中）时不转视角，避免点 UI 时镜头乱晃
+        if (Cursor.lockState == CursorLockMode.Locked && !DialogueUI.IsOpen)
         {
             _yaw += Input.GetAxisRaw("Mouse X") * sensitivity;
             _pitch = Mathf.Clamp(_pitch - Input.GetAxisRaw("Mouse Y") * sensitivity, minPitch, maxPitch);

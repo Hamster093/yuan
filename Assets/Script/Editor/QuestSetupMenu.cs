@@ -37,10 +37,10 @@ public static class QuestSetupMenu
             QuestEventType.Gather, 5, 200, "quest_01");
 
         var quest3 = CreateQuest("quest_03", "寻宝", "打开 2 个宝箱。",
-            QuestEventType.OpenChest, 2, 400, "quest_01");
+            QuestEventType.OpenChest, 2, 400, "quest_02");
 
         var quest4 = CreateQuest("quest_04", "清剿", "击败 5 个敌人。",
-            QuestEventType.Kill, 5, 300, "quest_01");
+            QuestEventType.Kill, 5, 300, "quest_03");
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -50,8 +50,7 @@ public static class QuestSetupMenu
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
 
-        Debug.Log("[QUEST] 4 条示例任务已生成：初访 → 拾荒 / 寻宝 / 清剿。"
-                  + "场景里有 QuestSystem（QuestManager），HUD 已挂追踪条。");
+        Debug.Log("[QUEST] 主线已生成：初访 → 拾荒 → 寻宝 → 清剿（单线，逐条解锁）。");
     }
 
     static QuestData CreateQuest(string id, string title, string description,
@@ -59,10 +58,11 @@ public static class QuestSetupMenu
     {
         var path = $"{Folder}/Quest_{id}.asset";
         var existing = AssetDatabase.LoadAssetAtPath<QuestData>(path);
-        if (existing != null) return existing;
 
-        var quest = ScriptableObject.CreateInstance<QuestData>();
-        AssetDatabase.CreateAsset(quest, path);
+        // 已存在也覆盖，保证改链后重跑菜单能生效
+        var quest = existing != null ? existing : ScriptableObject.CreateInstance<QuestData>();
+
+        if (existing == null) AssetDatabase.CreateAsset(quest, path);
 
         var so = new SerializedObject(quest);
         so.FindProperty("questId").stringValue = id;

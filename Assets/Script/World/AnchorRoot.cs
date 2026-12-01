@@ -21,19 +21,6 @@ public sealed class AnchorRoot : MonoBehaviour
     [SerializeField, Tooltip("在 Console 打印收集到的锚点")]
     private bool logAnchors = true;
 
-    [SerializeField, Tooltip("测试用：开局把本根下所有锚点都解锁")]
-    private bool unlockAllOnStart = true;
-
-    private void Start()
-    {
-        // Start 晚于所有锚点的 OnEnable，确保它们都注册过了
-        if (unlockAllOnStart)
-        {
-            AnchorRegistry.UnlockAll();
-            Debug.Log("[ANCHOR] 测试模式：所有锚点已解锁");
-        }
-    }
-
     private void Awake()
     {
         if (ensureUniqueIds) EnsureUniqueIds();

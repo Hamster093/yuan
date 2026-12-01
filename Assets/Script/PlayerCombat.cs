@@ -248,8 +248,8 @@ public sealed class PlayerCombat : MonoBehaviour
         // 先记录按键，统一进缓冲
         if (_input != null)
         {
-            // 鼠标在 UI 上时不响应攻击/技能，避免点按钮顺带打出一刀
-            if (!IsPointerBlockedByUI())
+            // 鼠标在 UI 上 / 对话中时不响应攻击/技能
+            if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen)
             {
                 if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);

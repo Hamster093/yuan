@@ -25,7 +25,7 @@ public sealed class CursorManager : MonoBehaviour
                          UIManager.Instance != null &&
                          UIManager.Instance.HasFullscreenOpen;
 
-        bool free = Input.GetKey(freeCursorKey) || panelOpen;
+        bool free = Input.GetKey(freeCursorKey) || panelOpen || DialogueUI.IsOpen;
 
         // 每帧写入，保证是唯一的光标状态来源（其它脚本不再抢）
         Apply(free, force: free != _lastFree);

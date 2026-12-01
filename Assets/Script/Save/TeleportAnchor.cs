@@ -20,8 +20,8 @@ public sealed class TeleportAnchor : MonoBehaviour
     [SerializeField, Tooltip("解锁后玩家落点；留空用本物体位置")]
     private Transform spawnPoint;
 
-    [SerializeField, Tooltip("靠近时是否自动解锁")]
-    private bool unlockOnEnter = true;
+    [SerializeField, Tooltip("靠近时自动解锁；默认关闭，改为按 F 解锁")]
+    private bool unlockOnEnter;
 
     [SerializeField, Tooltip("按这个键打开传送列表")]
     private KeyCode openKey = KeyCode.F;
@@ -73,8 +73,12 @@ public sealed class TeleportAnchor : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!unlockOnEnter) return;
         if (other.GetComponentInParent<Player>() == null) return;
+
+        _playerInside = true;
+
+        // 默认不自动解锁：需要走近后按 F 解锁
+        if (!unlockOnEnter) return;
 
         if (AnchorRegistry.Unlock(anchorId))
         {
@@ -82,11 +86,25 @@ public sealed class TeleportAnchor : MonoBehaviour
         }
     }
 
-    private void OnTriggerStay(Collider other)
-    {
-        if (other.GetComponentInParent<Player>() == null) return;
+    private bool _playerInside;
 
-        if (!AnchorRegistry.IsUnlocked(anchorId)) return;
+    private void Update()
+    {
+        if (!_playerInside) return;
+
+        if (!AnchorRegistry.IsUnlocked(anchorId))
+        {
+            // 未解锁：走近提示按 F 解锁（不再自动解锁）
+            InteractionPrompt.Show($"[F] 解锁 {displayName}");
+
+            if (Input.GetKeyDown(openKey))
+            {
+                AnchorRegistry.Unlock(anchorId);
+                FloatingToast.Show($"解锁神像：{displayName}");
+            }
+
+            return;
+        }
 
         InteractionPrompt.Show($"[F] {displayName}");
 
@@ -100,6 +118,7 @@ public sealed class TeleportAnchor : MonoBehaviour
     {
         if (other.GetComponentInParent<Player>() == null) return;
 
+        _playerInside = false;
         InteractionPrompt.Hide();
     }
 

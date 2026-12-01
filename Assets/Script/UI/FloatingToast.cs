@@ -124,7 +124,7 @@ public sealed class FloatingToast : MonoBehaviour
         _root.anchorMin = new Vector2(1f, 0.5f);
         _root.anchorMax = new Vector2(1f, 0.5f);
         _root.pivot = new Vector2(1f, 0.5f);
-        _root.anchoredPosition = new Vector2(-80f, 0f);
+        _root.anchoredPosition = new Vector2(150f, -300f);
         _root.sizeDelta = new Vector2(300f, 400f);
     }
 

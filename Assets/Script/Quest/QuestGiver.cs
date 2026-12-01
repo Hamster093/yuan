@@ -2,13 +2,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 任务 NPC：按 F 接任务 / 交付任务。
-/// 一个 NPC 可以挂多条任务，按顺序处理：
-///   1. 有"可交付"的任务 → 交付（发奖）
-///   2. 有"可接取"的任务（前置已完成）→ 接取
-///   3. 都没有 → 提示"暂无可接任务"
+/// 任务 NPC：按 F 对话。
+/// 对话内容按状态选：
+///   1. 有"可交付"的任务 → 交付对话（播完发奖）
+///   2. 有"可接取"的任务 → 接取对话（播完接任务）
+///   3. 都没有 → 闲聊对话
 ///
-/// 挂在带触发器 Collider 的 NPC 物体上（菜单 Tools/任务/放置任务 NPC 会自动生成）。
+/// 对话结束时由 DialogueData 里的 turnIn / accept 列表驱动任务状态，
+/// 所以"去找 XXX 聊聊"这种环节不需要特殊代码，只要在那段对话里 accept 下一个任务。
 /// </summary>
 public sealed class QuestGiver : InteractableBase
 {
@@ -17,6 +18,16 @@ public sealed class QuestGiver : InteractableBase
 
     [SerializeField, Tooltip("任务系统；留空自动找")]
     private QuestManager manager;
+
+    [Header("对话")]
+    [SerializeField, Tooltip("交付任务时的对话（可留空，留空则直接交付）")]
+    private DialogueData turnInDialogue;
+
+    [SerializeField, Tooltip("接任务时的对话（可留空，留空则直接接取）")]
+    private DialogueData acceptDialogue;
+
+    [SerializeField, Tooltip("没有可接/可交任务时的闲聊")]
+    private DialogueData idleDialogue;
 
     private void Start()
     {
@@ -28,7 +39,7 @@ public sealed class QuestGiver : InteractableBase
         }
     }
 
-    public override bool CanInteract => manager != null && (NextTurnIn() != null || NextAccept() != null);
+    public override bool CanInteract => manager != null;
 
     protected override void Interact()
     {
@@ -38,9 +49,14 @@ public sealed class QuestGiver : InteractableBase
 
         if (turnIn != null)
         {
+            if (turnInDialogue != null)
+            {
+                DialogueUI.Play(turnInDialogue);
+                return;
+            }
+
             manager.TurnIn(turnIn);
             FloatingToast.Show($"完成任务：{TitleOf(turnIn)}");
-            InteractionPrompt.Hide();
             return;
         }
 
@@ -48,17 +64,46 @@ public sealed class QuestGiver : InteractableBase
 
         if (accept != null)
         {
-            if (manager.Accept(accept))
+            if (acceptDialogue != null)
             {
-                FloatingToast.Show($"接受任务：{TitleOf(accept)}");
-                QuestEvents.Report(QuestEventType.Talk, DisplayName);
-
-                // 接完一条就停，避免一次 F 把所有任务都接了
+                DialogueUI.Play(acceptDialogue);
                 return;
             }
+
+            if (manager.Accept(accept)) FloatingToast.Show($"接受任务：{TitleOf(accept)}");
+            return;
         }
 
-        FloatingToast.Show("暂无可接任务");
+        if (idleDialogue != null)
+        {
+            DialogueUI.Play(idleDialogue);
+            return;
+        }
+
+        FloatingToast.Show("暂无任务");
+    }
+
+    /// <summary>对话结束时统一处理任务交接（由 DialogueUI 调用）。</summary>
+    public static void ApplyDialogueActions(DialogueData data)
+    {
+        if (data == null) return;
+
+        var manager = Object.FindObjectOfType<QuestManager>(true);
+        if (manager == null) return;
+
+        foreach (var id in data.TurnInQuests)
+        {
+            if (string.IsNullOrEmpty(id)) continue;
+
+            if (manager.TurnIn(id)) Debug.Log($"[DIALOGUE] 交付任务 {id}");
+        }
+
+        foreach (var id in data.AcceptQuests)
+        {
+            if (string.IsNullOrEmpty(id)) continue;
+
+            if (manager.Accept(id)) Debug.Log($"[DIALOGUE] 接受任务 {id}");
+        }
     }
 
     /// <summary>可交付的任务（目标已完成）。</summary>

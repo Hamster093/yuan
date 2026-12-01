@@ -2,8 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// HUD 上的任务追踪条：找到名为 QuestPanel 的节点，在里面显示
-/// 「任务标题 / 目标（进度）」一行文字。
+/// HUD 上的任务追踪条（QuestPanel，430×104）。
+/// 两行显示：任务名 + 简报（多目标用「，」拼）。
+/// 没有任务时显示"暂无任务"占位，避免布局跳动。
 ///
 /// 挂在 HUD 根上（菜单 Tools/任务/生成示例任务 会一并挂上）。
 /// </summary>
@@ -11,9 +12,6 @@ public sealed class QuestTracker : MonoBehaviour
 {
     [SerializeField, Tooltip("追踪条父节点名")]
     private string panelNodeName = "QuestPanel";
-
-    [SerializeField, Tooltip("文字节点名；留空则自动用 QuestPanel 下的第一个 Text，没有就新建")]
-    private string labelNodeName = "";
 
     [SerializeField, Tooltip("任务系统；留空自动找")]
     private QuestManager manager;
@@ -51,22 +49,22 @@ public sealed class QuestTracker : MonoBehaviour
             return;
         }
 
-        var existing = panel.GetComponentInChildren<Text>(true);
+        // 预制体里的占位文字不再使用，避免和两行布局打架
+        foreach (var placeholder in panel.GetComponentsInChildren<Text>(true))
+        {
+            if (placeholder.name == "QuestTitle" || placeholder.name == "QuestLine") continue;
 
-        if (existing != null && string.IsNullOrEmpty(labelNodeName))
-        {
-            // 复用现有文字，标题行另建
-            _line = existing;
-            _title = CreateText(panel, "QuestTitle", 20, new Vector2(8f, -6f));
+            placeholder.enabled = false;
         }
-        else
-        {
-            _title = CreateText(panel, "QuestTitle", 20, new Vector2(8f, -6f));
-            _line = CreateText(panel, "QuestLine", 18, new Vector2(8f, -34f));
-        }
+
+        _title = CreateText(panel, "QuestTitle", 20, new Vector2(12f, -10f), 32f);
+        _line = CreateText(panel, "QuestLine", 17, new Vector2(12f, -46f), 50f);
+
+        _line.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _line.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
-    private static Text CreateText(Transform parent, string name, int size, Vector2 position)
+    private static Text CreateText(Transform parent, string name, int size, Vector2 position, float height)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Text));
         go.transform.SetParent(parent, false);
@@ -76,12 +74,12 @@ public sealed class QuestTracker : MonoBehaviour
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(-16f, 30f);
+        rect.sizeDelta = new Vector2(-24f, height);
 
         var text = go.GetComponent<Text>();
         text.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", size);
         text.fontSize = size;
-        text.alignment = TextAnchor.MiddleLeft;
+        text.alignment = TextAnchor.UpperLeft;
         text.color = new Color(1f, 0.96f, 0.85f, 1f);
         text.raycastTarget = false;
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -93,21 +91,18 @@ public sealed class QuestTracker : MonoBehaviour
     {
         if (manager == null) return;
 
-        var text = manager.TrackedProgressText(out var title, out var line);
-
-        bool hasQuest = !string.IsNullOrEmpty(text);
+        var line = manager.TrackedProgressText(out var title, out var brief);
+        bool hasQuest = !string.IsNullOrEmpty(line);
 
         if (_title != null)
         {
             _title.text = hasQuest ? title : "暂无任务";
-
-            // 任务栏常驻：没有任务时也显示，别让布局跳
             _title.color = hasQuest
                 ? new Color(1f, 0.96f, 0.85f, 1f)
                 : new Color(0.75f, 0.75f, 0.78f, 0.8f);
         }
 
-        if (_line != null) _line.text = hasQuest ? line : string.Empty;
+        if (_line != null) _line.text = hasQuest ? brief : "找一个 NPC 接任务";
     }
 
     private static Transform FindDeep(Transform root, string nodeName)

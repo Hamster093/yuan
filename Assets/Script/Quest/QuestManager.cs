@@ -9,6 +9,10 @@ public sealed class QuestProgress
     public string questId;
     public bool accepted;
     public bool completed;
+
+    /// <summary>目标已完成、但还没回 NPC 交付。</summary>
+    public bool readyToTurnIn;
+
     public List<int> progress = new List<int>();
 }
 
@@ -193,13 +197,30 @@ public sealed class QuestManager : MonoBehaviour
 
     private void CheckComplete(QuestData quest, QuestProgress progress)
     {
-        if (progress.completed) return;
+        if (progress.completed || progress.readyToTurnIn) return;
 
         for (int i = 0; i < quest.Objectives.Count; i++)
         {
             if (progress.progress[i] < quest.Objectives[i].required) return;
         }
 
+        // 目标完成 ≠ 任务完成：等玩家回 NPC 交付才发奖
+        progress.readyToTurnIn = true;
+
+        if (debugLogs) Debug.Log($"[QUEST] 目标完成，待交付：{quest.Title}");
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>回 NPC 交付：发奖并标记任务完成。</summary>
+    public bool TurnIn(string questId)
+    {
+        if (!_byId.TryGetValue(questId, out var quest)) return false;
+
+        var progress = GetProgress(questId);
+        if (progress == null || !progress.readyToTurnIn) return false;
+
+        progress.readyToTurnIn = false;
         progress.completed = true;
         progress.accepted = false;
 
@@ -209,10 +230,18 @@ public sealed class QuestManager : MonoBehaviour
             if (wallet != null) wallet.Add(quest.RewardGold);
         }
 
-        if (debugLogs) Debug.Log($"[QUEST] 完成：{quest.Title}，奖励 {quest.RewardGold} 金币");
+        if (debugLogs) Debug.Log($"[QUEST] 交付完成：{quest.Title}，奖励 {quest.RewardGold} 金币");
 
         QuestCompleted?.Invoke(quest);
         Changed?.Invoke();
+
+        return true;
+    }
+
+    public bool IsReadyToTurnIn(string questId)
+    {
+        var progress = GetProgress(questId);
+        return progress != null && progress.readyToTurnIn;
     }
 
     // ---------------------------------------------------------------- 工具
@@ -248,7 +277,11 @@ public sealed class QuestManager : MonoBehaviour
         return null;
     }
 
-    /// <summary>追踪任务的进度文字，例如 "3/5"。</summary>
+    /// <summary>
+    /// HUD 追踪条需要的两段文字：
+    ///   title = 任务名
+    ///   line  = 简报，多目标用「，」拼起来，例如「采集 ×5 3/5，开启宝箱 ×2 0/2」
+    /// </summary>
     public string TrackedProgressText(out string title, out string line)
     {
         title = string.Empty;
@@ -257,17 +290,30 @@ public sealed class QuestManager : MonoBehaviour
         var quest = TrackedQuest();
         if (quest == null) return null;
 
-        var progress = GetProgress(quest.QuestId);
         title = quest.Title;
+        var progress = GetProgress(quest.QuestId);
 
-        int index = 0;
-        if (quest.Objectives.Count > 0) line = quest.Objectives[0].note;
-
-        if (progress != null && quest.Objectives.Count > 0)
+        if (progress != null && progress.readyToTurnIn)
         {
-            int current = progress.progress.Count > 0 ? progress.progress[0] : 0;
-            line = $"{quest.Objectives[0].note}（{current}/{quest.Objectives[0].required}）";
+            line = "目标已完成，回 NPC 交付";
+            return line;
         }
+
+        var parts = new List<string>();
+
+        for (int i = 0; i < quest.Objectives.Count; i++)
+        {
+            var objective = quest.Objectives[i];
+            int current = progress != null && progress.progress.Count > i ? progress.progress[i] : 0;
+
+            string label = string.IsNullOrEmpty(objective.note)
+                ? QuestData.TypeName(objective.type)
+                : objective.note;
+
+            parts.Add($"{label} {current}/{objective.required}");
+        }
+
+        line = string.Join("，", parts);
 
         return line;
     }
@@ -285,6 +331,7 @@ public sealed class QuestManager : MonoBehaviour
                 questId = pair.Value.questId,
                 accepted = pair.Value.accepted,
                 completed = pair.Value.completed,
+                readyToTurnIn = pair.Value.readyToTurnIn,
                 progress = new List<int>(pair.Value.progress),
             });
         }
@@ -307,6 +354,7 @@ public sealed class QuestManager : MonoBehaviour
                     questId = entry.questId,
                     accepted = entry.accepted,
                     completed = entry.completed,
+                    readyToTurnIn = entry.readyToTurnIn,
                     progress = entry.progress != null ? new List<int>(entry.progress) : new List<int>(),
                 };
             }

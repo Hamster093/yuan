@@ -15,6 +15,7 @@ public static class CharacterPreviewSetupMenu
     const string ModelPath = "Assets/Models/QianXiao/QianXiao.prefab";
     const string CharacterPrefab = "Assets/UI/CharacterPanel.prefab";
     const string EnhancePrefab = "Assets/UI/EnhancePanel.prefab";
+    const string EquipmentPrefab = "Assets/UI/EquipmentPanel.prefab";
 
     [MenuItem("Tools/UI/生成立绘渲染台", false, 90)]
     public static void Setup()
@@ -50,6 +51,7 @@ public static class CharacterPreviewSetupMenu
 
         BindView(CharacterPrefab, true);
         BindView(EnhancePrefab, false);
+        BindView(EquipmentPrefab, false);
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();

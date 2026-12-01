@@ -148,6 +148,24 @@ public sealed class PlayerCamera : MonoBehaviour
     }
 
     /// <summary>
+    /// 立刻把相机吸到目标身上（传送后用，避免平滑追赶的丑过渡）。
+    /// </summary>
+    public void SnapToTarget()
+    {
+        if (target == null) return;
+
+        _smoothedPivot = target.position + Vector3.up * pivotHeight;
+        _pivotVelocity = Vector3.zero;
+        _pivotInitialized = true;
+
+        // 立刻应用一次，不等下一帧
+        Quaternion orbit = Quaternion.Euler(_pitch, _yaw, 0f);
+        Vector3 offset = orbit * Vector3.back * distance;
+
+        transform.SetPositionAndRotation(_smoothedPivot + offset, orbit);
+    }
+
+    /// <summary>
     /// 跟随距离上限：高速跑动时平滑会把枢轴拖在身后，
     /// 这里做硬性限位，保证相机不会被越落越远。
     /// 只限水平（垂直交给死区），限位后清掉平滑速度，避免到位了还在往回冲。

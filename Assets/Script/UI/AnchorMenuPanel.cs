@@ -77,8 +77,8 @@ public sealed class AnchorMenuPanel : UIPanel
         button.targetGraphic = bg;
         button.onClick.AddListener(() =>
         {
-            AnchorRegistry.TeleportTo(anchor);
             Close();
+            ScreenFader.Ensure().PlayTeleport(anchor);
         });
 
         var textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));

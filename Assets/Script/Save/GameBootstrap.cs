@@ -130,6 +130,55 @@ public static class GameBootstrap
         WorldState.Restore(data.inventory, data.warehouse, data.quests, data.unlockedAnchors);
 
         Debug.Log("[BOOT] 已自动读取存档");
+
+        // 读档时 Player 的 Start（出生点逻辑）还没执行，会覆盖我们设的位置。
+        // 等两帧再写一次位置，保证"退出时站哪，读档就在哪"。
+        var position = data.player.position;
+        var yaw = data.player.yaw;
+
+        DelayedRunner.Run(2, () =>
+        {
+            var player = Object.FindObjectOfType<Player>(true);
+            if (player == null) return;
+
+            var controller = player.GetComponent<CharacterController>();
+            bool wasEnabled = controller != null && controller.enabled;
+
+            if (controller != null) controller.enabled = false;
+
+            player.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+
+            if (controller != null) controller.enabled = wasEnabled;
+
+            Debug.Log($"[BOOT] 已恢复玩家位置 {position}");
+        });
+    }
+
+    /// <summary>延迟几帧执行（等其它 Start 逻辑跑完）。</summary>
+    private static class DelayedRunner
+    {
+        private static Runner _runner;
+
+        public static void Run(int frames, System.Action action)
+        {
+            if (_runner == null)
+            {
+                var go = new GameObject("[DelayedRunner]");
+                Object.DontDestroyOnLoad(go);
+                _runner = go.AddComponent<Runner>();
+            }
+
+            _runner.StartCoroutine(Wait(frames, action));
+        }
+
+        private static System.Collections.IEnumerator Wait(int frames, System.Action action)
+        {
+            for (int i = 0; i < frames; i++) yield return null;
+
+            action?.Invoke();
+        }
+
+        private sealed class Runner : MonoBehaviour { }
     }
 
     // ---------------------------------------------------------------- 套用与记录

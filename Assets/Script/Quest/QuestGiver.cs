@@ -62,6 +62,21 @@ public sealed class QuestGiver : InteractableBase
         return questIds.Contains(questId);
     }
 
+    /// <summary>是否配置了这条任务的接取/交付对话（没写进 questIds 也能被认出来）。</summary>
+    public bool HasDialogueFor(string questId)
+    {
+        if (string.IsNullOrEmpty(questId)) return false;
+
+        foreach (var entry in dialogues)
+        {
+            if (entry == null || entry.questId != questId) continue;
+
+            if (entry.turnInDialogue != null || entry.acceptDialogue != null) return true;
+        }
+
+        return false;
+    }
+
     protected override void Interact()
     {
         if (manager == null) return;

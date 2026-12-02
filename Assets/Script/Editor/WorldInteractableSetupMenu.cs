@@ -4,26 +4,37 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 放置测试用的宝箱 / 采集物 / 机关（含触发器与占位方块）。
-/// 之后把占位方块换成你的美术资源、在 Inspector 里配好物品即可。
+/// 放置测试用的宝箱 / 采集物 / 机关。
+///
+/// 宝箱、采集物会用 Assets/Perfab 下的正式模型；机关暂时仍用占位方块。
+/// 模型缩放不对时，直接改生成出来的 LockedVisual/UnlockedVisual 子物体。
 ///
 /// 菜单：Tools/世界/放置测试交互物 → 宝箱 / 采集物 / 机关
 /// </summary>
 public static class WorldInteractableSetupMenu
 {
+    const string ChestModelPath = "Assets/Perfab/宝箱/原神宝箱(华丽).fbx";
+    const string GatherModelPath = "Assets/Perfab/采集/甜甜花.fbx";
+
+    /// <summary>模型原始尺寸可能差很多，先给个起点，按需再调。</summary>
+    const float ChestScale = 1f;
+    const float GatherScale = 1f;
+    const float GatherOffsetY = 0f;
+
     [MenuItem("Tools/世界/放置测试交互物/宝箱", false, 110)]
     public static void CreateChest() => Create("Chest", typeof(LootChest), "ClosedVisual", "OpenedVisual",
-        new Color(0.85f, 0.65f, 0.2f));
+        new Color(0.85f, 0.65f, 0.2f), ChestModelPath, ChestScale, 0f);
 
     [MenuItem("Tools/世界/放置测试交互物/采集物", false, 111)]
     public static void CreateGather() => Create("GatherNode", typeof(GatherNode), "AvailableVisual", "GatheredVisual",
-        new Color(0.35f, 0.75f, 0.4f));
+        new Color(0.35f, 0.75f, 0.4f), GatherModelPath, GatherScale, GatherOffsetY);
 
     [MenuItem("Tools/世界/放置测试交互物/机关", false, 112)]
     public static void CreateMechanism() => Create("Mechanism", typeof(Mechanism), "IdleVisual", "ActivatedVisual",
-        new Color(0.4f, 0.6f, 0.9f));
+        new Color(0.4f, 0.6f, 0.9f), null, 1f, 0f);
 
-    static void Create(string baseName, System.Type componentType, string idleChild, string activeChild, Color color)
+    static void Create(string baseName, System.Type componentType, string idleChild, string activeChild,
+        Color color, string modelPath, float modelScale, float offsetY)
     {
         if (EditorApplication.isPlaying)
         {
@@ -51,13 +62,56 @@ public static class WorldInteractableSetupMenu
         active.transform.SetParent(root.transform, false);
         active.SetActive(false);
 
-        AddPlaceholder(idle.transform, color);
-        AddPlaceholder(active.transform, new Color(0.5f, 0.5f, 0.52f));
+        var model = string.IsNullOrEmpty(modelPath)
+            ? null
+            : AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+
+        if (model == null)
+        {
+            AddPlaceholder(idle.transform, color);
+            AddPlaceholder(active.transform, new Color(0.5f, 0.5f, 0.52f));
+
+            if (!string.IsNullOrEmpty(modelPath)) Debug.LogWarning($"[WORLD] 找不到模型 {modelPath}，改用占位方块");
+        }
+        else
+        {
+            PlaceModel(model, idle.transform, modelScale, offsetY);
+            PlaceModel(model, active.transform, modelScale, offsetY);
+
+            var bounds = Measure(model, modelScale);
+            Debug.Log($"[WORLD] 使用模型 {model.name}，当前缩放 {modelScale}（包围盒约 {bounds.x:0.0}×{bounds.y:0.0}×{bounds.z:0.0} 米）。"
+                      + "大小不合适直接改 {idleChild} 下的子物体缩放。");
+        }
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Selection.activeGameObject = root;
 
-        Debug.Log($"[WORLD] 已放置 {root.name}（{componentType.Name}）。把 {idleChild} / {activeChild} 里的占位方块换成你的素材。");
+        Debug.Log($"[WORLD] 已放置 {root.name}（{componentType.Name}）。");
+    }
+
+    /// <summary>把模型实例放进去，并关掉它自带的碰撞体（避免挡路/抢触发）。</summary>
+    static void PlaceModel(GameObject model, Transform parent, float scale, float offsetY)
+    {
+        var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
+
+        instance.transform.localPosition = new Vector3(0f, offsetY, 0f);
+        instance.transform.localRotation = Quaternion.identity;
+        instance.transform.localScale = Vector3.one * scale;
+
+        foreach (var collider in instance.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+    }
+
+    static Vector3 Measure(GameObject model, float scale)
+    {
+        var renderers = model.GetComponentsInChildren<Renderer>();
+
+        if (renderers.Length == 0) return Vector3.zero;
+
+        var bounds = renderers[0].bounds;
+
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+
+        return bounds.size * scale;
     }
 
     static void AddPlaceholder(Transform parent, Color color)

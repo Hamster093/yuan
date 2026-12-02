@@ -22,11 +22,11 @@ public static class WorldInteractableSetupMenu
     const float GatherOffsetY = 0f;
 
     [MenuItem("Tools/世界/放置测试交互物/宝箱", false, 110)]
-    public static void CreateChest() => Create("Chest", typeof(LootChest), "ClosedVisual", "OpenedVisual",
+    public static void CreateChest() => Create("Chest", typeof(LootChest), "Visual", null,
         new Color(0.85f, 0.65f, 0.2f), ChestModelPath, ChestScale, 0f);
 
     [MenuItem("Tools/世界/放置测试交互物/采集物", false, 111)]
-    public static void CreateGather() => Create("GatherNode", typeof(GatherNode), "AvailableVisual", "GatheredVisual",
+    public static void CreateGather() => Create("GatherNode", typeof(GatherNode), "Visual", null,
         new Color(0.35f, 0.75f, 0.4f), GatherModelPath, GatherScale, GatherOffsetY);
 
     [MenuItem("Tools/世界/放置测试交互物/机关", false, 112)]
@@ -58,9 +58,14 @@ public static class WorldInteractableSetupMenu
         var idle = new GameObject(idleChild);
         idle.transform.SetParent(root.transform, false);
 
-        var active = new GameObject(activeChild);
-        active.transform.SetParent(root.transform, false);
-        active.SetActive(false);
+        GameObject active = null;
+
+        if (!string.IsNullOrEmpty(activeChild))
+        {
+            active = new GameObject(activeChild);
+            active.transform.SetParent(root.transform, false);
+            active.SetActive(false);
+        }
 
         var model = string.IsNullOrEmpty(modelPath)
             ? null
@@ -69,14 +74,14 @@ public static class WorldInteractableSetupMenu
         if (model == null)
         {
             AddPlaceholder(idle.transform, color);
-            AddPlaceholder(active.transform, new Color(0.5f, 0.5f, 0.52f));
+            if (active != null) AddPlaceholder(active.transform, new Color(0.5f, 0.5f, 0.52f));
 
             if (!string.IsNullOrEmpty(modelPath)) Debug.LogWarning($"[WORLD] 找不到模型 {modelPath}，改用占位方块");
         }
         else
         {
             PlaceModel(model, idle.transform, modelScale, offsetY);
-            PlaceModel(model, active.transform, modelScale, offsetY);
+            if (active != null) PlaceModel(model, active.transform, modelScale, offsetY);
 
             var bounds = Measure(model, modelScale);
             Debug.Log($"[WORLD] 使用模型 {model.name}，当前缩放 {modelScale}（包围盒约 {bounds.x:0.0}×{bounds.y:0.0}×{bounds.z:0.0} 米）。"

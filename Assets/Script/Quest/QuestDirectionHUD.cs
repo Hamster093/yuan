@@ -71,17 +71,30 @@ public sealed class QuestDirectionHUD : MonoBehaviour
             return;
         }
 
-        // 目标没填 targetId，或已经处于"待交付"：指向该任务的 NPC
-        if (objective == null || string.IsNullOrEmpty(objective.targetId) || QuestSystem.IsReadyToTurnIn(_quest.QuestId))
+        // 待交付：指向交付 NPC（可能不在当前场景，找不到就只是不显示，不报警）
+        if (QuestSystem.IsReadyToTurnIn(_quest.QuestId))
         {
-            _target = FindNpc(QuestSystem.IsReadyToTurnIn(_quest.QuestId) ? _quest.TurnInNpcId : _quest.GiverNpcId);
+            _target = FindNpc(_quest.TurnInNpcId);
+            return;
+        }
 
-            if (_target == null)
-            {
-                Debug.LogWarning($"[QUEST-HUD] 任务 {_quest.QuestId} 找不到 NPC「{_quest.TurnInNpcId}」。"
-                                 + "确认场景里生成了这个 NPC（NPC 编辑器），且任务的 npcId 填对了。");
-            }
+        if (objective == null || string.IsNullOrEmpty(objective.targetId))
+        {
+            _target = FindNpc(_quest.GiverNpcId);
+            return;
+        }
 
+        // 物品/计数类目标（购买、抽卡、击杀）没有对应的场景物体，不画方向箭头
+        if (!HasWorldTarget(objective.type))
+        {
+            _target = null;
+            return;
+        }
+
+        // 对话目标的目标 id 就是 npcId
+        if (objective.type == QuestEventType.Talk)
+        {
+            _target = FindNpc(objective.targetId);
             return;
         }
 
@@ -89,8 +102,23 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         _cachedTargetId = objective.targetId;
         _target = FindTarget(objective.targetId);
+    }
 
-        if (_target == null) Debug.LogWarning($"[QUEST-HUD] 场景里没找到名字含「{objective.targetId}」的物体");
+    /// <summary>这类目标在场景里有没有实际物体可指。</summary>
+    private static bool HasWorldTarget(QuestEventType type)
+    {
+        switch (type)
+        {
+            case QuestEventType.Gather:
+            case QuestEventType.Plant:
+            case QuestEventType.Harvest:
+            case QuestEventType.OpenChest:
+            case QuestEventType.UnlockAnchor:
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     /// <summary>按 npcId 找场景里的 NPC。</summary>

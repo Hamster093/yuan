@@ -365,9 +365,9 @@ public static class QuestSystem
             {
                 DialogueUI.PlayLines(speaker, turnIn.TurnInLines, () => CompleteAndChain(turnIn));
             }
-            else
+            else if (CompleteAndChain(turnIn))
             {
-                CompleteAndChain(turnIn);
+                FloatingToast.Show($"完成任务：{turnIn.Title}");
             }
 
             return;
@@ -389,25 +389,27 @@ public static class QuestSystem
             {
                 DialogueUI.PlayLines(speaker, acceptable.AcceptLines, () => Accept(acceptable.QuestId));
             }
-            else
+            else if (Accept(acceptable.QuestId))
             {
-                Accept(acceptable.QuestId);
+                FloatingToast.Show($"接受任务：{acceptable.Title}");
             }
 
             return;
         }
 
-        if (idleLines != null && idleLines.Count > 0) DialogueUI.PlayLines(speaker, idleLines, null);
+        // 接取/交付如果没有配台词，至少给一条飘字反馈，避免"点了没反应"\n        if (idleLines != null && idleLines.Count > 0) DialogueUI.PlayLines(speaker, idleLines, null);
         else FloatingToast.Show($"{speaker}：暂时没什么事。");
     }
 
-    private static void CompleteAndChain(QuestData quest)
+    private static bool CompleteAndChain(QuestData quest)
     {
-        if (!TurnIn(quest.QuestId)) return;
+        if (!TurnIn(quest.QuestId)) return false;
 
         var next = quest.NextQuestId;
 
         if (!string.IsNullOrEmpty(next)) Accept(next);
+
+        return true;
     }
 
     private static QuestData FindTurnInFor(string npcId)

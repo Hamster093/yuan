@@ -102,9 +102,32 @@ public static class QuestSetupMenu
             SetObjective(objectives.GetArrayElementAtIndex(i + 1), item.type, item.targetId, item.required, item.note);
         }
 
+        // 默认台词：没配的话玩家点 NPC 会"没有任何反应"
+        SetLines(so.FindProperty("acceptLines"), new[]
+        {
+            "正好有事想请你帮忙。",
+            description,
+        });
+
+        SetLines(so.FindProperty("turnInLines"), new[]
+        {
+            "办得不错。",
+            $"这是你的报酬，{reward} 金币。",
+        });
+
         so.ApplyModifiedPropertiesWithoutUndo();
 
         return quest;
+    }
+
+    static void SetLines(SerializedProperty list, string[] lines)
+    {
+        list.arraySize = lines.Length;
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            list.GetArrayElementAtIndex(i).stringValue = lines[i];
+        }
     }
 
     static void SetObjective(SerializedProperty element, QuestEventType type, string targetId, int required, string note)

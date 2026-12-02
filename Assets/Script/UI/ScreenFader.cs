@@ -89,6 +89,30 @@ public sealed class ScreenFader : MonoBehaviour
         _routine = StartCoroutine(Run(anchor, onDone));
     }
 
+    /// <summary>角色切换过渡：淡入黑 → 执行切换 → 短暂停留 → 淡出。</summary>
+    public void PlaySwitch(Action onSwap)
+    {
+        if (_routine != null) StopCoroutine(_routine);
+        _routine = StartCoroutine(SwitchRun(onSwap));
+    }
+
+    private IEnumerator SwitchRun(Action onSwap)
+    {
+        _group.blocksRaycasts = true;
+
+        yield return Fade(0f, 1f, fadeOut);
+
+        onSwap?.Invoke();
+
+        yield return new WaitForSecondsRealtime(hold * 0.5f);
+
+        yield return Fade(1f, 0f, fadeIn);
+
+        _group.blocksRaycasts = false;
+        RestoreCursor();
+
+        _routine = null;
+    }
     private IEnumerator Run(TeleportAnchor anchor, Action onDone)
     {
         _group.blocksRaycasts = true;

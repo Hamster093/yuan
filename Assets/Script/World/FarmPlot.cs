@@ -34,8 +34,17 @@ public sealed class FarmPlot : InteractableBase
     [Header("收获奖励")]
     [SerializeField, Min(0)] private int harvestGold = 20;
 
+    [SerializeField, Tooltip("收获时进背包的物品（推荐拖 ItemData）")]
+    private ItemData harvestItem;
+
+    [SerializeField, Tooltip("没拖 ItemData 时用这个 id 兜底")]
+    private string harvestItemId = "mat_011";
+
     [Header("种子消耗")]
-    [SerializeField, Tooltip("需要的种子物品 id（默认甜甜花种子 mat_012）")]
+    [SerializeField, Tooltip("种子物品（推荐拖 ItemData）")]
+    private ItemData seedItem;
+
+    [SerializeField, Tooltip("没拖 ItemData 时用这个 id 兜底")]
     private string seedItemId = "mat_012";
 
     [SerializeField, Min(1), Tooltip("每次播种消耗几个")]
@@ -86,19 +95,24 @@ public sealed class FarmPlot : InteractableBase
         FloatingToast.Show($"还没长好（{Mathf.Max(0, Mathf.CeilToInt(_readyAt - Time.time))} 秒）");
     }
 
+    private string SeedId => seedItem != null ? seedItem.ItemId : seedItemId;
+
+    private string HarvestId => harvestItem != null ? harvestItem.ItemId : harvestItemId;
+
     private void Plant()
     {
         var backpack = FindBackpack();
+        string seedId = SeedId;
 
-        if (backpack != null && !string.IsNullOrEmpty(seedItemId))
+        if (backpack != null && !string.IsNullOrEmpty(seedId))
         {
-            if (!backpack.Has(seedItemId, Mathf.Max(1, seedCost)))
+            if (!backpack.Has(seedId, Mathf.Max(1, seedCost)))
             {
                 FloatingToast.Show($"没有种子（需要 {seedCost} 个）");
                 return;
             }
 
-            backpack.Remove(seedItemId, Mathf.Max(1, seedCost));
+            backpack.Remove(seedId, Mathf.Max(1, seedCost));
         }
 
         _planted = true;
@@ -136,10 +150,14 @@ public sealed class FarmPlot : InteractableBase
 
         if (_flower != null) _flower.SetActive(false);
 
-        QuestEvents.Harvest(harvestTargetId);
+        QuestEvents.Harvest(string.IsNullOrEmpty(HarvestId) ? harvestTargetId : HarvestId);
 
         var wallet = FindWallet();
         if (wallet != null && harvestGold > 0) wallet.Add(harvestGold);
+
+        var backpack = FindBackpack();
+        if (backpack != null && harvestItem != null) backpack.Add(harvestItem, 1);
+        else if (backpack != null && !string.IsNullOrEmpty(harvestItemId)) backpack.AddById(harvestItemId, 1);
 
         InteractionPrompt.Hide();
         FloatingToast.Show($"收获甜甜花（+{harvestGold} 金币）");

@@ -106,6 +106,7 @@ public static class SaveSystem
         if (data.equipped == null) data.equipped = new List<EquippedItem>();
         if (data.quests == null) data.quests = new List<QuestProgress>();
         if (data.openedChests == null) data.openedChests = new List<string>();
+        if (data.gathers == null) data.gathers = new List<GatherState>();
         if (data.unlockedAnchors == null) data.unlockedAnchors = new List<string>();
 
         data.version = CurrentVersion;
@@ -205,6 +206,7 @@ public static class SaveSystem
 
         data.quests = QuestSystem.Snapshot();
         data.openedChests = WorldFlags.SnapshotChests();
+        data.gathers = WorldFlags.SnapshotGather();
 
         data.unlockedAnchors = AnchorRegistry.Snapshot();
     }
@@ -228,6 +230,7 @@ public static class SaveSystem
 
         QuestSystem.LoadFrom(data.quests);
         WorldFlags.LoadChests(data.openedChests);
+        WorldFlags.LoadGather(data.gathers);
 
         AnchorRegistry.LoadUnlocked(data.unlockedAnchors);
     }

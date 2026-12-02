@@ -80,6 +80,18 @@ public static class WorldInteractableSetupMenu
             Debug.LogWarning($"[WORLD] 没找到甜甜花模型 {GatherModelPath}，记得手动拖到 FarmPlot 上");
         }
 
+        // 种子与收获物品也一起接好
+        var plotSo = new SerializedObject(plot);
+
+        var flowerItem = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Data/Items/mat_011.asset");
+        var seedItem = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Data/Items/mat_012.asset");
+
+        plotSo.FindProperty("seedItem").objectReferenceValue = seedItem;
+        plotSo.FindProperty("harvestItem").objectReferenceValue = flowerItem;
+        plotSo.ApplyModifiedPropertiesWithoutUndo();
+
+        if (seedItem == null) Debug.LogWarning("[WORLD] 没找到 mat_012，先跑 Tools/素材/导入甜甜花与种子");
+
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Selection.activeGameObject = root;
 
@@ -106,7 +118,18 @@ public static class WorldInteractableSetupMenu
         box.size = new Vector3(2.5f, 2.5f, 2.5f);
         box.center = new Vector3(0f, 1f, 0f);
 
-        root.AddComponent(componentType);
+        var component = root.AddComponent(componentType);
+
+        // 物品引用直接接好（不再依赖写死的 id）
+        var flowerItem = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Data/Items/mat_011.asset");
+        var seedItem = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Data/Items/mat_012.asset");
+
+        if (component is GatherNode gather)
+        {
+            var so = new SerializedObject(gather);
+            so.FindProperty("item").objectReferenceValue = flowerItem;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
 
         var idle = new GameObject(idleChild);
         idle.transform.SetParent(root.transform, false);

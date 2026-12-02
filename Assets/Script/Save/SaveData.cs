@@ -44,6 +44,9 @@ public sealed class SaveData
 
     /// <summary>已开启的宝箱 id（开过的不会再出现）。</summary>
     public List<string> openedChests = new List<string>();
+
+    /// <summary>采集物冷却（读档后不立刻刷新）。</summary>
+    public List<GatherState> gathers = new List<GatherState>();
 }
 
 [Serializable]

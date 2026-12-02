@@ -63,10 +63,24 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         var objective = QuestSystem.TrackedObjective(out _quest);
 
-        // 目标没填 targetId，或已经处于"待交付"：指向提供该任务的任务 NPC
+        // 没有进行中的任务：指向"下一条可接任务"的发布者（提示去找谁聊聊）
+        if (_quest == null)
+        {
+            var next = QuestSystem.NextAcceptableQuest();
+            _target = next != null ? FindNpc(next.GiverNpcId) : null;
+            return;
+        }
+
+        // 目标没填 targetId，或已经处于"待交付"：指向该任务的 NPC
         if (objective == null || string.IsNullOrEmpty(objective.targetId) || QuestSystem.IsReadyToTurnIn(_quest.QuestId))
         {
-            _target = FindGiverFor(_quest);
+            _target = FindNpc(QuestSystem.IsReadyToTurnIn(_quest.QuestId) ? _quest.TurnInNpcId : _quest.GiverNpcId);
+
+            if (_target == null)
+            {
+                Debug.LogWarning($"[QUEST-HUD] 任务 {_quest.QuestId} 找不到 NPC「{_quest.TurnInNpcId}」。"
+                                 + "确认场景里生成了这个 NPC（NPC 编辑器），且任务的 npcId 填对了。");
+            }
 
             return;
         }
@@ -79,21 +93,15 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         if (_target == null) Debug.LogWarning($"[QUEST-HUD] 场景里没找到名字含「{objective.targetId}」的物体");
     }
 
-    /// <summary>
-    /// 交付阶段只认一条规则：NPC 的 questIds 里必须有这条任务。
-    /// 不做"最近 NPC""有对话就算"之类的兜底，避免指错人、也避免掩盖配置错误。
-    /// </summary>
-    private static Transform FindGiverFor(QuestData quest)
+    /// <summary>按 npcId 找场景里的 NPC。</summary>
+    private static Transform FindNpc(string npcId)
     {
-        if (quest == null) return null;
+        if (string.IsNullOrEmpty(npcId)) return null;
 
         foreach (var npc in FindObjectsOfType<NpcInteractable>(true))
         {
-            if (npc != null && quest.TurnInNpcId == npc.NpcId) return npc.transform;
+            if (npc != null && npc.NpcId == npcId) return npc.transform;
         }
-
-        Debug.LogWarning($"[QUEST-HUD] 任务 {quest.QuestId} 待交付，但没有 NPC 的 questIds 里包含它。"
-                         + "请打开 NPC 编辑器，把这条任务加进去并重新生成 NPC。");
 
         return null;
     }

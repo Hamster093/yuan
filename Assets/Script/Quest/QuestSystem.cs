@@ -301,6 +301,50 @@ public static class QuestSystem
         Changed?.Invoke();
     }
 
+    /// <summary>下一个可以接的任务（前置满足、未接、未完成）。</summary>
+    public static QuestData NextAcceptableQuest()
+    {
+        EnsureInitialized();
+
+        QuestData best = null;
+
+        foreach (var quest in ById.Values)
+        {
+            if (quest == null) continue;
+            if (IsAccepted(quest.QuestId) || IsCompleted(quest.QuestId)) continue;
+
+            var prerequisite = quest.PrerequisiteQuestId;
+            if (!string.IsNullOrEmpty(prerequisite) && !IsCompleted(prerequisite)) continue;
+
+            if (best == null || quest.SortOrder < best.SortOrder) best = quest;
+        }
+
+        return best;
+    }
+
+    /// <summary>按 npcId 找场景里的 NPC 显示名（找不到就返回 id）。</summary>
+    public static string NpcDisplayName(string npcId)
+    {
+        if (string.IsNullOrEmpty(npcId)) return "NPC";
+
+        foreach (var npc in UnityEngine.Object.FindObjectsOfType<NpcInteractable>(true))
+        {
+            if (npc != null && npc.NpcId == npcId) return npc.SpeakerName;
+        }
+
+        return npcId;
+    }
+
+    /// <summary>没有进行中任务时的提示，例如"去找村长聊聊吧"。</summary>
+    public static string HintText()
+    {
+        var next = NextAcceptableQuest();
+
+        if (next == null) return "暂无任务";
+
+        return $"去找{ NpcDisplayName(next.GiverNpcId) }聊聊吧";
+    }
+
     // ---------------------------------------------------------------- NPC 交互
 
     /// <summary>

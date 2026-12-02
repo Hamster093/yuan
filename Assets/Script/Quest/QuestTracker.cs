@@ -148,7 +148,7 @@ public sealed class QuestTracker : MonoBehaviour
                 : new Color(0.75f, 0.75f, 0.78f, 0.8f);
         }
 
-        if (_line != null) _line.text = hasQuest ? brief : "找一个 NPC 接任务";
+        if (_line != null) _line.text = hasQuest ? brief : QuestSystem.HintText();
     }
 
     private static Transform FindDeep(Transform root, string nodeName)

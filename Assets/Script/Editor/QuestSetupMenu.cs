@@ -33,25 +33,25 @@ public static class QuestSetupMenu
         }
 
         // 1 去找村长聊聊（开局自动接，对话完成）
-        var q1 = CreateQuest("quest_01", "初访", "去和村长聊聊。",
-            QuestEventType.Talk, ChiefNpcId, 1, 200, null, ChiefNpcId, autoAccept: true);
+        CreateQuest("quest_01", "初访", "先去找村长聊聊，他会给你安排第一件事。",
+            QuestEventType.UnlockAnchor, null, 1, 200, null, ChiefNpcId, nextQuestId: "quest_02");
 
         // 2 采集
         CreateQuest("quest_02", "拾荒", "采集 5 次，攒点金币。",
-            QuestEventType.Gather, null, 5, 200, "quest_01", ChiefNpcId);
+            QuestEventType.Gather, null, 5, 200, "quest_01", ChiefNpcId, nextQuestId: "quest_03");
 
         // 3 开箱
         CreateQuest("quest_03", "寻宝", "打开 2 个宝箱。",
-            QuestEventType.OpenChest, null, 2, 400, "quest_02", ChiefNpcId);
+            QuestEventType.OpenChest, null, 2, 400, "quest_02", ChiefNpcId, nextQuestId: "quest_04");
 
         // 4 击杀
         CreateQuest("quest_04", "清剿", "击败 5 个敌人。",
-            QuestEventType.Kill, null, 5, 300, "quest_03", ChiefNpcId);
+            QuestEventType.Kill, null, 5, 300, "quest_03", ChiefNpcId, nextQuestId: "quest_05");
 
         // 5 种植（三个串行目标，交给农民）
         CreateQuest("quest_05", "种植", "去农场找农民，按他的要求种一批甜甜花。",
             QuestEventType.Buy, "mat_012", 10, 600, "quest_04", FarmerNpcId,
-            turnInNpcId: FarmerNpcId, extraObjectives: new[]
+            turnInNpcId: FarmerNpcId, nextQuestId: null, extraObjectives: new[]
             {
                 (QuestEventType.Plant, "farm", 5, "在农田播种 5 次"),
                 (QuestEventType.Harvest, "sweet_flower", 5, "收获 5 朵甜甜花"),
@@ -69,7 +69,7 @@ public static class QuestSetupMenu
 
     static QuestData CreateQuest(string id, string title, string description,
         QuestEventType type, string targetId, int required, int reward, string prerequisite,
-        string giverNpcId, string turnInNpcId = null, bool autoAccept = false,
+        string giverNpcId, string turnInNpcId = null, bool autoAccept = false, string nextQuestId = null,
         (QuestEventType type, string targetId, int required, string note)[] extraObjectives = null)
     {
         var path = $"{Folder}/Quest_{id}.asset";
@@ -87,6 +87,7 @@ public static class QuestSetupMenu
         so.FindProperty("autoAccept").boolValue = autoAccept;
         so.FindProperty("giverNpcId").stringValue = giverNpcId;
         so.FindProperty("turnInNpcId").stringValue = turnInNpcId ?? string.Empty;
+        so.FindProperty("nextQuestId").stringValue = nextQuestId ?? string.Empty;
 
         int extra = extraObjectives != null ? extraObjectives.Length : 0;
         var objectives = so.FindProperty("objectives");

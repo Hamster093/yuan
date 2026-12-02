@@ -68,11 +68,11 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         var objective = _manager.TrackedObjective(out _quest);
 
-        if (objective == null || string.IsNullOrEmpty(objective.targetId))
+        // 目标没填 targetId，或已经处于"待交付"：指向提供该任务的任务 NPC
+        if (objective == null || string.IsNullOrEmpty(objective.targetId) || _manager.IsReadyToTurnIn(_quest.QuestId))
         {
-            // 没有 targetId 时尝试用当前 NPC（交付阶段）
-            _target = null;
-            _cachedTargetId = null;
+            _target = FindGiverFor(_quest);
+
             return;
         }
 
@@ -82,6 +82,18 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         _target = FindTarget(objective.targetId);
 
         if (_target == null) Debug.LogWarning($"[QUEST-HUD] 场景里没找到名字含「{objective.targetId}」的物体");
+    }
+
+    private static Transform FindGiverFor(QuestData quest)
+    {
+        if (quest == null) return null;
+
+        foreach (var giver in FindObjectsOfType<QuestGiver>(true))
+        {
+            if (giver != null && giver.Offers(quest.QuestId)) return giver.transform;
+        }
+
+        return null;
     }
 
     private static Transform FindTarget(string targetId)

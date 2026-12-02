@@ -74,7 +74,27 @@ public static class GameBootstrap
         _backpack = WorldState.FindInventory("BackpackInventory");
         _warehouse = WorldState.FindInventory("WarehouseInventory");
         _quests = Object.FindObjectOfType<QuestManager>(true);
+
+        // 任务系统要跨场景（在副本里击杀也要计入任务），所以让它常驻；
+        // 新场景里如果又有一个，就销毁新的、保留常驻那个，避免双份任务状态。
+        if (_persistentQuests == null)
+        {
+            _persistentQuests = _quests;
+
+            if (_persistentQuests != null) Object.DontDestroyOnLoad(_persistentQuests.gameObject);
+        }
+        else if (_quests != null && _quests != _persistentQuests)
+        {
+            Object.Destroy(_quests.gameObject);
+            _quests = _persistentQuests;
+        }
+        else
+        {
+            _quests = _persistentQuests;
+        }
     }
+
+    private static QuestManager _persistentQuests;
 
     private static void TryLoadSave()
     {

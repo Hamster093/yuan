@@ -269,6 +269,17 @@ public sealed class QuestManager : MonoBehaviour
         while (progress.progress.Count < quest.Objectives.Count) progress.progress.Add(0);
     }
 
+    /// <summary>调试用：清掉某个任务的进度，回到未接状态。</summary>
+    public void DebugReset(string questId)
+    {
+        if (string.IsNullOrEmpty(questId)) return;
+
+        _progress.Remove(questId);
+        Changed?.Invoke();
+
+        if (debugLogs) Debug.Log($"[QUEST] 调试重置：{questId}");
+    }
+
     /// <summary>HUD 用：取第一条已接未完成的任务。</summary>
     public QuestData TrackedQuest()
     {

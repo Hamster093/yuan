@@ -34,6 +34,13 @@ public sealed class FarmPlot : InteractableBase
     [Header("收获奖励")]
     [SerializeField, Min(0)] private int harvestGold = 20;
 
+    [Header("种子消耗")]
+    [SerializeField, Tooltip("需要的种子物品 id（默认甜甜花种子 mat_012）")]
+    private string seedItemId = "mat_012";
+
+    [SerializeField, Min(1), Tooltip("每次播种消耗几个")]
+    private int seedCost = 1;
+
     private GameObject _flower;
     private bool _planted;
     private bool _ready;
@@ -81,6 +88,19 @@ public sealed class FarmPlot : InteractableBase
 
     private void Plant()
     {
+        var backpack = FindBackpack();
+
+        if (backpack != null && !string.IsNullOrEmpty(seedItemId))
+        {
+            if (!backpack.Has(seedItemId, Mathf.Max(1, seedCost)))
+            {
+                FloatingToast.Show($"没有种子（需要 {seedCost} 个）");
+                return;
+            }
+
+            backpack.Remove(seedItemId, Mathf.Max(1, seedCost));
+        }
+
         _planted = true;
         _ready = false;
         _readyAt = Time.time + growSeconds;

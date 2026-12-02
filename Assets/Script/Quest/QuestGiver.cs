@@ -54,6 +54,14 @@ public sealed class QuestGiver : InteractableBase
 
     public override bool CanInteract => manager != null;
 
+    /// <summary>这个 NPC 是否提供某条任务（方向指示器找交付对象时用）。</summary>
+    public bool Offers(string questId)
+    {
+        if (string.IsNullOrEmpty(questId)) return false;
+
+        return questIds.Contains(questId);
+    }
+
     protected override void Interact()
     {
         if (manager == null) return;

@@ -73,6 +73,7 @@ public sealed class TeleportAnchor : MonoBehaviour
         if (other.GetComponentInParent<Player>() == null) return;
 
         _playerInside = true;
+        _insidePlayer = other.GetComponentInParent<Player>();
 
         // 注意：这里不自动解锁。
         // 解锁只能靠玩家按 F（见 Update），
@@ -80,10 +81,29 @@ public sealed class TeleportAnchor : MonoBehaviour
     }
 
     private bool _playerInside;
+    private Player _insidePlayer;
+
+    /// <summary>离得超过这个距离就认为玩家已经离开（传送会跳过 OnTriggerExit）。</summary>
+    private const float LeaveDistance = 9f;
 
     private void Update()
     {
         if (!_playerInside) return;
+
+        // 传送/瞬移会让 OnTriggerExit 不触发，这里用距离兜底，
+        // 否则会出现"全图都能和这个锚点交互"。
+        if (_insidePlayer != null)
+        {
+            float distance = Vector3.Distance(_insidePlayer.transform.position, transform.position);
+
+            if (distance > LeaveDistance)
+            {
+                _playerInside = false;
+                _insidePlayer = null;
+                InteractionPrompt.Hide();
+                return;
+            }
+        }
 
         if (!AnchorRegistry.IsUnlocked(anchorId))
         {
@@ -112,6 +132,7 @@ public sealed class TeleportAnchor : MonoBehaviour
         if (other.GetComponentInParent<Player>() == null) return;
 
         _playerInside = false;
+        _insidePlayer = null;
         InteractionPrompt.Hide();
     }
 

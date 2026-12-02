@@ -14,6 +14,12 @@ public sealed class GatherNode : InteractableBase
     [SerializeField, Min(0), Tooltip("多少秒后重新长出；0 = 不再恢复")]
     private float respawnSeconds = 30f;
 
+    [Header("采集产物")]
+    [SerializeField, Tooltip("采到的物品 id（默认甜甜花 mat_011）")]
+    private string itemId = "mat_011";
+
+    [SerializeField, Min(1)] private int itemCount = 1;
+
     private bool _gathered;
 
     public override bool CanInteract => !_gathered;
@@ -32,6 +38,15 @@ public sealed class GatherNode : InteractableBase
 
         wallet.Add(gold);
         QuestEvents.Gather(DisplayName);
+
+        // 采集产物进背包
+        var backpack = FindBackpack();
+        if (backpack != null && !string.IsNullOrEmpty(itemId))
+        {
+            backpack.AddById(itemId, Mathf.Max(1, itemCount));
+        }
+
+        FloatingToast.Show($"采集 {DisplayName} ×{itemCount}（+{gold} 金币）");
 
         InteractionPrompt.Hide();
 

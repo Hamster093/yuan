@@ -10,7 +10,7 @@ using UnityEngine;
 public sealed class SaveData
 {
     /// <summary>存档结构版本。字段有不兼容改动时 +1，并在 SaveSystem 里做迁移。</summary>
-    public int version = 1;
+    public int version = 2;
 
     public string savedAtUtc;
 
@@ -41,6 +41,9 @@ public sealed class SaveData
 
     /// <summary>任务进度（接取/完成/各项计数）。</summary>
     public List<QuestProgress> quests = new List<QuestProgress>();
+
+    /// <summary>已开启的宝箱 id（开过的不会再出现）。</summary>
+    public List<string> openedChests = new List<string>();
 }
 
 [Serializable]

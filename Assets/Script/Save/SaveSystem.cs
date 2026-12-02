@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class SaveSystem
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     const string DefaultFileName = "slot0.json";
 
@@ -81,6 +81,10 @@ public static class SaveSystem
             {
                 Debug.LogWarning($"[SAVE] 存档版本 {data.version} 高于当前 {CurrentVersion}，可能读不全");
             }
+            else if (data.version < CurrentVersion)
+            {
+                data = Migrate(data);
+            }
 
             return data;
         }
@@ -89,6 +93,26 @@ public static class SaveSystem
             Debug.LogError($"[SAVE] 读档失败：{e.Message}");
             return null;
         }
+    }
+
+    /// <summary>旧版本存档迁移：补齐新增字段，避免空引用。</summary>
+    private static SaveData Migrate(SaveData data)
+    {
+        int from = data.version;
+
+        if (data.player == null) data.player = new PlayerSnapshot();
+        if (data.inventory == null) data.inventory = new List<ItemStack>();
+        if (data.warehouse == null) data.warehouse = new List<ItemStack>();
+        if (data.equipped == null) data.equipped = new List<EquippedItem>();
+        if (data.quests == null) data.quests = new List<QuestProgress>();
+        if (data.openedChests == null) data.openedChests = new List<string>();
+        if (data.unlockedAnchors == null) data.unlockedAnchors = new List<string>();
+
+        data.version = CurrentVersion;
+
+        Debug.Log($"[SAVE] 存档已从 v{from} 迁移到 v{CurrentVersion}");
+
+        return data;
     }
 
     public static bool Delete(string path = null)
@@ -180,6 +204,7 @@ public static class SaveSystem
         if (equipment != null) data.equipped = equipment.Snapshot();
 
         data.quests = QuestSystem.Snapshot();
+        data.openedChests = WorldFlags.SnapshotChests();
 
         data.unlockedAnchors = AnchorRegistry.Snapshot();
     }
@@ -202,6 +227,7 @@ public static class SaveSystem
         if (equipment != null) equipment.LoadFrom(data.equipped);
 
         QuestSystem.LoadFrom(data.quests);
+        WorldFlags.LoadChests(data.openedChests);
 
         AnchorRegistry.LoadUnlocked(data.unlockedAnchors);
     }

@@ -14,8 +14,27 @@ public static class QuestCatalogSyncMenu
     const string ResourcesFolder = "Assets/Resources";
     const string CatalogPath = "Assets/Resources/QuestCatalog.asset";
 
+    /// <summary>自动同步时防止递归触发。</summary>
+    public static bool IsSyncing { get; private set; }
+
     [MenuItem("Tools/任务/同步任务目录", false, 124)]
     public static void Sync()
+    {
+        if (IsSyncing) return;
+
+        IsSyncing = true;
+
+        try
+        {
+            SyncInternal();
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
+    }
+
+    static void SyncInternal()
     {
         var quests = LoadAllQuests();
         var catalog = EnsureCatalog();

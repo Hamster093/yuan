@@ -461,7 +461,7 @@ public static class QuestSystem
 
     private static void OnEnemyDied(EnemyHealth enemy)
     {
-        string enemyName = enemy != null ? enemy.name : null;
+        string enemyName = enemy != null ? enemy.EnemyId : null;
 
         if (DebugLogs) Debug.Log($"[QUEST] 收到击杀事件：{enemyName}");
 

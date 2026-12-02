@@ -4,6 +4,19 @@ using UnityEngine;
 /// <summary>敌人血量与受击表现：闪白、硬直、死亡。</summary>
 public sealed class EnemyHealth : MonoBehaviour, IDamageable
 {
+    [SerializeField, Tooltip("稳定 id，供任务匹配；留空用物体名（去掉 Clone）")]
+    private string enemyId;
+
+    /// <summary>任务事件用：优先配置的 id，否则用去掉 (Clone) 的物体名。</summary>
+    public string EnemyId
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(enemyId)) return enemyId;
+
+            return name.Replace("(Clone)", string.Empty).Trim();
+        }
+    }
     [SerializeField, Tooltip("敌人数据表；留空则用下面这些兜底字段")]
     private EnemyData data;
 

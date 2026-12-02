@@ -83,6 +83,8 @@ public static class GameBootstrap
             // 新游戏：清掉上次运行留下的静态缓存（关掉 Domain Reload 时会残留）
             PlayerProgress.Reset();
             WorldState.Reset();
+            WorldFlags.Reset();
+            QuestSystem.ResetAll();
 
             // PlayerWallet 可能挂在场景物体上（不在 Player 预制体里），
             // 这里统一把初始金币写成调试值，避免受旧序列化值影响。

@@ -87,6 +87,7 @@ public sealed class DialogueUI : MonoBehaviour
         ShowCurrent();
 
         IsOpen = true;
+        _openedFrame = Time.frameCount;
         _group.alpha = 1f;
         _group.blocksRaycasts = true;
     }
@@ -105,9 +106,15 @@ public sealed class DialogueUI : MonoBehaviour
         _hint.text = _index == lines.Count - 1 ? "点击结束" : "点击继续";
     }
 
+    private int _openedFrame = -1;
+
     private void Update()
     {
         if (!IsOpen) return;
+
+        // 打开对话的那一帧可能正好还在读同一个 F 键（触发交互的那一下），
+        // 不忽略的话一句话的对话会瞬间翻完并关闭（表现是光标闪一下）。
+        if (Time.frameCount <= _openedFrame) return;
 
         if (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.F))
         {

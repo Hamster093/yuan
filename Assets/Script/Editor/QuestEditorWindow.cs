@@ -3,10 +3,12 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 任务编辑器：左侧任务列表，右侧直接改字段，不用逐个打开资产。
+/// 任务编辑器：左侧任务列表（两行：ID / 标题），右侧编辑任务与目标。
+///
+/// 目标可以在这里直接增删、改类型/目标 ID/数量/提示，不用去 Inspector。
+/// 前置任务下拉选择后立即写回资产。
 ///
 /// 菜单：Tools/任务/任务编辑器
-/// 资产统一放在 Assets/Data/Quests。
 /// </summary>
 public sealed class QuestEditorWindow : EditorWindow
 {
@@ -22,7 +24,7 @@ public sealed class QuestEditorWindow : EditorWindow
     public static void Open()
     {
         var window = GetWindow<QuestEditorWindow>("任务编辑器");
-        window.minSize = new Vector2(720f, 520f);
+        window.minSize = new Vector2(760f, 560f);
         window.Reload();
     }
 
@@ -44,8 +46,7 @@ public sealed class QuestEditorWindow : EditorWindow
 
         foreach (var guid in AssetDatabase.FindAssets("t:QuestData", new[] { Folder }))
         {
-            var path = AssetDatabase.GUIDToAssetPath(guid);
-            var quest = AssetDatabase.LoadAssetAtPath<QuestData>(path);
+            var quest = AssetDatabase.LoadAssetAtPath<QuestData>(AssetDatabase.GUIDToAssetPath(guid));
             if (quest != null) _quests.Add(quest);
         }
 
@@ -54,6 +55,10 @@ public sealed class QuestEditorWindow : EditorWindow
         if (_selected == null || !_quests.Contains(_selected))
         {
             Select(_quests.Count > 0 ? _quests[0] : null);
+        }
+        else
+        {
+            _serialized = new SerializedObject(_selected);
         }
     }
 
@@ -75,7 +80,7 @@ public sealed class QuestEditorWindow : EditorWindow
 
     private void DrawList()
     {
-        EditorGUILayout.BeginVertical(GUILayout.Width(220f));
+        EditorGUILayout.BeginVertical(GUILayout.Width(240f));
 
         if (GUILayout.Button("＋ 新建任务", GUILayout.Height(28f))) CreateNew();
 
@@ -86,12 +91,10 @@ public sealed class QuestEditorWindow : EditorWindow
         {
             if (quest == null) continue;
 
-            bool isSelected = quest == _selected;
-            var style = isSelected ? EditorStyles.toolbarButton : EditorStyles.miniButton;
+            var style = quest == _selected ? EditorStyles.toolbarButton : EditorStyles.miniButton;
 
-            var label = $"{quest.QuestId}\n{quest.Title}";
-
-            if (GUILayout.Button(label, style, GUILayout.Height(44f)))
+            // 高度给足两行（ID + 标题），之前 44 会把第二行裁掉
+            if (GUILayout.Button($"{quest.QuestId}\n{quest.Title}", style, GUILayout.Height(64f)))
             {
                 Select(quest);
                 GUI.FocusControl(null);
@@ -122,26 +125,25 @@ public sealed class QuestEditorWindow : EditorWindow
         EditorGUILayout.PropertyField(_serialized.FindProperty("title"), new GUIContent("标题"));
         EditorGUILayout.PropertyField(_serialized.FindProperty("description"), new GUIContent("描述"));
 
-        EditorGUILayout.Space(8f);
-        EditorGUILayout.LabelField("目标", EditorStyles.boldLabel);
+        EditorGUILayout.Space(10f);
+        DrawObjectives();
 
-        var objectives = _serialized.FindProperty("objectives");
-        EditorGUILayout.PropertyField(objectives, new GUIContent("目标列表"), true);
-
-        EditorGUILayout.Space(8f);
+        EditorGUILayout.Space(10f);
         EditorGUILayout.LabelField("奖励与前置", EditorStyles.boldLabel);
-        EditorGUILayout.PropertyField(_serialized.FindProperty("rewardGold"), new GUIContent("奖励金币（摩拉）"));
+        EditorGUILayout.PropertyField(_serialized.FindProperty("rewardGold"), new GUIContent("奖励金币"));
         DrawPrerequisite();
         EditorGUILayout.PropertyField(_serialized.FindProperty("autoAccept"), new GUIContent("自动接取（调试）"));
 
-        EditorGUILayout.Space(10f);
+        EditorGUILayout.Space(12f);
 
-        if (GUILayout.Button("保存", GUILayout.Height(30f)))
+        if (GUILayout.Button("保存", GUILayout.Height(32f)))
         {
-            _serialized.ApplyModifiedProperties();
-            EditorUtility.SetDirty(_selected);
+            Apply();
             AssetDatabase.SaveAssets();
+            Debug.Log($"[QUEST-EDITOR] 已保存 {_selected.QuestId}");
         }
+
+        EditorGUILayout.BeginHorizontal();
 
         if (GUILayout.Button("在 Project 中选中", GUILayout.Height(22f)))
         {
@@ -155,15 +157,80 @@ public sealed class QuestEditorWindow : EditorWindow
             {
                 var path = AssetDatabase.GetAssetPath(_selected);
                 AssetDatabase.DeleteAsset(path);
+                _selected = null;
+                _serialized = null;
                 Reload();
             }
         }
+
+        EditorGUILayout.EndHorizontal();
 
         EditorGUILayout.EndScrollView();
         EditorGUILayout.EndVertical();
     }
 
-    /// <summary>前置任务用下拉选，避免手打 id 打错。</summary>
+    /// <summary>目标列表：可增删、逐项编辑，顺序即执行顺序。</summary>
+    private void DrawObjectives()
+    {
+        EditorGUILayout.LabelField("目标（按顺序完成）", EditorStyles.boldLabel);
+
+        var objectives = _serialized.FindProperty("objectives");
+
+        for (int i = 0; i < objectives.arraySize; i++)
+        {
+            var element = objectives.GetArrayElementAtIndex(i);
+
+            EditorGUILayout.BeginVertical("box");
+
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField($"目标 {i + 1}", EditorStyles.boldLabel, GUILayout.Width(70f));
+
+            if (GUILayout.Button("↑", GUILayout.Width(24f)) && i > 0)
+            {
+                objectives.MoveArrayElement(i, i - 1);
+                Apply();
+                break;
+            }
+
+            if (GUILayout.Button("↓", GUILayout.Width(24f)) && i < objectives.arraySize - 1)
+            {
+                objectives.MoveArrayElement(i, i + 1);
+                Apply();
+                break;
+            }
+
+            if (GUILayout.Button("删除", GUILayout.Width(48f)))
+            {
+                objectives.DeleteArrayElementAtIndex(i);
+                Apply();
+                break;
+            }
+
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.PropertyField(element.FindPropertyRelative("type"), new GUIContent("类型"));
+            EditorGUILayout.PropertyField(element.FindPropertyRelative("targetId"), new GUIContent("目标 ID（可空）"));
+            EditorGUILayout.PropertyField(element.FindPropertyRelative("required"), new GUIContent("要求数量"));
+            EditorGUILayout.PropertyField(element.FindPropertyRelative("note"), new GUIContent("提示文字"));
+
+            EditorGUILayout.EndVertical();
+        }
+
+        if (GUILayout.Button("＋ 添加目标", GUILayout.Height(26f)))
+        {
+            objectives.InsertArrayElementAtIndex(objectives.arraySize);
+
+            var element = objectives.GetArrayElementAtIndex(objectives.arraySize - 1);
+            element.FindPropertyRelative("type").enumValueIndex = 0;
+            element.FindPropertyRelative("targetId").stringValue = string.Empty;
+            element.FindPropertyRelative("required").intValue = 1;
+            element.FindPropertyRelative("note").stringValue = string.Empty;
+
+            Apply();
+        }
+    }
+
+    /// <summary>前置任务：下拉选择后立即写回，避免下次 OnGUI 被 Update 覆盖。</summary>
     private void DrawPrerequisite()
     {
         var property = _serialized.FindProperty("prerequisiteQuestId");
@@ -176,17 +243,23 @@ public sealed class QuestEditorWindow : EditorWindow
         }
 
         int current = 0;
-        var value = property.stringValue;
-
-        if (!string.IsNullOrEmpty(value))
-        {
-            int index = ids.IndexOf(value);
-            current = index >= 0 ? index : 0;
-        }
+        int index = ids.IndexOf(property.stringValue);
+        if (index >= 0) current = index;
 
         int picked = EditorGUILayout.Popup("前置任务", current, ids.ToArray());
 
+        if (picked == current) return;
+
         property.stringValue = picked <= 0 ? string.Empty : ids[picked];
+        Apply();
+    }
+
+    private void Apply()
+    {
+        if (_serialized == null) return;
+
+        _serialized.ApplyModifiedProperties();
+        EditorUtility.SetDirty(_selected);
     }
 
     private void CreateNew()

@@ -170,12 +170,14 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         }
         else
         {
-            // 身后：取相机本地 XY 取反，得到"需要转身的方向"
-            Vector2 dir = new Vector2(cameraLocal.x, cameraLocal.y);
+            // 按方位角算屏幕方向：0° = 正前，+90° = 右，±180° = 正后。
+            // 之前"身后取反 XY"会把左后方算成右边，导致箭头永远指不准。
+            float angle = Mathf.Atan2(cameraLocal.x, cameraLocal.z);
 
-            if (behind) dir = -dir;
+            Vector2 dir = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle) * 0.6f);
 
-            if (dir.sqrMagnitude < 0.0001f) dir = behind ? Vector2.down : Vector2.up;
+            // 正前/正后时水平分量为 0，用一个竖直方向兜底
+            if (dir.sqrMagnitude < 0.0001f) dir = new Vector2(0f, behind ? -1f : 1f);
 
             dir.Normalize();
 

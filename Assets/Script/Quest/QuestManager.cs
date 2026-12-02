@@ -104,6 +104,18 @@ public sealed class QuestManager : MonoBehaviour
         return progress != null && progress.readyToTurnIn;
     }
 
+    /// <summary>
+    /// 运行时注册一条任务（调试窗口新建的任务资产不在场景预置列表里，用它补进来）。
+    /// </summary>
+    public void RegisterQuest(QuestData quest)
+    {
+        if (quest == null || string.IsNullOrEmpty(quest.QuestId)) return;
+
+        if (!quests.Contains(quest)) quests.Add(quest);
+
+        _byId[quest.QuestId] = quest;
+    }
+
     /// <summary>接取任务；前置没完成或已接过会失败。</summary>
     public bool Accept(string questId)
     {

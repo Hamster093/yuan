@@ -54,12 +54,14 @@ public sealed class TeleportAnchor : MonoBehaviour
     {
         AnchorRegistry.Register(this);
         AnchorRegistry.UnlockChanged += OnUnlockChanged;
+        AnchorRegistry.TeleportPerformed += OnTeleportPerformed;
     }
 
     private void OnDisable()
     {
         AnchorRegistry.Unregister(this);
         AnchorRegistry.UnlockChanged -= OnUnlockChanged;
+        AnchorRegistry.TeleportPerformed -= OnTeleportPerformed;
     }
 
     private void Start()
@@ -83,26 +85,41 @@ public sealed class TeleportAnchor : MonoBehaviour
     private bool _playerInside;
     private Player _insidePlayer;
 
-    /// <summary>离得超过这个距离就认为玩家已经离开（传送会跳过 OnTriggerExit）。</summary>
-    private const float LeaveDistance = 9f;
+    /// <summary>传送会跳过 OnTriggerExit，用事件在传送后重置一次，不每帧算距离。</summary>
+    private void OnTeleportPerformed(TeleportAnchor target)
+    {
+        if (!_playerInside) return;
+
+        // 被传走的是自己或玩家已经不在范围内，就清掉交互状态
+        if (_insidePlayer == null || target == this || !IsPlayerClose())
+        {
+            _playerInside = false;
+            _insidePlayer = null;
+            InteractionPrompt.Hide();
+        }
+    }
+
+    private bool IsPlayerClose()
+    {
+        if (_insidePlayer == null) return false;
+
+        var collider = GetComponent<Collider>();
+        float range = collider is SphereCollider sphere ? sphere.radius + 2f : 10f;
+
+        return Vector3.Distance(_insidePlayer.transform.position, transform.position) <= Mathf.Max(range, 8f);
+    }
 
     private void Update()
     {
         if (!_playerInside) return;
 
-        // 传送/瞬移会让 OnTriggerExit 不触发，这里用距离兜底，
-        // 否则会出现"全图都能和这个锚点交互"。
-        if (_insidePlayer != null)
+        // 只在按 F 的那一刻做一次距离校验（防止残留状态导致远处也能交互）
+        if (Input.GetKeyDown(openKey) && !IsPlayerClose())
         {
-            float distance = Vector3.Distance(_insidePlayer.transform.position, transform.position);
-
-            if (distance > LeaveDistance)
-            {
-                _playerInside = false;
-                _insidePlayer = null;
-                InteractionPrompt.Hide();
-                return;
-            }
+            _playerInside = false;
+            _insidePlayer = null;
+            InteractionPrompt.Hide();
+            return;
         }
 
         if (!AnchorRegistry.IsUnlocked(anchorId))

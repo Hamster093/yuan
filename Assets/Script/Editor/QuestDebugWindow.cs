@@ -84,6 +84,8 @@ public sealed class QuestDebugWindow : EditorWindow
 
             GUI.enabled = manager != null;
 
+            if (manager != null) manager.RegisterQuest(quest);
+
             if (GUILayout.Button("接取"))
             {
                 manager.Accept(quest.QuestId);

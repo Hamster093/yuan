@@ -11,6 +11,9 @@ public static class AnchorRegistry
     private static readonly Dictionary<string, TeleportAnchor> Anchors = new Dictionary<string, TeleportAnchor>();
     private static readonly HashSet<string> Unlocked = new HashSet<string>();
 
+    /// <summary>有锚点完成传送后触发（用于让其它锚点重置交互状态）。</summary>
+    public static event Action<TeleportAnchor> TeleportPerformed;
+
     /// <summary>任意锚点解锁/读档后触发。</summary>
     public static event Action UnlockChanged;
 
@@ -112,6 +115,9 @@ public static class AnchorRegistry
         player.transform.SetPositionAndRotation(anchor.SpawnPosition, anchor.SpawnRotation);
 
         if (controller != null) controller.enabled = wasEnabled;
+
+        // 传送会让 OnTriggerExit 不触发，通知所有锚点重置交互状态
+        TeleportPerformed?.Invoke(anchor);
 
         Debug.Log($"[ANCHOR] 传送到 {anchor.DisplayName}");
         return true;

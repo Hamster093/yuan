@@ -2,22 +2,26 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 任务目标方位指示：
-///   1. 目标头顶生成一个标记（世界空间，面向相机）
-///   2. 屏幕边缘画箭头指向目标；目标在画面内时显示就近的小标记 + 距离
+/// 任务方向指示：
+///   1. 目标头顶有一个「!」标记（世界空间，始终朝向相机）
+///   2. 屏幕上有指向目标的方向箭头：目标在视野内就浮在目标上方，
+///      不在视野内则贴在屏幕边缘并旋转指向目标
+///   3. 附带任务名和目标距离
 ///
-/// 目标物体靠名字匹配任务目标的 targetId（包含匹配，不区分大小写）。
-/// 自动创建，不进场景也能用。
+/// 目标解析顺序（保证"总有方向"）：
+///   待交付 → 交付 NPC
+///   有世界目标（采集/种植/收获/开箱/锚点/对话）→ 场景里的对应物体
+///   其它（击杀/购买/抽卡）→ 该任务的 NPC
+///   没有进行中任务 → 下一条可接任务的 NPC
 /// </summary>
 public sealed class QuestDirectionHUD : MonoBehaviour
 {
     private const float RefreshInterval = 0.15f;
-    private const float EdgeMargin = 60f;
-
+    private const float EdgeMargin = 70f;
 
     private QuestData _quest;
-    private string _cachedTargetId;
     private Transform _target;
+    private string _cachedKey;
     private float _nextRefresh;
 
     private RectTransform _canvasRect;
@@ -44,14 +48,12 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
     private void Update()
     {
-        if (Time.unscaledTime < _nextRefresh)
+        if (Time.unscaledTime >= _nextRefresh)
         {
-            UpdateScreen();
-            return;
+            _nextRefresh = Time.unscaledTime + RefreshInterval;
+            RefreshTarget();
         }
 
-        _nextRefresh = Time.unscaledTime + RefreshInterval;
-        RefreshTarget();
         UpdateScreen();
     }
 
@@ -61,67 +63,57 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     {
         QuestSystem.EnsureInitialized();
 
+        if (_camera == null) _camera = Camera.main;
+
         var objective = QuestSystem.TrackedObjective(out _quest);
 
-        // 没有进行中的任务：指向"下一条可接任务"的发布者（提示去找谁聊聊）
+        // 没有进行中任务 → 指向下一条可接任务的 NPC
         if (_quest == null)
         {
             var next = QuestSystem.NextAcceptableQuest();
-            _target = next != null ? FindNpc(next.GiverNpcId) : null;
+            SetTarget(next != null ? FindNpc(next.GiverNpcId) : null);
             return;
         }
 
-        // 待交付：指向交付 NPC（可能不在当前场景，找不到就只是不显示，不报警）
         if (QuestSystem.IsReadyToTurnIn(_quest.QuestId))
         {
-            _target = FindNpc(_quest.TurnInNpcId);
+            SetTarget(FindNpc(_quest.TurnInNpcId));
             return;
         }
 
         if (objective == null || string.IsNullOrEmpty(objective.targetId))
         {
-            _target = FindNpc(_quest.GiverNpcId);
+            SetTarget(FindNpc(_quest.GiverNpcId));
             return;
         }
 
-        // 物品/计数类目标（购买、抽卡、击杀）没有对应的场景物体，不画方向箭头
-        if (!HasWorldTarget(objective.type))
+        switch (objective.type)
         {
-            _target = null;
-            return;
-        }
+            case QuestEventType.Talk:
+                SetTarget(FindNpc(objective.targetId));
+                return;
 
-        // 对话目标的目标 id 就是 npcId
-        if (objective.type == QuestEventType.Talk)
-        {
-            _target = FindNpc(objective.targetId);
-            return;
-        }
-
-        if (_cachedTargetId == objective.targetId && _target != null) return;
-
-        _cachedTargetId = objective.targetId;
-        _target = FindTarget(objective.targetId);
-    }
-
-    /// <summary>这类目标在场景里有没有实际物体可指。</summary>
-    private static bool HasWorldTarget(QuestEventType type)
-    {
-        switch (type)
-        {
             case QuestEventType.Gather:
             case QuestEventType.Plant:
             case QuestEventType.Harvest:
             case QuestEventType.OpenChest:
             case QuestEventType.UnlockAnchor:
-                return true;
+                SetTarget(FindByName(objective.targetId));
+                return;
 
             default:
-                return false;
+                // 击杀/购买/抽卡：没有场景目标，就指向任务的 NPC
+                SetTarget(FindNpc(_quest.GiverNpcId));
+                return;
         }
     }
 
-    /// <summary>按 npcId 找场景里的 NPC。</summary>
+    private void SetTarget(Transform target)
+    {
+        _target = target;
+        _cachedKey = target != null ? target.name : null;
+    }
+
     private static Transform FindNpc(string npcId)
     {
         if (string.IsNullOrEmpty(npcId)) return null;
@@ -134,35 +126,25 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         return null;
     }
 
-    private static Transform FindTarget(string targetId)
+    private static Transform FindByName(string keyword)
     {
-        string key = targetId.ToLowerInvariant();
+        if (string.IsNullOrEmpty(keyword)) return null;
 
-        foreach (var behaviour in FindObjectsOfType<MonoBehaviour>(true))
+        string key = keyword.ToLowerInvariant();
+
+        foreach (var candidate in FindObjectsOfType<Transform>(true))
         {
-            if (behaviour == null) continue;
+            if (candidate == null) continue;
+            if (candidate.GetComponentInParent<Canvas>() != null) continue;
+            if (!candidate.name.ToLowerInvariant().Contains(key)) continue;
 
-            if (behaviour is NpcInteractable npc && npc.SpeakerName.ToLowerInvariant().Contains(key))
-            {
-                return npc.transform;
-            }
-        }
-
-        foreach (var transform in FindObjectsOfType<Transform>(true))
-        {
-            if (transform == null) continue;
-            if (!transform.name.ToLowerInvariant().Contains(key)) continue;
-
-            // 跳过 UI
-            if (transform.GetComponentInParent<Canvas>() != null) continue;
-
-            return transform;
+            return candidate;
         }
 
         return null;
     }
 
-    // ---------------------------------------------------------------- 显示
+    // ---------------------------------------------------------------- 屏幕显示
 
     private void UpdateScreen()
     {
@@ -176,30 +158,26 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         Vector3 world = _target.position + Vector3.up * 2.4f;
         Vector3 screen = _camera.WorldToScreenPoint(world);
-
         bool behind = screen.z < 0f;
 
         if (behind) screen = new Vector3(Screen.width - screen.x, Screen.height - screen.y, 1f);
 
         float distance = Vector3.Distance(_camera.transform.position, _target.position);
 
-        bool onScreen = !behind && screen.x > EdgeMargin && screen.x < Screen.width - EdgeMargin
-                        && screen.y > EdgeMargin && screen.y < Screen.height - EdgeMargin;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screen, null, out var local);
 
-        // 屏幕坐标 → Canvas 本地坐标（Overlay 时相机传 null）
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            _canvasRect, screen, null, out var local);
+        bool onScreen = !behind
+                        && screen.x > EdgeMargin && screen.x < Screen.width - EdgeMargin
+                        && screen.y > EdgeMargin && screen.y < Screen.height - EdgeMargin;
 
         if (onScreen)
         {
             _arrow.rectTransform.anchoredPosition = local;
             _arrow.rectTransform.localEulerAngles = Vector3.zero;
-            _arrow.color = new Color(1f, 0.86f, 0.3f, 0.95f);
         }
         else
         {
-            // 贴到屏幕边缘并旋转朝外
-            Vector2 dir = local - Vector2.zero;
+            Vector2 dir = new Vector2(local.x, local.y);
 
             if (behind) dir = -dir;
             if (dir.sqrMagnitude < 1f) dir = Vector2.up;
@@ -215,25 +193,25 @@ public sealed class QuestDirectionHUD : MonoBehaviour
             Vector2 edge = dir * Mathf.Min(scale, 1f);
 
             _arrow.rectTransform.anchoredPosition = edge;
-            _arrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(edge.y, edge.x) * Mathf.Rad2Deg - 90f);
-            _arrow.color = new Color(1f, 0.86f, 0.3f, 0.95f);
+            _arrow.rectTransform.localEulerAngles =
+                new Vector3(0f, 0f, Mathf.Atan2(edge.y, edge.x) * Mathf.Rad2Deg - 90f);
         }
+
+        _arrow.color = new Color(1f, 0.85f, 0.25f, 1f);
 
         if (_label != null)
         {
             _label.enabled = true;
-            _label.rectTransform.anchoredPosition = _arrow.rectTransform.anchoredPosition + new Vector2(46f, -10f);
-            _label.text = $"{_target.name}  {distance:0}m";
-
-            if (_quest != null) _label.text = $"{_quest.Title}\n{_label.text}";
+            _label.text = $"{_quest?.Title ?? "任务"}  {_target.name}  {distance:0}m";
+            _label.rectTransform.anchoredPosition = _arrow.rectTransform.anchoredPosition + new Vector2(34f, -26f);
         }
 
-        UpdateWorldMarker(world);
+        UpdateWorldMarker();
     }
 
-    private void UpdateWorldMarker(Vector3 world)
+    private void UpdateWorldMarker()
     {
-        if (_worldMarker == null || _target == null) return;
+        if (_worldMarker == null) return;
 
         if (_worldMarker.transform.parent != _target)
         {
@@ -242,12 +220,12 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         }
 
         _worldMarker.transform.rotation = _camera.transform.rotation;
-        _worldMarker.text = "！";
+        _worldMarker.text = "!";
     }
 
     private void Hide()
     {
-        if (_arrow != null) _arrow.color = new Color(1f, 0.86f, 0.3f, 0f);
+        if (_arrow != null) _arrow.color = new Color(1f, 0.85f, 0.25f, 0f);
         if (_label != null) _label.enabled = false;
         if (_worldMarker != null) _worldMarker.text = string.Empty;
     }
@@ -263,7 +241,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 480;
+        canvas.sortingOrder = 620;
 
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -272,58 +250,51 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         var root = new GameObject("Root", typeof(RectTransform));
         root.transform.SetParent(canvasGo.transform, false);
+
         _canvasRect = (RectTransform)root.transform;
         _canvasRect.anchorMin = Vector2.zero;
         _canvasRect.anchorMax = Vector2.one;
         _canvasRect.offsetMin = Vector2.zero;
         _canvasRect.offsetMax = Vector2.zero;
 
-        // 箭头：直接用文字三角，不再复用金币图标（之前会误显示成金币）
-        var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(Text));
-        arrowGo.transform.SetParent(_canvasRect, false);
-
-        var arrowRect = (RectTransform)arrowGo.transform;
-        arrowRect.anchorMin = new Vector2(0.5f, 0.5f);
-        arrowRect.anchorMax = new Vector2(0.5f, 0.5f);
-        arrowRect.pivot = new Vector2(0.5f, 0.5f);
-        arrowRect.sizeDelta = new Vector2(56f, 56f);
-
-        _arrow = arrowGo.GetComponent<Text>();
-        _arrow.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 40);
-        _arrow.fontSize = 40;
+        _arrow = MakeText("Arrow", _canvasRect, "▲", 42, new Vector2(64f, 64f));
         _arrow.alignment = TextAnchor.MiddleCenter;
-        _arrow.text = "▲";
-        _arrow.color = new Color(1f, 0.86f, 0.3f, 0.95f);
-        _arrow.raycastTarget = false;
 
-        // 文字
-        var labelGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
-        labelGo.transform.SetParent(_canvasRect, false);
-
-        var labelRect = (RectTransform)labelGo.transform;
-        labelRect.anchorMin = new Vector2(0.5f, 0.5f);
-        labelRect.anchorMax = new Vector2(0.5f, 0.5f);
-        labelRect.pivot = new Vector2(0f, 0.5f);
-        labelRect.sizeDelta = new Vector2(280f, 48f);
-
-        _label = labelGo.GetComponent<Text>();
-        _label.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 20);
-        _label.fontSize = 20;
-        _label.alignment = TextAnchor.MiddleLeft;
-        _label.color = new Color(1f, 0.95f, 0.8f);
-        _label.raycastTarget = false;
+        _label = MakeText("Label", _canvasRect, string.Empty, 18, new Vector2(320f, 48f));
+        _label.alignment = TextAnchor.UpperLeft;
         _label.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-        // 头顶标记（世界空间文字）
         var markerGo = new GameObject("QuestMarker");
         markerGo.transform.SetParent(transform, false);
 
         _worldMarker = markerGo.AddComponent<TextMesh>();
-        _worldMarker.text = "！";
-        _worldMarker.fontSize = 96;
-        _worldMarker.characterSize = 0.08f;
+        _worldMarker.text = "!";
+        _worldMarker.fontSize = 120;
+        _worldMarker.characterSize = 0.12f;
         _worldMarker.anchor = TextAnchor.MiddleCenter;
         _worldMarker.alignment = TextAlignment.Center;
-        _worldMarker.color = new Color(1f, 0.84f, 0.25f);
+        _worldMarker.color = new Color(1f, 0.84f, 0.2f);
+    }
+
+    private static Text MakeText(string name, Transform parent, string content, int size, Vector2 sizeDelta)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+
+        var rect = (RectTransform)go.transform;
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = sizeDelta;
+
+        var text = go.GetComponent<Text>();
+        text.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", size);
+        text.fontSize = size;
+        text.text = content;
+        text.color = new Color(1f, 0.85f, 0.25f, 1f);
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+        return text;
     }
 }

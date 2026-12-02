@@ -2,14 +2,16 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 任务追踪条：屏幕左上角两行（任务名 + 当前目标进度）。
+/// 任务追踪条（左上角文字）。
 ///
-/// 设计上不再依赖 HUD 里的 QuestPanel——那玩意可能被隐藏/被别的布局挡住，
-/// 之前"从来没见过追踪条"就是这个原因。现在固定自建 Canvas，一定可见。
+/// 优先使用 HUD 里名为 QuestPanel 的节点；找不到（或该节点未激活）时
+/// 才自建一条，保证任何场景都有显示。
 /// </summary>
 public sealed class QuestTracker : MonoBehaviour
 {
     private const float RefreshInterval = 0.5f;
+
+    [SerializeField] private string panelNodeName = "QuestPanel";
 
     private Text _title;
     private Text _line;
@@ -28,12 +30,22 @@ public sealed class QuestTracker : MonoBehaviour
     private void Start()
     {
         QuestSystem.EnsureInitialized();
-        Build();
+
+        var panel = FindDeep(transform, panelNodeName);
+
+        if (panel != null && panel.gameObject.activeInHierarchy)
+        {
+            BuildOnPanel(panel);
+            Debug.Log("[QUEST] 追踪条已绑定 HUD 的 QuestPanel");
+        }
+        else
+        {
+            BuildFallback();
+            Debug.Log("[QUEST] HUD 里没有可用的 QuestPanel，已自建追踪条");
+        }
 
         QuestSystem.Changed += Refresh;
         Refresh();
-
-        Debug.Log($"[QUEST] 追踪条已创建（位置：屏幕左上角）");
     }
 
     private void OnDestroy()
@@ -43,14 +55,27 @@ public sealed class QuestTracker : MonoBehaviour
 
     private void Update()
     {
-        // 兜底：即使漏了事件，也保证半秒内更新一次
         if (Time.unscaledTime < _nextRefresh) return;
 
         _nextRefresh = Time.unscaledTime + RefreshInterval;
         Refresh();
     }
 
-    private void Build()
+    private void BuildOnPanel(Transform panel)
+    {
+        foreach (var placeholder in panel.GetComponentsInChildren<Text>(true))
+        {
+            if (placeholder.name == "QuestTitle" || placeholder.name == "QuestLine") continue;
+
+            placeholder.enabled = false;
+        }
+
+        _title = CreateText(panel, "QuestTitle", 20, new Vector2(12f, -10f), 32f);
+        _line = CreateText(panel, "QuestLine", 17, new Vector2(12f, -46f), 50f);
+        _line.horizontalOverflow = HorizontalWrapMode.Wrap;
+    }
+
+    private void BuildFallback()
     {
         var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler));
         canvasGo.transform.SetParent(transform, false);
@@ -64,7 +89,7 @@ public sealed class QuestTracker : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        var panel = new GameObject("QuestPanel", typeof(RectTransform), typeof(Image));
+        var panel = new GameObject(panelNodeName, typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(canvasGo.transform, false);
 
         var rect = (RectTransform)panel.transform;
@@ -93,7 +118,7 @@ public sealed class QuestTracker : MonoBehaviour
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(-28f, height);
+        rect.sizeDelta = new Vector2(-24f, height);
 
         var text = go.GetComponent<Text>();
         text.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", size);
@@ -101,7 +126,6 @@ public sealed class QuestTracker : MonoBehaviour
         text.alignment = TextAnchor.UpperLeft;
         text.color = new Color(1f, 0.96f, 0.85f, 1f);
         text.raycastTarget = false;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
 
         return text;
     }
@@ -119,5 +143,18 @@ public sealed class QuestTracker : MonoBehaviour
             : new Color(0.72f, 0.74f, 0.78f, 0.95f);
 
         _line.text = hasQuest ? brief : QuestSystem.HintText();
+    }
+
+    private static Transform FindDeep(Transform root, string nodeName)
+    {
+        if (root.name == nodeName) return root;
+
+        for (int i = 0; i < root.childCount; i++)
+        {
+            var found = FindDeep(root.GetChild(i), nodeName);
+            if (found != null) return found;
+        }
+
+        return null;
     }
 }

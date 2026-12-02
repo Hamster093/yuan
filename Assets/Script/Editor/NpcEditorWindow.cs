@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// NPC 编辑器：填好数据点一下，直接在场景里生成带模型、Idle 动画、触发器、
-/// 任务与对话配置的 NPC。
+/// 任务与对话配置的 NPC；对话台词也可以在这里直接写，保存时生成/更新对话资产。
 ///
 /// 菜单：Tools/任务/NPC 编辑器
 /// </summary>
@@ -27,24 +27,30 @@ public sealed class NpcEditorWindow : EditorWindow
     [SerializeField] private RuntimeAnimatorController controller;
 
     [SerializeField] private List<QuestDialogueEntry> questEntries = new List<QuestDialogueEntry>();
+    [SerializeField] private DialogueData idleDialogue;
+
+    private Vector2 _scroll;
 
     [System.Serializable]
     private sealed class QuestDialogueEntry
     {
         public string questId = "quest_01";
-        public DialogueData acceptDialogue;
-        public DialogueData turnInDialogue;
+
+        [Tooltip("交付后自动接取的下一条任务 id（留空则只交付）")]
+        public string nextQuestId;
+
+        [Tooltip("接取对话的台词")]
+        public List<string> acceptLines = new List<string>();
+
+        [Tooltip("交付对话的台词")]
+        public List<string> turnInLines = new List<string>();
     }
-
-    [SerializeField] private DialogueData idleDialogue;
-
-    private Vector2 _scroll;
 
     [MenuItem("Tools/任务/NPC 编辑器", false, 131)]
     public static void Open()
     {
         var window = GetWindow<NpcEditorWindow>("NPC 编辑器");
-        window.minSize = new Vector2(560f, 560f);
+        window.minSize = new Vector2(600f, 620f);
     }
 
     private void OnEnable()
@@ -82,26 +88,16 @@ public sealed class NpcEditorWindow : EditorWindow
         EditorGUILayout.Space(10f);
         EditorGUILayout.LabelField("任务与对话", EditorStyles.boldLabel);
 
+        EditorGUILayout.BeginHorizontal();
+
         if (GUILayout.Button("从任务资产自动填充")) LoadDefaultQuests();
+        if (GUILayout.Button("保存全部对话到资产")) SaveAllDialogues();
+
+        EditorGUILayout.EndHorizontal();
 
         for (int i = 0; i < questEntries.Count; i++)
         {
-            var entry = questEntries[i];
-
-            EditorGUILayout.BeginVertical("box");
-            entry.questId = EditorGUILayout.TextField("任务 ID", entry.questId);
-            entry.acceptDialogue = (DialogueData)EditorGUILayout.ObjectField(
-                "接取对话", entry.acceptDialogue, typeof(DialogueData), false);
-            entry.turnInDialogue = (DialogueData)EditorGUILayout.ObjectField(
-                "交付对话", entry.turnInDialogue, typeof(DialogueData), false);
-
-            if (GUILayout.Button("移除这条任务", GUILayout.Height(20f)))
-            {
-                questEntries.RemoveAt(i);
-                break;
-            }
-
-            EditorGUILayout.EndVertical();
+            DrawEntry(questEntries[i], i);
         }
 
         if (GUILayout.Button("＋ 添加一条任务"))
@@ -114,12 +110,59 @@ public sealed class NpcEditorWindow : EditorWindow
 
         EditorGUILayout.Space(12f);
 
-        if (GUILayout.Button("在场景中生成 NPC", GUILayout.Height(36f))) Generate();
+        if (GUILayout.Button("保存对话并生成 NPC", GUILayout.Height(38f)))
+        {
+            SaveAllDialogues();
+            Generate();
+        }
 
         if (GUILayout.Button("从选中物体读取配置", GUILayout.Height(24f))) ReadFromSelection();
 
         EditorGUILayout.EndScrollView();
     }
+
+    private void DrawEntry(QuestDialogueEntry entry, int index)
+    {
+        EditorGUILayout.BeginVertical("box");
+
+        entry.questId = EditorGUILayout.TextField("任务 ID", entry.questId);
+        entry.nextQuestId = EditorGUILayout.TextField("交付后接取", entry.nextQuestId);
+
+        DrawLines("接取台词", entry.acceptLines);
+        DrawLines("交付台词", entry.turnInLines);
+
+        if (GUILayout.Button("移除这条任务", GUILayout.Height(20f)))
+        {
+            questEntries.RemoveAt(index);
+        }
+
+        EditorGUILayout.EndVertical();
+    }
+
+    private static void DrawLines(string label, List<string> lines)
+    {
+        EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            EditorGUILayout.BeginHorizontal();
+
+            lines[i] = EditorGUILayout.TextField(lines[i]);
+
+            if (GUILayout.Button("×", GUILayout.Width(24f)))
+            {
+                lines.RemoveAt(i);
+                EditorGUILayout.EndHorizontal();
+                break;
+            }
+
+            EditorGUILayout.EndHorizontal();
+        }
+
+        if (GUILayout.Button("＋ 加一句", GUILayout.Height(20f))) lines.Add(string.Empty);
+    }
+
+    // ---------------------------------------------------------------- 数据
 
     private void LoadDefaultQuests()
     {
@@ -139,21 +182,113 @@ public sealed class NpcEditorWindow : EditorWindow
 
         foreach (var id in ids)
         {
-            questEntries.Add(new QuestDialogueEntry
-            {
-                questId = id,
-                acceptDialogue = FindDialogue($"Dialogue_dlg_accept_{id.Replace("quest_", string.Empty)}"),
-                turnInDialogue = FindDialogue($"Dialogue_dlg_turnin_{id.Replace("quest_", string.Empty)}"),
-            });
+            var entry = new QuestDialogueEntry { questId = id };
+
+            var accept = LoadDialogue(DialoguePath(id, true));
+            var turnIn = LoadDialogue(DialoguePath(id, false));
+
+            if (accept != null) entry.acceptLines.AddRange(ReadLines(accept));
+            if (turnIn != null) entry.turnInLines.AddRange(ReadLines(turnIn));
+
+            // 交付对话里 accept 的第一条视为"下一条任务"
+            if (turnIn != null && turnIn.AcceptQuests.Count > 0) entry.nextQuestId = turnIn.AcceptQuests[0];
+
+            questEntries.Add(entry);
         }
 
-        if (idleDialogue == null) idleDialogue = FindDialogue("Dialogue_dlg_idle");
+        if (idleDialogue == null) idleDialogue = LoadDialogue($"{DialogueFolder}/Dialogue_dlg_idle.asset");
     }
 
-    private static DialogueData FindDialogue(string assetName)
+    private static List<string> ReadLines(DialogueData dialogue)
     {
-        return AssetDatabase.LoadAssetAtPath<DialogueData>($"{DialogueFolder}/{assetName}.asset");
+        var list = new List<string>();
+
+        foreach (var line in dialogue.Lines) list.Add(line.text);
+
+        return list;
     }
+
+    /// <summary>把界面上的台词写进对话资产（不存在就新建）。</summary>
+    private void SaveAllDialogues()
+    {
+        EnsureFolder(DialogueFolder);
+
+        foreach (var entry in questEntries)
+        {
+            if (string.IsNullOrEmpty(entry.questId)) continue;
+
+            WriteDialogue(DialoguePath(entry.questId, true), entry.questId + "_accept", entry.acceptLines,
+                null, new[] { entry.questId });
+
+            WriteDialogue(DialoguePath(entry.questId, false), entry.questId + "_turnin", entry.turnInLines,
+                new[] { entry.questId },
+                string.IsNullOrEmpty(entry.nextQuestId) ? null : new[] { entry.nextQuestId });
+        }
+
+        AssetDatabase.SaveAssets();
+        EditorUtility.DisplayDialog("NPC 编辑器", $"已保存 {questEntries.Count} 条任务的对话。", "好");
+    }
+
+    private void WriteDialogue(string path, string dialogueId, List<string> lines,
+        string[] turnInQuests, string[] acceptQuests)
+    {
+        if (lines == null || lines.Count == 0) return;
+
+        var asset = LoadDialogue(path);
+        var created = asset == null;
+
+        if (created) asset = ScriptableObject.CreateInstance<DialogueData>();
+
+        var so = new SerializedObject(asset);
+        so.FindProperty("dialogueId").stringValue = dialogueId;
+        so.FindProperty("speakerName").stringValue = displayName;
+
+        var lineList = so.FindProperty("lines");
+        lineList.arraySize = lines.Count;
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            lineList.GetArrayElementAtIndex(i).FindPropertyRelative("text").stringValue = lines[i];
+        }
+
+        FillList(so.FindProperty("turnInQuests"), turnInQuests);
+        FillList(so.FindProperty("acceptQuests"), acceptQuests);
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        if (created) AssetDatabase.CreateAsset(asset, path);
+
+        EditorUtility.SetDirty(asset);
+    }
+
+    private static void FillList(SerializedProperty list, string[] values)
+    {
+        list.arraySize = values != null ? values.Length : 0;
+
+        for (int i = 0; i < list.arraySize; i++)
+        {
+            list.GetArrayElementAtIndex(i).stringValue = values[i];
+        }
+    }
+
+    private string DialoguePath(string questId, bool accept)
+    {
+        return $"{DialogueFolder}/Dialogue_{questId}_{(accept ? "accept" : "turnin")}.asset";
+    }
+
+    private static DialogueData LoadDialogue(string path)
+    {
+        return AssetDatabase.LoadAssetAtPath<DialogueData>(path);
+    }
+
+    private static void EnsureFolder(string folder)
+    {
+        if (AssetDatabase.IsValidFolder(folder)) return;
+
+        System.IO.Directory.CreateDirectory(folder);
+        AssetDatabase.Refresh();
+    }
+
+    // ---------------------------------------------------------------- 生成
 
     private void Generate()
     {
@@ -164,6 +299,7 @@ public sealed class NpcEditorWindow : EditorWindow
         }
 
         var existing = GameObject.Find(npcObjectName);
+
         if (existing != null)
         {
             if (!EditorUtility.DisplayDialog("NPC 已存在", $"场景里已有 {npcObjectName}，覆盖它？", "覆盖", "取消")) return;
@@ -203,9 +339,9 @@ public sealed class NpcEditorWindow : EditorWindow
         so.FindProperty("idleDialogue").objectReferenceValue = idleDialogue;
 
         var questIds = so.FindProperty("questIds");
-        questIds.arraySize = questEntries.Count;
-
         var dialogues = so.FindProperty("dialogues");
+
+        questIds.arraySize = questEntries.Count;
         dialogues.arraySize = questEntries.Count;
 
         for (int i = 0; i < questEntries.Count; i++)
@@ -216,8 +352,10 @@ public sealed class NpcEditorWindow : EditorWindow
 
             var dialogueEntry = dialogues.GetArrayElementAtIndex(i);
             dialogueEntry.FindPropertyRelative("questId").stringValue = entry.questId;
-            dialogueEntry.FindPropertyRelative("acceptDialogue").objectReferenceValue = entry.acceptDialogue;
-            dialogueEntry.FindPropertyRelative("turnInDialogue").objectReferenceValue = entry.turnInDialogue;
+            dialogueEntry.FindPropertyRelative("acceptDialogue").objectReferenceValue =
+                LoadDialogue(DialoguePath(entry.questId, true));
+            dialogueEntry.FindPropertyRelative("turnInDialogue").objectReferenceValue =
+                LoadDialogue(DialoguePath(entry.questId, false));
         }
 
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -225,7 +363,7 @@ public sealed class NpcEditorWindow : EditorWindow
         Selection.activeGameObject = npc;
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
 
-        Debug.Log($"[NPC] 已生成 {npcObjectName}：{questEntries.Count} 条任务，位置 {spawnPosition}。");
+        Debug.Log($"[NPC] 已生成 {npcObjectName}：{questEntries.Count} 条任务，对话已写入 {DialogueFolder}。");
     }
 
     private RuntimeAnimatorController EnsureIdleController()
@@ -253,10 +391,11 @@ public sealed class NpcEditorWindow : EditorWindow
         return controllerAsset;
     }
 
-    /// <summary>把场景里已有 NPC 的配置读回编辑器，方便二次调整。</summary>
+    /// <summary>把场景里已有 NPC 的配置读回编辑器（含对话台词）。</summary>
     private void ReadFromSelection()
     {
         var selected = Selection.activeGameObject;
+
         if (selected == null)
         {
             EditorUtility.DisplayDialog("NPC 编辑器", "先在场景里选中一个 NPC", "好");
@@ -264,6 +403,7 @@ public sealed class NpcEditorWindow : EditorWindow
         }
 
         var giver = selected.GetComponent<QuestGiver>();
+
         if (giver == null)
         {
             EditorUtility.DisplayDialog("NPC 编辑器", "选中的物体上没有 QuestGiver", "好");
@@ -279,9 +419,7 @@ public sealed class NpcEditorWindow : EditorWindow
         if (trigger != null) triggerRadius = trigger.radius;
 
         var so = new SerializedObject(giver);
-
-        var idle = so.FindProperty("idleDialogue").objectReferenceValue;
-        idleDialogue = idle as DialogueData;
+        idleDialogue = so.FindProperty("idleDialogue").objectReferenceValue as DialogueData;
 
         questEntries.Clear();
 
@@ -290,18 +428,20 @@ public sealed class NpcEditorWindow : EditorWindow
 
         for (int i = 0; i < questIds.arraySize; i++)
         {
-            var entry = new QuestDialogueEntry
-            {
-                questId = questIds.GetArrayElementAtIndex(i).stringValue,
-            };
+            var entry = new QuestDialogueEntry { questId = questIds.GetArrayElementAtIndex(i).stringValue };
 
             for (int j = 0; j < dialogues.arraySize; j++)
             {
                 var item = dialogues.GetArrayElementAtIndex(j);
                 if (item.FindPropertyRelative("questId").stringValue != entry.questId) continue;
 
-                entry.acceptDialogue = item.FindPropertyRelative("acceptDialogue").objectReferenceValue as DialogueData;
-                entry.turnInDialogue = item.FindPropertyRelative("turnInDialogue").objectReferenceValue as DialogueData;
+                var accept = item.FindPropertyRelative("acceptDialogue").objectReferenceValue as DialogueData;
+                var turnIn = item.FindPropertyRelative("turnInDialogue").objectReferenceValue as DialogueData;
+
+                if (accept != null) entry.acceptLines.AddRange(ReadLines(accept));
+                if (turnIn != null) entry.turnInLines.AddRange(ReadLines(turnIn));
+                if (turnIn != null && turnIn.AcceptQuests.Count > 0) entry.nextQuestId = turnIn.AcceptQuests[0];
+
                 break;
             }
 
@@ -309,7 +449,6 @@ public sealed class NpcEditorWindow : EditorWindow
         }
 
         Repaint();
-
         Debug.Log($"[NPC] 已从 {selected.name} 读取配置。");
     }
 }

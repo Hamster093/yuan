@@ -77,9 +77,41 @@ public sealed class DialogueUI : MonoBehaviour
         ui.Begin(data, onComplete);
     }
 
+    /// <summary>直接播一组台词（不用资产）；任务里的对话就走这里。</summary>
+    public static void PlayLines(string speaker, System.Collections.Generic.IReadOnlyList<string> lines, Action onComplete = null)
+    {
+        if (lines == null || lines.Count == 0)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        var ui = Ensure();
+        ui.BeginLines(speaker, lines, onComplete);
+    }
+
+    private System.Collections.Generic.IReadOnlyList<string> _plainLines;
+
+    private void BeginLines(string speaker, System.Collections.Generic.IReadOnlyList<string> lines, Action onComplete)
+    {
+        _data = null;
+        _plainLines = lines;
+        _index = 0;
+        _onComplete = onComplete;
+
+        _speaker.text = string.IsNullOrEmpty(speaker) ? "NPC" : speaker;
+        ShowCurrent();
+
+        IsOpen = true;
+        _openedFrame = Time.frameCount;
+        _group.alpha = 1f;
+        _group.blocksRaycasts = true;
+    }
+
     private void Begin(DialogueData data, Action onComplete)
     {
         _data = data;
+        _plainLines = null;
         _index = 0;
         _onComplete = onComplete;
 
@@ -94,16 +126,16 @@ public sealed class DialogueUI : MonoBehaviour
 
     private void ShowCurrent()
     {
-        var lines = _data.Lines;
+        int count = _plainLines != null ? _plainLines.Count : (_data != null ? _data.Lines.Count : 0);
 
-        if (_index >= lines.Count)
+        if (_index >= count)
         {
             Finish();
             return;
         }
 
-        _body.text = lines[_index].text;
-        _hint.text = _index == lines.Count - 1 ? "点击结束" : "点击继续";
+        _body.text = _plainLines != null ? _plainLines[_index] : _data.Lines[_index].text;
+        _hint.text = _index == count - 1 ? "点击结束" : "点击继续";
     }
 
     private int _openedFrame = -1;
@@ -133,7 +165,6 @@ public sealed class DialogueUI : MonoBehaviour
 
         Hide();
 
-        QuestGiver.ApplyDialogueActions(data);
         callback?.Invoke();
     }
 

@@ -13,9 +13,6 @@ public sealed class QuestTracker : MonoBehaviour
     [SerializeField, Tooltip("追踪条父节点名")]
     private string panelNodeName = "QuestPanel";
 
-    [SerializeField, Tooltip("任务系统；留空自动找")]
-    private QuestManager manager;
-
     private Text _title;
     private Text _line;
 
@@ -34,26 +31,20 @@ public sealed class QuestTracker : MonoBehaviour
 
     private void Start()
     {
-        if (manager == null) manager = FindObjectOfType<QuestManager>(true);
-
-        if (manager == null)
-        {
-            Debug.LogWarning("[QUEST] 场景里没有 QuestManager，任务追踪不会更新", this);
-            return;
-        }
+        QuestSystem.EnsureInitialized();
 
         if (!Build())
         {
             CreateFallbackPanel();
         }
 
-        manager.Changed += Refresh;
+        QuestSystem.Changed += Refresh;
         Refresh();
     }
 
     private void OnDestroy()
     {
-        if (manager != null) manager.Changed -= Refresh;
+        QuestSystem.Changed -= Refresh;
     }
 
     private bool Build()
@@ -146,9 +137,7 @@ public sealed class QuestTracker : MonoBehaviour
 
     private void Refresh()
     {
-        if (manager == null) return;
-
-        var line = manager.TrackedProgressText(out var title, out var brief);
+        var line = QuestSystem.TrackedText(out var title, out var brief);
         bool hasQuest = !string.IsNullOrEmpty(line);
 
         if (_title != null)

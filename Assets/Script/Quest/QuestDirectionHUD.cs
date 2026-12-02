@@ -14,7 +14,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     private const float RefreshInterval = 0.15f;
     private const float EdgeMargin = 60f;
 
-    private QuestManager _manager;
+
     private QuestData _quest;
     private string _cachedTargetId;
     private Transform _target;
@@ -59,17 +59,12 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
     private void RefreshTarget()
     {
-        if (_manager == null) _manager = FindObjectOfType<QuestManager>(true);
-        if (_manager == null)
-        {
-            _target = null;
-            return;
-        }
+        QuestSystem.EnsureInitialized();
 
-        var objective = _manager.TrackedObjective(out _quest);
+        var objective = QuestSystem.TrackedObjective(out _quest);
 
         // 目标没填 targetId，或已经处于"待交付"：指向提供该任务的任务 NPC
-        if (objective == null || string.IsNullOrEmpty(objective.targetId) || _manager.IsReadyToTurnIn(_quest.QuestId))
+        if (objective == null || string.IsNullOrEmpty(objective.targetId) || QuestSystem.IsReadyToTurnIn(_quest.QuestId))
         {
             _target = FindGiverFor(_quest);
 
@@ -92,9 +87,9 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     {
         if (quest == null) return null;
 
-        foreach (var giver in FindObjectsOfType<QuestGiver>(true))
+        foreach (var npc in FindObjectsOfType<NpcInteractable>(true))
         {
-            if (giver != null && giver.Offers(quest.QuestId)) return giver.transform;
+            if (npc != null && quest.TurnInNpcId == npc.NpcId) return npc.transform;
         }
 
         Debug.LogWarning($"[QUEST-HUD] 任务 {quest.QuestId} 待交付，但没有 NPC 的 questIds 里包含它。"
@@ -111,9 +106,9 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         {
             if (behaviour == null) continue;
 
-            if (behaviour is QuestGiver giver && giver.DisplayName.ToLowerInvariant().Contains(key))
+            if (behaviour is NpcInteractable npc && npc.SpeakerName.ToLowerInvariant().Contains(key))
             {
-                return giver.transform;
+                return npc.transform;
             }
         }
 

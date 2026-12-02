@@ -179,8 +179,7 @@ public static class SaveSystem
         var equipment = UnityEngine.Object.FindObjectOfType<PlayerEquipment>(true);
         if (equipment != null) data.equipped = equipment.Snapshot();
 
-        var quests = UnityEngine.Object.FindObjectOfType<QuestManager>(true);
-        if (quests != null) data.quests = quests.Snapshot();
+        data.quests = QuestSystem.Snapshot();
 
         data.unlockedAnchors = AnchorRegistry.Snapshot();
     }
@@ -202,8 +201,7 @@ public static class SaveSystem
         var equipment = UnityEngine.Object.FindObjectOfType<PlayerEquipment>(true);
         if (equipment != null) equipment.LoadFrom(data.equipped);
 
-        var quests = UnityEngine.Object.FindObjectOfType<QuestManager>(true);
-        if (quests != null) quests.LoadFrom(data.quests);
+        QuestSystem.LoadFrom(data.quests);
 
         AnchorRegistry.LoadUnlocked(data.unlockedAnchors);
     }

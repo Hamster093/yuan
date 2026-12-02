@@ -3,9 +3,9 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 任务调试窗口：不用从头做前四个任务，直接跳到任意任务。
+/// 任务调试窗口：不用从头做前面的任务，直接操作任意任务。
+/// 仅在 Play 模式下可用（任务状态在运行时服务里）。
 ///
-/// 仅在 Play 模式下可用（要连场景里的 QuestManager）。
 /// 菜单：Tools/任务/任务调试
 /// </summary>
 public sealed class QuestDebugWindow : EditorWindow
@@ -19,7 +19,7 @@ public sealed class QuestDebugWindow : EditorWindow
     public static void Open()
     {
         var window = GetWindow<QuestDebugWindow>("任务调试");
-        window.minSize = new Vector2(520f, 420f);
+        window.minSize = new Vector2(540f, 460f);
         window.Reload();
     }
 
@@ -44,16 +44,9 @@ public sealed class QuestDebugWindow : EditorWindow
 
     private void OnGUI()
     {
-        var manager = FindObjectOfType<QuestManager>(true);
-
         if (!EditorApplication.isPlaying)
         {
-            EditorGUILayout.HelpBox("进入 Play 模式后才能操作任务（需要场景里的 QuestManager）。", MessageType.Info);
-        }
-
-        if (manager == null)
-        {
-            EditorGUILayout.HelpBox("场景里没有 QuestManager。", MessageType.Warning);
+            EditorGUILayout.HelpBox("进入 Play 模式后可用（任务状态在运行时）。", MessageType.Info);
         }
 
         if (GUILayout.Button("刷新任务列表", GUILayout.Height(24f))) Reload();
@@ -66,7 +59,7 @@ public sealed class QuestDebugWindow : EditorWindow
 
             EditorGUILayout.BeginVertical("box");
 
-            var progress = manager != null ? manager.GetProgress(quest.QuestId) : null;
+            var progress = EditorApplication.isPlaying ? QuestSystem.GetProgress(quest.QuestId) : null;
 
             string state = "未接";
 
@@ -78,55 +71,40 @@ public sealed class QuestDebugWindow : EditorWindow
             }
 
             EditorGUILayout.LabelField($"{quest.QuestId}  {quest.Title}", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField($"发布：{quest.GiverNpcId}  交付：{quest.TurnInNpcId}", EditorStyles.miniLabel);
             EditorGUILayout.LabelField($"状态：{state}", EditorStyles.miniLabel);
+
+            GUI.enabled = EditorApplication.isPlaying;
 
             EditorGUILayout.BeginHorizontal();
 
-            GUI.enabled = manager != null;
-
-            if (manager != null) manager.RegisterQuest(quest);
-
-            if (GUILayout.Button("接取"))
-            {
-                manager.Accept(quest.QuestId);
-            }
+            if (GUILayout.Button("接取")) QuestSystem.Accept(quest.QuestId);
 
             if (GUILayout.Button("当前目标 +1"))
             {
-                var p = manager.GetProgress(quest.QuestId);
+                if (QuestSystem.GetProgress(quest.QuestId) == null) QuestSystem.Accept(quest.QuestId);
 
-                if (p == null) manager.Accept(quest.QuestId);
-
-                p = manager.GetProgress(quest.QuestId);
-
-                if (p != null) manager.AddProgress(quest.QuestId, p.currentObjective, 1);
+                var p = QuestSystem.GetProgress(quest.QuestId);
+                if (p != null) QuestSystem.AddProgress(quest.QuestId, p.currentObjective, 1);
             }
 
-            if (GUILayout.Button("一键跳过本任务"))
+            if (GUILayout.Button("跳过并交付"))
             {
-                if (manager.GetProgress(quest.QuestId) == null) manager.Accept(quest.QuestId);
+                if (QuestSystem.GetProgress(quest.QuestId) == null) QuestSystem.Accept(quest.QuestId);
 
-                var p = manager.GetProgress(quest.QuestId);
-
-                if (p != null)
+                for (int i = 0; i < quest.Objectives.Count; i++)
                 {
-                    for (int i = 0; i < quest.Objectives.Count; i++)
-                    {
-                        manager.AddProgress(quest.QuestId, i, quest.Objectives[i].required);
-                    }
-
-                    manager.TurnIn(quest.QuestId);
+                    QuestSystem.AddProgress(quest.QuestId, i, quest.Objectives[i].required);
                 }
+
+                QuestSystem.TurnIn(quest.QuestId);
             }
 
-            if (GUILayout.Button("重置"))
-            {
-                manager.DebugReset(quest.QuestId);
-            }
-
-            GUI.enabled = true;
+            if (GUILayout.Button("重置")) QuestSystem.ResetQuest(quest.QuestId);
 
             EditorGUILayout.EndHorizontal();
+            GUI.enabled = true;
+
             EditorGUILayout.EndVertical();
         }
 

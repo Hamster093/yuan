@@ -133,6 +133,17 @@ public sealed class QuestEditorWindow : EditorWindow
         EditorGUILayout.PropertyField(_serialized.FindProperty("title"), new GUIContent("标题"));
         EditorGUILayout.PropertyField(_serialized.FindProperty("description"), new GUIContent("描述"));
 
+        EditorGUILayout.Space(8f);
+        EditorGUILayout.LabelField("NPC（填 NPC 编辑器里的 ID）", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(_serialized.FindProperty("giverNpcId"), new GUIContent("发布者 npcId"));
+        EditorGUILayout.PropertyField(_serialized.FindProperty("turnInNpcId"), new GUIContent("交付者 npcId（留空=同发布者）"));
+
+        EditorGUILayout.Space(8f);
+        EditorGUILayout.LabelField("对话台词（任务里配，NPC 不存对话）", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(_serialized.FindProperty("acceptLines"), new GUIContent("接取台词"), true);
+        EditorGUILayout.PropertyField(_serialized.FindProperty("turnInLines"), new GUIContent("交付台词"), true);
+        EditorGUILayout.PropertyField(_serialized.FindProperty("inProgressLines"), new GUIContent("进行中台词（可空）"), true);
+
         EditorGUILayout.Space(10f);
         DrawObjectives();
 

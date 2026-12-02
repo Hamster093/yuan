@@ -29,12 +29,12 @@ public static class WorldState
     {
         var backpack = FindInventory("BackpackInventory");
         var warehouse = FindInventory("WarehouseInventory");
-        var quests = Object.FindObjectOfType<QuestManager>(true);
+
 
         Store(
             backpack != null ? backpack.Snapshot() : Backpack,
             warehouse != null ? warehouse.Snapshot() : Warehouse,
-            quests != null ? quests.Snapshot() : Quests,
+            QuestSystem.Snapshot(),
             AnchorRegistry.Snapshot());
     }
 
@@ -49,8 +49,8 @@ public static class WorldState
         var warehouse = FindInventory("WarehouseInventory");
         if (warehouse != null && Warehouse.Count > 0) warehouse.LoadFrom(Warehouse);
 
-        var quests = Object.FindObjectOfType<QuestManager>(true);
-        if (quests != null) quests.LoadFrom(Quests);
+
+        QuestSystem.LoadFrom(Quests);
 
         AnchorRegistry.LoadUnlocked(Anchors);
     }

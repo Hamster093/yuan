@@ -45,6 +45,8 @@ public static class QuestSetupMenu
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
+        QuestCatalogSyncMenu.Sync();
+
         var manager = SetupManager(new[] { quest1, quest2, quest3, quest4 });
         SetupTracker(manager);
 

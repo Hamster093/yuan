@@ -43,6 +43,7 @@ public static class FarmingQuestSetupMenu
         CreateDialogues();
         var npc = CreateFarmer();
         RegisterQuest(quest);
+        QuestCatalogSyncMenu.Sync();
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         AssetDatabase.SaveAssets();

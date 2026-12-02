@@ -85,22 +85,48 @@ public static class GameBootstrap
                 Object.DontDestroyOnLoad(_persistentQuests.gameObject);
                 Debug.Log($"[BOOT] 任务系统设为常驻：{_persistentQuests.name}");
             }
-            else
-            {
-                Debug.LogWarning("[BOOT] 当前场景没有 QuestManager，副本里的击杀不会计入任务");
-            }
+        }
+
+        // 场景里一直没有任务系统（例如直接进副本/登录场景）→ 自动建一个全局的，
+        // 任务表从 Resources/QuestCatalog 读取，保证击杀、采集等事件有人接。
+        if (_persistentQuests == null)
+        {
+            _persistentQuests = CreateGlobalQuestManager();
         }
         else if (_quests != null && _quests != _persistentQuests)
         {
             Debug.Log($"[BOOT] 新场景自带 QuestManager（{_quests.name}），任务表合并后销毁它");
             _persistentQuests.AbsorbFrom(_quests);
             Object.Destroy(_quests.gameObject);
-            _quests = _persistentQuests;
         }
-        else
+
+        _quests = _persistentQuests;
+    }
+
+    /// <summary>没有任务系统时自动建一个常驻的，并加载任务目录。</summary>
+    private static QuestManager CreateGlobalQuestManager()
+    {
+        var go = new GameObject("[QuestSystem]");
+        Object.DontDestroyOnLoad(go);
+
+        var manager = go.AddComponent<QuestManager>();
+        var catalog = Resources.Load<QuestCatalog>("QuestCatalog");
+
+        if (catalog == null)
         {
-            _quests = _persistentQuests;
+            Debug.LogWarning("[BOOT] 没有 Resources/QuestCatalog，任务系统是空的。"
+                             + "跑一次 Tools/任务/同步任务目录");
+            return manager;
         }
+
+        foreach (var quest in catalog.Quests)
+        {
+            if (quest != null) manager.RegisterQuest(quest);
+        }
+
+        Debug.Log($"[BOOT] 已自动创建全局任务系统，加载 {catalog.Quests.Count} 条任务");
+
+        return manager;
     }
 
     private static QuestManager _persistentQuests;

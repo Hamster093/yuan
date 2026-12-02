@@ -196,7 +196,11 @@ public sealed class QuestManager : MonoBehaviour
 
     private void OnEnemyDied(EnemyHealth enemy)
     {
-        QuestEvents.Report(QuestEventType.Kill, enemy != null ? enemy.name : null);
+        string enemyName = enemy != null ? enemy.name : null;
+
+        if (debugLogs) Debug.Log($"[QUEST] 收到击杀事件：{enemyName}");
+
+        QuestEvents.Report(QuestEventType.Kill, enemyName);
     }
 
     private void OnAnchorUnlocked()

@@ -85,50 +85,22 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     }
 
     /// <summary>
-    /// 交付阶段找该找谁：优先找"任务列表里含这条"的 NPC；
-    /// 没有就往回退——任何带交付对话的 NPC → 场景里最近的 NPC。
-    /// 全都找不到才返回 null 并打日志提示怎么配。
+    /// 交付阶段只认一条规则：NPC 的 questIds 里必须有这条任务。
+    /// 不做"最近 NPC""有对话就算"之类的兜底，避免指错人、也避免掩盖配置错误。
     /// </summary>
     private static Transform FindGiverFor(QuestData quest)
     {
         if (quest == null) return null;
 
-        var givers = FindObjectsOfType<QuestGiver>(true);
-
-        foreach (var giver in givers)
+        foreach (var giver in FindObjectsOfType<QuestGiver>(true))
         {
             if (giver != null && giver.Offers(quest.QuestId)) return giver.transform;
         }
 
-        foreach (var giver in givers)
-        {
-            if (giver != null && giver.HasDialogueFor(quest.QuestId)) return giver.transform;
-        }
+        Debug.LogWarning($"[QUEST-HUD] 任务 {quest.QuestId} 待交付，但没有 NPC 的 questIds 里包含它。"
+                         + "请打开 NPC 编辑器，把这条任务加进去并重新生成 NPC。");
 
-        // 兜底：找一个最近的 NPC，至少让玩家知道往哪走
-        Transform nearest = null;
-        float best = float.MaxValue;
-        var camera = Camera.main;
-        Vector3 origin = camera != null ? camera.transform.position : Vector3.zero;
-
-        foreach (var giver in givers)
-        {
-            if (giver == null) continue;
-
-            float distance = Vector3.Distance(origin, giver.transform.position);
-            if (distance >= best) continue;
-
-            best = distance;
-            nearest = giver.transform;
-        }
-
-        if (nearest == null)
-        {
-            Debug.LogWarning($"[QUEST-HUD] 任务 {quest.QuestId} 待交付，但场景里没有 QuestGiver。"
-                             + "请在 NPC 的 QuestGiver.questIds 里加上这条任务 id。");
-        }
-
-        return nearest;
+        return null;
     }
 
     private static Transform FindTarget(string targetId)

@@ -115,6 +115,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
         Died?.Invoke();
 
         // 对外广播，副本/UI 通过计数判断是否清场
+        Debug.Log($"[COMBAT] 敌人死亡：{name}", this);
         CombatEvents.RaiseEnemyDied(this);
 
         if (debugLogs) Debug.Log("[ENEMY] 死亡");

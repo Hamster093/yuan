@@ -548,6 +548,64 @@ public static class QuestSystem
         while (progress.progress.Count < quest.Objectives.Count) progress.progress.Add(0);
     }
 
+    /// <summary>当前进行中的任务（按 sortOrder）。</summary>
+    public static System.Collections.Generic.List<QuestData> AcceptedQuests()
+    {
+        EnsureInitialized();
+
+        var list = new System.Collections.Generic.List<QuestData>();
+
+        foreach (var quest in ById.Values)
+        {
+            if (quest == null) continue;
+            if (!IsAccepted(quest.QuestId)) continue;
+
+            list.Add(quest);
+        }
+
+        list.Sort((a, b) => a.SortOrder.CompareTo(b.SortOrder));
+
+        return list;
+    }
+
+    /// <summary>已完成的任务。</summary>
+    public static System.Collections.Generic.List<QuestData> CompletedQuests()
+    {
+        EnsureInitialized();
+
+        var list = new System.Collections.Generic.List<QuestData>();
+
+        foreach (var quest in ById.Values)
+        {
+            if (quest == null) continue;
+            if (!IsCompleted(quest.QuestId)) continue;
+
+            list.Add(quest);
+        }
+
+        list.Sort((a, b) => a.SortOrder.CompareTo(b.SortOrder));
+
+        return list;
+    }
+
+    /// <summary>某个目标的进度文字，例如「采集 ×5  3/5」。</summary>
+    public static string ObjectiveText(QuestData quest, int index)
+    {
+        if (quest == null || quest.Objectives.Count == 0) return string.Empty;
+
+        index = Mathf.Clamp(index, 0, quest.Objectives.Count - 1);
+
+        var objective = quest.Objectives[index];
+        var progress = GetProgress(quest.QuestId);
+
+        int current = progress != null && progress.progress.Count > index ? progress.progress[index] : 0;
+
+        string done = current >= objective.required ? "✔" : "·";
+        string label = string.IsNullOrEmpty(objective.note) ? QuestData.TypeName(objective.type) : objective.note;
+
+        return $"{done} {label}  {current}/{objective.required}";
+    }
+
     // ---------------------------------------------------------------- 存档
 
     public static List<QuestProgress> Snapshot()

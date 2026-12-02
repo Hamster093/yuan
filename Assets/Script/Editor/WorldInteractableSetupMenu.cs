@@ -18,7 +18,7 @@ public static class WorldInteractableSetupMenu
 
     /// <summary>模型原始尺寸可能差很多，先给个起点，按需再调。</summary>
     const float ChestScale = 1f;
-    const float GatherScale = 1f;
+    const float GatherScale = 3f;
     const float GatherOffsetY = 0f;
 
     [MenuItem("Tools/世界/放置测试交互物/宝箱", false, 110)]
@@ -50,14 +50,14 @@ public static class WorldInteractableSetupMenu
 
         var trigger = root.AddComponent<BoxCollider>();
         trigger.isTrigger = true;
-        trigger.size = new Vector3(5f, 3f, 5f);
+        trigger.size = new Vector3(1.4f, 3f, 1.4f);
         trigger.center = new Vector3(0f, 1.5f, 0f);
 
         // 土色正方形地块：Cube 缩放 Y = 0.1
         var soil = GameObject.CreatePrimitive(PrimitiveType.Cube);
         soil.name = "Soil";
         soil.transform.SetParent(root.transform, false);
-        soil.transform.localScale = new Vector3(5f, 0.1f, 5f);
+        soil.transform.localScale = new Vector3(1f, 0.1f, 1f);
         soil.transform.localPosition = new Vector3(0f, 0.05f, 0f);
 
         var soilCollider = soil.GetComponent<Collider>();
@@ -83,7 +83,7 @@ public static class WorldInteractableSetupMenu
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         Selection.activeGameObject = root;
 
-        Debug.Log($"[WORLD] 已放置 {root.name}（FarmPlot，5×0.1×5 土色地块）。改生长时间/收获金币在组件面板上。");
+        Debug.Log($"[WORLD] 已放置 {root.name}（FarmPlot，1×0.1×1 土色地块）。改生长时间/收获金币在组件面板上。");
     }
 
     static void Create(string baseName, System.Type componentType, string idleChild, string activeChild,

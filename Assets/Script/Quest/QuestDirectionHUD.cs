@@ -21,7 +21,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     private float _nextRefresh;
 
     private RectTransform _canvasRect;
-    private Image _arrow;
+    private Text _arrow;
     private Text _label;
     private TextMesh _worldMarker;
     private Camera _camera;
@@ -39,6 +39,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
     private void Awake()
     {
         Build();
+        Hide();
     }
 
     private void Update()
@@ -196,7 +197,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
     private void Hide()
     {
-        if (_arrow != null) _arrow.color = new Color(0f, 0f, 0f, 0f);
+        if (_arrow != null) _arrow.color = new Color(1f, 0.86f, 0.3f, 0f);
         if (_label != null) _label.enabled = false;
         if (_worldMarker != null) _worldMarker.text = string.Empty;
     }
@@ -227,18 +228,21 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         _canvasRect.offsetMin = Vector2.zero;
         _canvasRect.offsetMax = Vector2.zero;
 
-        // 箭头（用白色方块贴图，靠旋转指向目标）
-        var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(Image));
+        // 箭头：直接用文字三角，不再复用金币图标（之前会误显示成金币）
+        var arrowGo = new GameObject("Arrow", typeof(RectTransform), typeof(Text));
         arrowGo.transform.SetParent(_canvasRect, false);
 
         var arrowRect = (RectTransform)arrowGo.transform;
         arrowRect.anchorMin = new Vector2(0.5f, 0.5f);
         arrowRect.anchorMax = new Vector2(0.5f, 0.5f);
         arrowRect.pivot = new Vector2(0.5f, 0.5f);
-        arrowRect.sizeDelta = new Vector2(36f, 36f);
+        arrowRect.sizeDelta = new Vector2(56f, 56f);
 
-        _arrow = arrowGo.GetComponent<Image>();
-        _arrow.sprite = Resources.Load<Sprite>("UI/gold_icon");
+        _arrow = arrowGo.GetComponent<Text>();
+        _arrow.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", 40);
+        _arrow.fontSize = 40;
+        _arrow.alignment = TextAnchor.MiddleCenter;
+        _arrow.text = "▲";
         _arrow.color = new Color(1f, 0.86f, 0.3f, 0.95f);
         _arrow.raycastTarget = false;
 

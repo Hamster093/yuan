@@ -21,6 +21,9 @@ public sealed class FarmPlot : InteractableBase
     [SerializeField, Tooltip("花朵高度偏移")]
     private float flowerOffsetY = 0.05f;
 
+    [SerializeField, Tooltip("花朵缩放（相对预制体），默认 3 倍")]
+    private float flowerScale = 3f;
+
     [Header("任务事件")]
     [SerializeField, Tooltip("播种事件的目标 id，和任务目标的 targetId 对上")]
     private string plantTargetId = "farm";
@@ -132,6 +135,7 @@ public sealed class FarmPlot : InteractableBase
         _flower.name = "Flower";
         _flower.transform.localPosition = new Vector3(0f, flowerOffsetY, 0f);
         _flower.transform.localRotation = Quaternion.identity;
+        _flower.transform.localScale = Vector3.one * Mathf.Max(0.01f, flowerScale);
 
         foreach (var collider in _flower.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
     }

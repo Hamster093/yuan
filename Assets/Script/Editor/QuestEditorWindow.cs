@@ -76,6 +76,14 @@ public sealed class QuestEditorWindow : EditorWindow
         DrawDetail();
 
         EditorGUILayout.EndHorizontal();
+
+        // 关键：每帧把界面上改的内容写回资产。
+        // 只 Update 不 Apply 的话，下一帧 Update 会把刚输入的值冲掉，
+        // 表现就是"目标里的元素改不了"。
+        if (_serialized != null && _serialized.ApplyModifiedProperties())
+        {
+            EditorUtility.SetDirty(_selected);
+        }
     }
 
     private void DrawList()

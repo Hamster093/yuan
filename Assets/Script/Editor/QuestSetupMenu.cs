@@ -94,12 +94,14 @@ public static class QuestSetupMenu
         objectives.arraySize = 1 + extra;
 
         SetObjective(objectives.GetArrayElementAtIndex(0), type, targetId, required,
-            type == QuestEventType.Talk ? "去和村长聊聊" : $"{QuestData.TypeName(type)} ×{required}");
+            type == QuestEventType.Talk ? "去和村长聊聊" : $"{QuestData.TypeName(type)} ×{required}",
+            DefaultTrackName(type));
 
         for (int i = 0; i < extra; i++)
         {
             var item = extraObjectives[i];
-            SetObjective(objectives.GetArrayElementAtIndex(i + 1), item.type, item.targetId, item.required, item.note);
+            SetObjective(objectives.GetArrayElementAtIndex(i + 1), item.type, item.targetId, item.required, item.note,
+                DefaultTrackName(item.type));
         }
 
         // 默认台词：没配的话玩家点 NPC 会"没有任何反应"
@@ -120,6 +122,21 @@ public static class QuestSetupMenu
         return quest;
     }
 
+    /// <summary>示例任务里给方向指示用的默认目标名；留空表示不显示箭头。</summary>
+    static string DefaultTrackName(QuestEventType type)
+    {
+        switch (type)
+        {
+            case QuestEventType.UnlockAnchor: return "Anchor";
+            case QuestEventType.Gather: return "GatherNode";
+            case QuestEventType.OpenChest: return "Chest";
+            case QuestEventType.Plant: return "FarmPlot";
+            case QuestEventType.Harvest: return "FarmPlot";
+            case QuestEventType.Talk: return "NPC_";
+            default: return string.Empty;
+        }
+    }
+
     static void SetLines(SerializedProperty list, string[] lines)
     {
         list.arraySize = lines.Length;
@@ -130,11 +147,12 @@ public static class QuestSetupMenu
         }
     }
 
-    static void SetObjective(SerializedProperty element, QuestEventType type, string targetId, int required, string note)
+    static void SetObjective(SerializedProperty element, QuestEventType type, string targetId, int required, string note, string trackName = null)
     {
         element.FindPropertyRelative("type").enumValueIndex = (int)type;
         element.FindPropertyRelative("targetId").stringValue = targetId ?? string.Empty;
         element.FindPropertyRelative("required").intValue = required;
         element.FindPropertyRelative("note").stringValue = note;
+        element.FindPropertyRelative("trackTargetName").stringValue = trackName ?? string.Empty;
     }
 }

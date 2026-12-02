@@ -401,15 +401,13 @@ public static class QuestSystem
         else FloatingToast.Show($"{speaker}：暂时没什么事。");
     }
 
+    /// <summary>
+    /// 交付完成即可，不自动接下一环。
+    /// 下一环由玩家再去找发布者对话接取（HUD 会提示"去找谁接"）。
+    /// </summary>
     private static bool CompleteAndChain(QuestData quest)
     {
-        if (!TurnIn(quest.QuestId)) return false;
-
-        var next = quest.NextQuestId;
-
-        if (!string.IsNullOrEmpty(next)) Accept(next);
-
-        return true;
+        return TurnIn(quest.QuestId);
     }
 
     private static QuestData FindTurnInFor(string npcId)

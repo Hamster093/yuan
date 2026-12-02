@@ -67,7 +67,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
 
         var objective = QuestSystem.TrackedObjective(out _quest);
 
-        // 没有进行中任务 → 指向下一条可接任务的 NPC
+        // 没有进行中任务 → 指向下一条可接任务的 NPC（"去找谁接"的提示）
         if (_quest == null)
         {
             var next = QuestSystem.NextAcceptableQuest();
@@ -75,37 +75,28 @@ public sealed class QuestDirectionHUD : MonoBehaviour
             return;
         }
 
+        // 待交付 → 指向交付 NPC
         if (QuestSystem.IsReadyToTurnIn(_quest.QuestId))
         {
             SetTarget(FindNpc(_quest.TurnInNpcId));
             return;
         }
 
-        if (objective == null || string.IsNullOrEmpty(objective.targetId))
+        if (objective == null)
         {
-            SetTarget(FindNpc(_quest.GiverNpcId));
+            SetTarget(null);
             return;
         }
 
-        switch (objective.type)
+        // 配置了追踪目标名 → 按名字在场景里找（可以是 NPC、锚点、田块、宝箱……）
+        if (!string.IsNullOrEmpty(objective.trackTargetName))
         {
-            case QuestEventType.Talk:
-                SetTarget(FindNpc(objective.targetId));
-                return;
-
-            case QuestEventType.Gather:
-            case QuestEventType.Plant:
-            case QuestEventType.Harvest:
-            case QuestEventType.OpenChest:
-            case QuestEventType.UnlockAnchor:
-                SetTarget(FindByName(objective.targetId));
-                return;
-
-            default:
-                // 击杀/购买/抽卡：没有场景目标，就指向任务的 NPC
-                SetTarget(FindNpc(_quest.GiverNpcId));
-                return;
+            SetTarget(FindByName(objective.trackTargetName));
+            return;
         }
+
+        // 没配置 → 不显示箭头（不做"提前指向交任务的人"这类猜测）
+        SetTarget(null);
     }
 
     private void SetTarget(Transform target)
@@ -157,13 +148,15 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         }
 
         Vector3 world = _target.position + Vector3.up * 2.4f;
-        Vector3 screen = _camera.WorldToScreenPoint(world);
-        bool behind = screen.z < 0f;
 
-        if (behind) screen = new Vector3(Screen.width - screen.x, Screen.height - screen.y, 1f);
+        // 用相机本地坐标判断"在不在身后"：WorldToScreenPoint 在身后会给出镜像坐标，
+        // 直接用它算方向会出现"背对时箭头跑到屏幕正中"的误导效果。
+        Vector3 cameraLocal = _camera.transform.InverseTransformPoint(world);
+        bool behind = cameraLocal.z <= 0f;
 
         float distance = Vector3.Distance(_camera.transform.position, _target.position);
 
+        Vector3 screen = _camera.WorldToScreenPoint(world);
         RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, screen, null, out var local);
 
         bool onScreen = !behind
@@ -177,10 +170,14 @@ public sealed class QuestDirectionHUD : MonoBehaviour
         }
         else
         {
-            Vector2 dir = new Vector2(local.x, local.y);
+            // 身后：取相机本地 XY 取反，得到"需要转身的方向"
+            Vector2 dir = new Vector2(cameraLocal.x, cameraLocal.y);
 
             if (behind) dir = -dir;
-            if (dir.sqrMagnitude < 1f) dir = Vector2.up;
+
+            if (dir.sqrMagnitude < 0.0001f) dir = behind ? Vector2.down : Vector2.up;
+
+            dir.Normalize();
 
             Vector2 half = new Vector2(
                 _canvasRect.rect.width * 0.5f - EdgeMargin,
@@ -190,7 +187,7 @@ public sealed class QuestDirectionHUD : MonoBehaviour
                 half.x / Mathf.Max(Mathf.Abs(dir.x), 0.001f),
                 half.y / Mathf.Max(Mathf.Abs(dir.y), 0.001f));
 
-            Vector2 edge = dir * Mathf.Min(scale, 1f);
+            Vector2 edge = dir * scale;
 
             _arrow.rectTransform.anchoredPosition = edge;
             _arrow.rectTransform.localEulerAngles =

@@ -231,6 +231,7 @@ public sealed class QuestEditorWindow : EditorWindow
             EditorGUILayout.PropertyField(element.FindPropertyRelative("targetId"), new GUIContent("目标 ID（可空）"));
             EditorGUILayout.PropertyField(element.FindPropertyRelative("required"), new GUIContent("要求数量"));
             EditorGUILayout.PropertyField(element.FindPropertyRelative("note"), new GUIContent("提示文字"));
+            EditorGUILayout.PropertyField(element.FindPropertyRelative("trackTargetName"), new GUIContent("追踪目标名（留空不显示箭头）"));
 
             EditorGUILayout.EndVertical();
         }

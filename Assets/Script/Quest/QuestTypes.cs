@@ -37,6 +37,9 @@ public sealed class QuestObjective
     [Tooltip("给自己看的说明，比如“击败 5 个敌人”")]
     public string note;
 
+    [Tooltip("方向指示要指向的场景物体名（按名字模糊匹配）；留空则不显示箭头")]
+    public string trackTargetName;
+
     public bool Matches(QuestEventType eventType, string eventTargetId)
     {
         if (eventType != type) return false;

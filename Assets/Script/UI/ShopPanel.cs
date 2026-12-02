@@ -41,6 +41,19 @@ public sealed class ShopPanel : UIPanel
 
     private ItemData _selected;
 
+    /// <summary>当前分类；null = 全部。</summary>
+    private ItemData.Category? _category;
+
+    private readonly List<Button> _tabs = new List<Button>();
+
+    private static readonly (string label, ItemData.Category? category)[] Categories =
+    {
+        ("全部", null),
+        ("材料", ItemData.Category.Material),
+        ("武器", ItemData.Category.Weapon),
+        ("装备", ItemData.Category.Equipment),
+    };
+
     protected override void Awake()
     {
         base.Awake();
@@ -57,9 +70,12 @@ public sealed class ShopPanel : UIPanel
             }
         }
 
+        EnsureTabs();
+
         CollectGoods();
         BuildRows();
         Select(_goods.Count > 0 ? _goods[0] : null);
+        RefreshTabColors();
     }
 
     protected override void OnOpened()
@@ -126,9 +142,78 @@ public sealed class ShopPanel : UIPanel
         foreach (var item in database.All)
         {
             if (item == null || item.Icon == null) continue;
+            if (_category.HasValue && item.ItemCategory != _category.Value) continue;
 
             _goods.Add(item);
             if (_goods.Count >= 24) break;
+        }
+    }
+
+    // ---------------------------------------------------------------- 分类页签
+
+    private void EnsureTabs()
+    {
+        // 已经烘焙进预制体的话直接绑
+        bool baked = FindDeep(transform, "Tab_0") != null;
+
+        if (!baked) CreateTabBar();
+
+        _tabs.Clear();
+
+        for (int i = 0; i < Categories.Length; i++)
+        {
+            var node = FindDeep(transform, $"Tab_{i}");
+            if (node == null) continue;
+
+            var button = node.GetComponent<Button>();
+            if (button == null) continue;
+
+            int index = i;
+            button.onClick.AddListener(() => SelectCategory(index));
+            _tabs.Add(button);
+        }
+    }
+
+    private void CreateTabBar()
+    {
+        var font = ResolveFont();
+
+        for (int i = 0; i < Categories.Length; i++)
+        {
+            var rect = MakeRect($"Tab_{i}", transform);
+            Place(rect, 60f + i * 130f, -76f, 120f, 44f);
+
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = Card;
+
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+
+            var label = MakeText("Label", rect, Categories[i].label, font, 19,
+                Vector2.zero, new Vector2(120f, 44f), Ink);
+            label.alignment = TextAnchor.MiddleCenter;
+        }
+    }
+
+    private void SelectCategory(int index)
+    {
+        _category = Categories[index].category;
+
+        CollectGoods();
+        BuildRows();
+        Select(_goods.Count > 0 ? _goods[0] : null);
+        RefreshTabColors();
+    }
+
+    private void RefreshTabColors()
+    {
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var image = _tabs[i].targetGraphic as Image;
+            if (image == null) continue;
+
+            bool active = Categories[i].category == _category;
+            image.color = active ? Accent : Card;
         }
     }
 

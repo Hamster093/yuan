@@ -2,23 +2,19 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// HUD 上的任务追踪条（QuestPanel，430×104）。
-/// 两行显示：任务名 + 简报（多目标用「，」拼）。
-/// 没有任务时显示"暂无任务"占位，避免布局跳动。
+/// 任务追踪条：屏幕左上角两行（任务名 + 当前目标进度）。
 ///
-/// 挂在 HUD 根上（菜单 Tools/任务/生成示例任务 会一并挂上）。
+/// 设计上不再依赖 HUD 里的 QuestPanel——那玩意可能被隐藏/被别的布局挡住，
+/// 之前"从来没见过追踪条"就是这个原因。现在固定自建 Canvas，一定可见。
 /// </summary>
 public sealed class QuestTracker : MonoBehaviour
 {
-    [SerializeField, Tooltip("追踪条父节点名")]
-    private string panelNodeName = "QuestPanel";
+    private const float RefreshInterval = 0.5f;
 
     private Text _title;
     private Text _line;
+    private float _nextRefresh;
 
-    /// <summary>
-    /// 自动创建：即使 HUD 上没有挂这个组件，也能显示任务追踪。
-    /// </summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
@@ -32,14 +28,12 @@ public sealed class QuestTracker : MonoBehaviour
     private void Start()
     {
         QuestSystem.EnsureInitialized();
-
-        if (!Build())
-        {
-            CreateFallbackPanel();
-        }
+        Build();
 
         QuestSystem.Changed += Refresh;
         Refresh();
+
+        Debug.Log($"[QUEST] 追踪条已创建（位置：屏幕左上角）");
     }
 
     private void OnDestroy()
@@ -47,69 +41,46 @@ public sealed class QuestTracker : MonoBehaviour
         QuestSystem.Changed -= Refresh;
     }
 
-    private bool Build()
+    private void Update()
     {
-        var panel = FindDeep(transform, panelNodeName);
+        // 兜底：即使漏了事件，也保证半秒内更新一次
+        if (Time.unscaledTime < _nextRefresh) return;
 
-        if (panel == null && transform.name != "[QuestTracker]")
-        {
-            Debug.LogWarning($"[QUEST] HUD 里没有 {panelNodeName} 节点", this);
-            return false;
-        }
-
-        if (panel == null) return false;
-
-        // 预制体里的占位文字不再使用，避免和两行布局打架
-        foreach (var placeholder in panel.GetComponentsInChildren<Text>(true))
-        {
-            if (placeholder.name == "QuestTitle" || placeholder.name == "QuestLine") continue;
-
-            placeholder.enabled = false;
-        }
-
-        _title = CreateText(panel, "QuestTitle", 20, new Vector2(12f, -10f), 32f);
-        _line = CreateText(panel, "QuestLine", 17, new Vector2(12f, -46f), 50f);
-
-        _line.horizontalOverflow = HorizontalWrapMode.Wrap;
-        _line.verticalOverflow = VerticalWrapMode.Truncate;
-
-        return true;
+        _nextRefresh = Time.unscaledTime + RefreshInterval;
+        Refresh();
     }
 
-    /// <summary>没有 HUD 面板时自建一个左上角小条，保证追踪一定可见。</summary>
-    private void CreateFallbackPanel()
+    private void Build()
     {
         var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler));
         canvasGo.transform.SetParent(transform, false);
 
         var canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 470;
+        canvas.sortingOrder = 600;
 
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        var panelGo = new GameObject("QuestPanel", typeof(RectTransform), typeof(Image));
-        panelGo.transform.SetParent(canvasGo.transform, false);
+        var panel = new GameObject("QuestPanel", typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(canvasGo.transform, false);
 
-        var rect = (RectTransform)panelGo.transform;
+        var rect = (RectTransform)panel.transform;
         rect.anchorMin = new Vector2(0f, 1f);
         rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(24f, -120f);
+        rect.anchoredPosition = new Vector2(24f, -24f);
         rect.sizeDelta = new Vector2(430f, 104f);
 
-        var image = panelGo.GetComponent<Image>();
-        image.color = new Color(0f, 0f, 0f, 0.45f);
+        var image = panel.GetComponent<Image>();
+        image.color = new Color(0f, 0f, 0f, 0.5f);
         image.raycastTarget = false;
 
-        _title = CreateText(panelGo.transform, "QuestTitle", 20, new Vector2(12f, -10f), 32f);
-        _line = CreateText(panelGo.transform, "QuestLine", 17, new Vector2(12f, -46f), 50f);
-
+        _title = CreateText(panel.transform, "QuestTitle", 22, new Vector2(14f, -10f), 34f);
+        _line = CreateText(panel.transform, "QuestLine", 18, new Vector2(14f, -48f), 46f);
         _line.horizontalOverflow = HorizontalWrapMode.Wrap;
-        _line.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
     private static Text CreateText(Transform parent, string name, int size, Vector2 position, float height)
@@ -122,7 +93,7 @@ public sealed class QuestTracker : MonoBehaviour
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = position;
-        rect.sizeDelta = new Vector2(-24f, height);
+        rect.sizeDelta = new Vector2(-28f, height);
 
         var text = go.GetComponent<Text>();
         text.font = Font.CreateDynamicFontFromOSFont("Microsoft YaHei", size);
@@ -137,30 +108,16 @@ public sealed class QuestTracker : MonoBehaviour
 
     private void Refresh()
     {
+        if (_title == null || _line == null) return;
+
         var line = QuestSystem.TrackedText(out var title, out var brief);
         bool hasQuest = !string.IsNullOrEmpty(line);
 
-        if (_title != null)
-        {
-            _title.text = hasQuest ? title : "暂无任务";
-            _title.color = hasQuest
-                ? new Color(1f, 0.96f, 0.85f, 1f)
-                : new Color(0.75f, 0.75f, 0.78f, 0.8f);
-        }
+        _title.text = hasQuest ? title : "暂无任务";
+        _title.color = hasQuest
+            ? new Color(1f, 0.96f, 0.85f, 1f)
+            : new Color(0.72f, 0.74f, 0.78f, 0.95f);
 
-        if (_line != null) _line.text = hasQuest ? brief : QuestSystem.HintText();
-    }
-
-    private static Transform FindDeep(Transform root, string nodeName)
-    {
-        if (root.name == nodeName) return root;
-
-        for (int i = 0; i < root.childCount; i++)
-        {
-            var found = FindDeep(root.GetChild(i), nodeName);
-            if (found != null) return found;
-        }
-
-        return null;
+        _line.text = hasQuest ? brief : QuestSystem.HintText();
     }
 }

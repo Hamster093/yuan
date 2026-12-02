@@ -33,6 +33,59 @@ public static class WorldInteractableSetupMenu
     public static void CreateMechanism() => Create("Mechanism", typeof(Mechanism), "IdleVisual", "ActivatedVisual",
         new Color(0.4f, 0.6f, 0.9f), null, 1f, 0f);
 
+    [MenuItem("Tools/世界/放置测试交互物/农场地块", false, 113)]
+    public static void CreateFarmPlot()
+    {
+        if (EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("农场", "请先退出 Play 模式", "好");
+            return;
+        }
+
+        int index = 1;
+        while (GameObject.Find($"FarmPlot_{index:00}") != null) index++;
+
+        var root = new GameObject($"FarmPlot_{index:00}");
+        Undo.RegisterCreatedObjectUndo(root, "放置农场地块");
+
+        var trigger = root.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.size = new Vector3(5f, 3f, 5f);
+        trigger.center = new Vector3(0f, 1.5f, 0f);
+
+        // 土色正方形地块：Cube 缩放 Y = 0.1
+        var soil = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        soil.name = "Soil";
+        soil.transform.SetParent(root.transform, false);
+        soil.transform.localScale = new Vector3(5f, 0.1f, 5f);
+        soil.transform.localPosition = new Vector3(0f, 0.05f, 0f);
+
+        var soilCollider = soil.GetComponent<Collider>();
+        if (soilCollider != null) Object.DestroyImmediate(soilCollider);
+
+        var renderer = soil.GetComponent<Renderer>();
+        if (renderer != null) renderer.sharedMaterial.color = new Color(0.42f, 0.29f, 0.18f);
+
+        var plot = root.AddComponent<FarmPlot>();
+
+        var flower = AssetDatabase.LoadAssetAtPath<GameObject>(GatherModelPath);
+        if (flower != null)
+        {
+            var so = new SerializedObject(plot);
+            so.FindProperty("flowerPrefab").objectReferenceValue = flower;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        else
+        {
+            Debug.LogWarning($"[WORLD] 没找到甜甜花模型 {GatherModelPath}，记得手动拖到 FarmPlot 上");
+        }
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        Selection.activeGameObject = root;
+
+        Debug.Log($"[WORLD] 已放置 {root.name}（FarmPlot，5×0.1×5 土色地块）。改生长时间/收获金币在组件面板上。");
+    }
+
     static void Create(string baseName, System.Type componentType, string idleChild, string activeChild,
         Color color, string modelPath, float modelScale, float offsetY)
     {

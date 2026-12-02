@@ -100,6 +100,9 @@ public abstract class InteractableBase : MonoBehaviour
         return best;
     }
 
+    /// <summary>提示里用的名字；子类可以覆盖成动态文案（例如"播种 / 收获"）。</summary>
+    protected virtual string PromptLabel => DisplayName;
+
     /// <summary>
     /// 拼提示文字。不用 string.Format：格式串里带 { } 或没写 {0} 时它会抛 FormatException。
     /// </summary>
@@ -107,10 +110,10 @@ public abstract class InteractableBase : MonoBehaviour
     {
         string format = string.IsNullOrEmpty(promptFormat) ? "[F] {0}" : promptFormat;
 
-        if (format.Contains("{0}")) return format.Replace("{0}", DisplayName);
+        if (format.Contains("{0}")) return format.Replace("{0}", PromptLabel);
 
         // 没写占位符就把名字接在后面，保证玩家知道自己在跟什么交互
-        return $"{format} {DisplayName}";
+        return $"{format} {PromptLabel}";
     }
 
     private void OnTriggerExit(Collider other)

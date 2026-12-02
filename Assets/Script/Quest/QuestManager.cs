@@ -13,14 +13,14 @@ public sealed class QuestProgress
     /// <summary>目标已完成、但还没回 NPC 交付。</summary>
     public bool readyToTurnIn;
 
+    /// <summary>当前正在推进的目标下标（目标按顺序执行）。</summary>
+    public int currentObjective;
+
     public List<int> progress = new List<int>();
 }
 
 /// <summary>
-/// 任务系统核心：持有任务表，订阅 QuestEvents，推进进度，完成时发奖。
-///
-/// 放在场景里任意物体上即可（或用菜单 Tools/任务/生成示例任务 一并创建）。
-/// 未来新系统（钓鱼/种植/抽卡）只需要调 QuestEvents.Report，别的都不用动。
+/// 任务系统核心：持有任务表，订阅 QuestEvents，按顺序推进目标，全部达成后等待 NPC 交付。
 /// </summary>
 public sealed class QuestManager : MonoBehaviour
 {
@@ -35,7 +35,7 @@ public sealed class QuestManager : MonoBehaviour
     /// <summary>任何一个任务的进度/状态变化时触发（HUD 用）。</summary>
     public event Action Changed;
 
-    /// <summary>有任务刚完成（发奖后触发）。</summary>
+    /// <summary>有任务刚交付完成（发奖后触发）。</summary>
     public event Action<QuestData> QuestCompleted;
 
     private readonly Dictionary<string, QuestData> _byId = new Dictionary<string, QuestData>();
@@ -98,6 +98,12 @@ public sealed class QuestManager : MonoBehaviour
         return progress != null && progress.completed;
     }
 
+    public bool IsReadyToTurnIn(string questId)
+    {
+        var progress = GetProgress(questId);
+        return progress != null && progress.readyToTurnIn;
+    }
+
     /// <summary>接取任务；前置没完成或已接过会失败。</summary>
     public bool Accept(string questId)
     {
@@ -107,8 +113,7 @@ public sealed class QuestManager : MonoBehaviour
             return false;
         }
 
-        if (IsCompleted(questId)) return false;
-        if (IsAccepted(questId)) return false;
+        if (IsCompleted(questId) || IsAccepted(questId)) return false;
 
         var prerequisite = quest.PrerequisiteQuestId;
         if (!string.IsNullOrEmpty(prerequisite) && !IsCompleted(prerequisite))
@@ -119,21 +124,23 @@ public sealed class QuestManager : MonoBehaviour
 
         var progress = GetOrCreate(questId);
         progress.accepted = true;
+        progress.completed = false;
+        progress.readyToTurnIn = false;
+        progress.currentObjective = 0;
         progress.progress.Clear();
 
         for (int i = 0; i < quest.Objectives.Count; i++) progress.progress.Add(0);
 
-        if (debugLogs) Debug.Log($"[QUEST] 接取：{quest.Title}");
+        if (debugLogs) Debug.Log($"[QUEST] 接取：{quest.Title}（共 {quest.Objectives.Count} 个目标）");
         Changed?.Invoke();
 
         return true;
     }
 
-    /// <summary>可以直接推进某个任务（调试用，也方便脚本化演示）。</summary>
+    /// <summary>调试用：直接给当前目标加进度。</summary>
     public void AddProgress(string questId, int objectiveIndex, int amount)
     {
-        var quest = _byId.TryGetValue(questId, out var value) ? value : null;
-        if (quest == null) return;
+        if (!_byId.TryGetValue(questId, out var quest)) return;
 
         var progress = GetOrCreate(questId);
         EnsureSlots(quest, progress);
@@ -143,76 +150,11 @@ public sealed class QuestManager : MonoBehaviour
         int required = quest.Objectives[objectiveIndex].required;
         progress.progress[objectiveIndex] = Mathf.Min(required, progress.progress[objectiveIndex] + amount);
 
-        CheckComplete(quest, progress);
+        Advance(quest, progress);
         Changed?.Invoke();
     }
 
-    // ---------------------------------------------------------------- 事件来源
-
-    private void OnEnemyDied(EnemyHealth enemy)
-    {
-        // 敌人没有配置 id 时用物体名兜底
-        QuestEvents.Report(QuestEventType.Kill, enemy != null ? enemy.name : null);
-    }
-
-    private void OnAnchorUnlocked()
-    {
-        QuestEvents.Report(QuestEventType.UnlockAnchor);
-    }
-
-    private void OnQuestEvent(QuestEvents.Notice notice)
-    {
-        foreach (var pair in _progress)
-        {
-            if (!pair.Value.accepted || pair.Value.completed) continue;
-
-            var quest = _byId.TryGetValue(pair.Key, out var data) ? data : null;
-            if (quest == null) continue;
-
-            EnsureSlots(quest, pair.Value);
-
-            bool touched = false;
-
-            for (int i = 0; i < quest.Objectives.Count; i++)
-            {
-                var objective = quest.Objectives[i];
-                if (!objective.Matches(notice.Type, notice.TargetId)) continue;
-                if (pair.Value.progress[i] >= objective.required) continue;
-
-                pair.Value.progress[i] = Mathf.Min(objective.required, pair.Value.progress[i] + notice.Amount);
-                touched = true;
-
-                if (debugLogs)
-                {
-                    Debug.Log($"[QUEST] {quest.Title}：{i} → {pair.Value.progress[i]}/{objective.required}");
-                }
-            }
-
-            if (!touched) continue;
-
-            CheckComplete(quest, pair.Value);
-            Changed?.Invoke();
-        }
-    }
-
-    private void CheckComplete(QuestData quest, QuestProgress progress)
-    {
-        if (progress.completed || progress.readyToTurnIn) return;
-
-        for (int i = 0; i < quest.Objectives.Count; i++)
-        {
-            if (progress.progress[i] < quest.Objectives[i].required) return;
-        }
-
-        // 目标完成 ≠ 任务完成：等玩家回 NPC 交付才发奖
-        progress.readyToTurnIn = true;
-
-        if (debugLogs) Debug.Log($"[QUEST] 目标完成，待交付：{quest.Title}");
-
-        Changed?.Invoke();
-    }
-
-    /// <summary>回 NPC 交付：发奖并标记任务完成。</summary>
+    /// <summary>回 NPC 交付：发奖并标记完成。</summary>
     public bool TurnIn(string questId)
     {
         if (!_byId.TryGetValue(questId, out var quest)) return false;
@@ -238,10 +180,76 @@ public sealed class QuestManager : MonoBehaviour
         return true;
     }
 
-    public bool IsReadyToTurnIn(string questId)
+    // ---------------------------------------------------------------- 事件来源
+
+    private void OnEnemyDied(EnemyHealth enemy)
     {
-        var progress = GetProgress(questId);
-        return progress != null && progress.readyToTurnIn;
+        QuestEvents.Report(QuestEventType.Kill, enemy != null ? enemy.name : null);
+    }
+
+    private void OnAnchorUnlocked()
+    {
+        QuestEvents.Report(QuestEventType.UnlockAnchor);
+    }
+
+    private void OnQuestEvent(QuestEvents.Notice notice)
+    {
+        foreach (var pair in _progress)
+        {
+            if (!pair.Value.accepted || pair.Value.completed || pair.Value.readyToTurnIn) continue;
+
+            var quest = _byId.TryGetValue(pair.Key, out var data) ? data : null;
+            if (quest == null) continue;
+            if (quest.Objectives.Count == 0) continue;
+
+            EnsureSlots(quest, pair.Value);
+
+            int index = Mathf.Clamp(pair.Value.currentObjective, 0, quest.Objectives.Count - 1);
+            var objective = quest.Objectives[index];
+
+            if (!objective.Matches(notice.Type, notice.TargetId)) continue;
+            if (pair.Value.progress[index] >= objective.required) continue;
+
+            pair.Value.progress[index] = Mathf.Min(objective.required, pair.Value.progress[index] + notice.Amount);
+            bool advanced = Advance(quest, pair.Value);
+
+            if (debugLogs)
+            {
+                Debug.Log($"[QUEST] {quest.Title} 目标{index + 1}：{pair.Value.progress[index]}/{objective.required}"
+                          + (advanced ? "（本目标完成）" : string.Empty));
+            }
+
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>当前目标达标就往后推，直到遇到未完成目标或全部完成。</summary>
+    private bool Advance(QuestData quest, QuestProgress progress)
+    {
+        bool moved = false;
+
+        while (progress.currentObjective < quest.Objectives.Count)
+        {
+            int index = progress.currentObjective;
+            int required = quest.Objectives[index].required;
+
+            if (index < progress.progress.Count && progress.progress[index] >= required)
+            {
+                progress.currentObjective++;
+                moved = true;
+                continue;
+            }
+
+            break;
+        }
+
+        if (progress.currentObjective >= quest.Objectives.Count && !progress.readyToTurnIn)
+        {
+            progress.readyToTurnIn = true;
+            if (debugLogs) Debug.Log($"[QUEST] 目标全部完成，待交付：{quest.Title}");
+        }
+
+        return moved;
     }
 
     // ---------------------------------------------------------------- 工具
@@ -261,7 +269,7 @@ public sealed class QuestManager : MonoBehaviour
         while (progress.progress.Count < quest.Objectives.Count) progress.progress.Add(0);
     }
 
-    /// <summary>当前正在追踪的任务（HUD 用）：取第一条未完成的已接任务。</summary>
+    /// <summary>HUD 用：取第一条已接未完成的任务。</summary>
     public QuestData TrackedQuest()
     {
         foreach (var quest in quests)
@@ -277,11 +285,21 @@ public sealed class QuestManager : MonoBehaviour
         return null;
     }
 
-    /// <summary>
-    /// HUD 追踪条需要的两段文字：
-    ///   title = 任务名
-    ///   line  = 简报，多目标用「，」拼起来，例如「采集 ×5 3/5，开启宝箱 ×2 0/2」
-    /// </summary>
+    /// <summary>当前追踪目标（给方向指示器找目标物体用）。</summary>
+    public QuestObjective TrackedObjective(out QuestData quest)
+    {
+        quest = TrackedQuest();
+        if (quest == null || quest.Objectives.Count == 0) return null;
+
+        var progress = GetProgress(quest.QuestId);
+        if (progress == null) return quest.Objectives[0];
+
+        int index = Mathf.Clamp(progress.currentObjective, 0, quest.Objectives.Count - 1);
+
+        return quest.Objectives[index];
+    }
+
+    /// <summary>HUD 追踪条文字：任务名 + 当前目标进度。</summary>
     public string TrackedProgressText(out string title, out string line)
     {
         title = string.Empty;
@@ -299,21 +317,22 @@ public sealed class QuestManager : MonoBehaviour
             return line;
         }
 
-        var parts = new List<string>();
-
-        for (int i = 0; i < quest.Objectives.Count; i++)
+        if (quest.Objectives.Count == 0)
         {
-            var objective = quest.Objectives[i];
-            int current = progress != null && progress.progress.Count > i ? progress.progress[i] : 0;
-
-            string label = string.IsNullOrEmpty(objective.note)
-                ? QuestData.TypeName(objective.type)
-                : objective.note;
-
-            parts.Add($"{label} {current}/{objective.required}");
+            line = quest.Description;
+            return line;
         }
 
-        line = string.Join("，", parts);
+        int index = progress != null
+            ? Mathf.Clamp(progress.currentObjective, 0, quest.Objectives.Count - 1)
+            : 0;
+
+        var objective = quest.Objectives[index];
+        int current = progress != null && progress.progress.Count > index ? progress.progress[index] : 0;
+
+        string label = string.IsNullOrEmpty(objective.note) ? QuestData.TypeName(objective.type) : objective.note;
+
+        line = $"{label} {current}/{objective.required}（{index + 1}/{quest.Objectives.Count}）";
 
         return line;
     }
@@ -332,6 +351,7 @@ public sealed class QuestManager : MonoBehaviour
                 accepted = pair.Value.accepted,
                 completed = pair.Value.completed,
                 readyToTurnIn = pair.Value.readyToTurnIn,
+                currentObjective = pair.Value.currentObjective,
                 progress = new List<int>(pair.Value.progress),
             });
         }
@@ -355,6 +375,7 @@ public sealed class QuestManager : MonoBehaviour
                     accepted = entry.accepted,
                     completed = entry.completed,
                     readyToTurnIn = entry.readyToTurnIn,
+                    currentObjective = entry.currentObjective,
                     progress = entry.progress != null ? new List<int>(entry.progress) : new List<int>(),
                 };
             }

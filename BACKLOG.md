@@ -195,3 +195,20 @@ git 不跟踪空目录，克隆下来只有一个孤立的 `.meta`，Unity 会�
 - 树脂/体力
 - 副本结算只给金币
 - 元素反应、圣遗物、命途、攀爬/滑翔/游泳、钓鱼、料理
+
+### 大剑素材（已导入，未提交 git）
+- 来源：C:\Users\15815\Desktop\网络游戏资料\Powerful Sword Pack(Great Sword Katana) v2.1.3.unitypackage
+- 导入位置：Assets/Grruzam Powerful Sword Animation(Great Sword, Katana)/
+  - Animation/M_Big_Sword/：451 个 FBX 动画（Humanoid，animationType=3）+ Controller_M_Big_Sword.controller
+  - Modeling/：基础模型、T-Pose、大剑/太刀武器 FBX、Avatar Mask
+  - Prefebs/：大剑/无武器/太刀预制体
+- 体积约 889 MB，**已加入 .gitignore，不进仓库**
+- 已跳过：M_Katana_Blade 的 557 个条目（与项目现有太刀素材重复）
+
+### 角色切换（下一步实现，待用户提供素材）
+- 新角色：新模型 + 新武器（大剑）+ 新动作模组
+- 切换时保留位置/朝向，只替换视觉与属性
+- CharacterRoster：已拥有角色列表；未拥有不能切
+- CharacterData 是否复用待定（用户会确认）
+- 抽卡产出改为角色；立绘由用户提供
+- HUD 数字键 1/2/3 切换 + 屏幕提示

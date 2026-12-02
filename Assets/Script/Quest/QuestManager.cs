@@ -60,6 +60,8 @@ public sealed class QuestManager : MonoBehaviour
         QuestEvents.Occurred += OnQuestEvent;
         CombatEvents.EnemyDied += OnEnemyDied;
         AnchorRegistry.UnlockChanged += OnAnchorUnlocked;
+
+        Debug.Log($"[QUEST] 订阅击杀事件（{name}，场景 {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}）");
     }
 
     private void OnDisable()
@@ -67,6 +69,23 @@ public sealed class QuestManager : MonoBehaviour
         QuestEvents.Occurred -= OnQuestEvent;
         CombatEvents.EnemyDied -= OnEnemyDied;
         AnchorRegistry.UnlockChanged -= OnAnchorUnlocked;
+    }
+
+    /// <summary>
+    /// 把另一个场景里的任务表合并进来（新场景加载时用），保证只有一份进度。
+    /// </summary>
+    public void AbsorbFrom(QuestManager other)
+    {
+        if (other == null || other == this) return;
+
+        foreach (var quest in other.quests)
+        {
+            if (quest == null) continue;
+
+            RegisterQuest(quest);
+        }
+
+        Debug.Log($"[QUEST] 已合并另一个场景的任务表，共 {quests.Count} 条");
     }
 
     private void Start()

@@ -75,16 +75,25 @@ public static class GameBootstrap
         _warehouse = WorldState.FindInventory("WarehouseInventory");
         _quests = Object.FindObjectOfType<QuestManager>(true);
 
-        // 任务系统要跨场景（在副本里击杀也要计入任务），所以让它常驻；
-        // 新场景里如果又有一个，就销毁新的、保留常驻那个，避免双份任务状态。
+        // 任务系统跨场景：保留第一份并让它常驻，新场景的任务表合并进来后再销毁新的。
         if (_persistentQuests == null)
         {
             _persistentQuests = _quests;
 
-            if (_persistentQuests != null) Object.DontDestroyOnLoad(_persistentQuests.gameObject);
+            if (_persistentQuests != null)
+            {
+                Object.DontDestroyOnLoad(_persistentQuests.gameObject);
+                Debug.Log($"[BOOT] 任务系统设为常驻：{_persistentQuests.name}");
+            }
+            else
+            {
+                Debug.LogWarning("[BOOT] 当前场景没有 QuestManager，副本里的击杀不会计入任务");
+            }
         }
         else if (_quests != null && _quests != _persistentQuests)
         {
+            Debug.Log($"[BOOT] 新场景自带 QuestManager（{_quests.name}），任务表合并后销毁它");
+            _persistentQuests.AbsorbFrom(_quests);
             Object.Destroy(_quests.gameObject);
             _quests = _persistentQuests;
         }

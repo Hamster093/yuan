@@ -58,6 +58,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0.1f), Tooltip("Trigger 发出后这么久没被动画消费就自动复位，避免残留影响下一次")]
     private float comboTriggerTimeout = 1f;
 
+    [SerializeField, Tooltip("上挑中按攻击切到 Attack1 用的 Trigger 参数名")]
+    private string upperComboTrigger = "UpperCombo";
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -231,6 +234,16 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _skillComboTriggerAt;
 
+    private int upperComboHash;
+
+    private bool _upperComboUsed;
+
+    private bool _wasInUpperAttack;
+
+    private float _upperComboTriggerAt;
+
+    private static readonly int UpperAttackStateHash = Animator.StringToHash("UpperAttack");
+
     private int skillComboHash;
 
     private bool _dashComboUsed;
@@ -279,6 +292,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         ResolveDashComboTrigger();
         ResolveSkillComboTrigger();
+        ResolveUpperComboTrigger();
         DetectAttackStateCount();
     }
 
@@ -319,6 +333,12 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             if (skillComboHash != 0 && animator != null) animator.ResetTrigger(skillComboHash);
             _skillComboTriggerAt = 0f;
+        }
+
+        if (_upperComboTriggerAt > 0f && Time.time - _upperComboTriggerAt > comboTriggerTimeout)
+        {
+            if (upperComboHash != 0 && animator != null) animator.ResetTrigger(upperComboHash);
+            _upperComboTriggerAt = 0f;
         }
 
         int skillIndex = FindSkillIndex();
@@ -453,7 +473,38 @@ public sealed class PlayerCombat : MonoBehaviour
 
         _wasInDashAttack = inDashAttack;
 
-        bool attacking = attackIndex >= 0 || inDashAttack;
+        // 上挑：按攻击 → 发 UpperCombo，切换时机交给控制器
+        bool inUpperAttack = animator.runtimeAnimatorController != null
+                             && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == UpperAttackStateHash;
+
+        if (inUpperAttack)
+        {
+            if (!_wasInUpperAttack)
+            {
+                _upperComboUsed = false;
+                if (upperComboHash != 0) animator.ResetTrigger(upperComboHash);
+            }
+            else if (!_upperComboUsed
+                     && upperComboHash != 0
+                     && _input != null
+                     && _input.Pending == InputAction.Attack)
+            {
+                _input.TryConsume(InputAction.Attack, out _);
+
+                _upperComboUsed = true;
+                _currentAttack = 0;
+                _comboLockedUntil = 0f;
+
+                animator.SetTrigger(upperComboHash);
+                _upperComboTriggerAt = Time.time;
+
+                Debug.Log($"[COMBAT] 上挑 → Attack1 已发 Trigger（进度 {CurrentStateProgress:0.00}）", this);
+            }
+        }
+
+        _wasInUpperAttack = inUpperAttack;
+
+        bool attacking = attackIndex >= 0 || inDashAttack || inUpperAttack;
         IsAttacking = attacking;
 
         // 攻击期间锁移动（不做提前解锁，避免脚滑）
@@ -916,6 +967,32 @@ public sealed class PlayerCombat : MonoBehaviour
     /// 先按正在播放的 clip 名判断（名字里带 Attack 就拿最后一位数字当段数），
     /// 再退回状态哈希；都对不上时按“不在 Locomotion / 翻滚 / 跳跃”兜底为第 1 段。
     /// </summary>
+    /// <summary>解析上挑接 Attack1 用的 Trigger；没有就置 0（上挑不接连段）。</summary>
+    private void ResolveUpperComboTrigger()
+    {
+        upperComboHash = 0;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        if (animator.parameterCount == 0) return;
+
+        int hash = Animator.StringToHash(upperComboTrigger);
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash != hash) continue;
+            if (parameter.type != AnimatorControllerParameterType.Trigger) break;
+
+            upperComboHash = hash;
+            return;
+        }
+
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Trigger「{upperComboTrigger}」，"
+                      + "上挑不接连段。", this);
+        }
+    }
+
     /// <summary>解析技能接 Attack1 用的 Trigger；没有就置 0（回退到 CrossFade 路径）。</summary>
     private void ResolveSkillComboTrigger()
     {

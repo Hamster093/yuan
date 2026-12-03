@@ -46,6 +46,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("混合树 Speed 大于这个值时，起手攻击改为冲刺攻击")]
     private float dashAttackSpeedThreshold = 5f;
 
+    [SerializeField, Tooltip("冲刺攻击是独立动作：播完不接连段，需要重新按键")]
+    private bool dashAttackIsStandalone = true;
+
+    [SerializeField, Range(0f, 1f), Tooltip("攻击播到多少进度后提前解锁移动（0 = 不提前解锁）")]
+    private float movementUnlockAt = 0.75f;
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -209,6 +215,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
+    private static readonly int DashAttackStateHash = Animator.StringToHash("DashAttack");
+
+    private float _comboLockedUntil;
+
     private int[] _attackStateHashes;
 
     /// <summary>当前是否处于任意一段攻击中，供特效层读取。</summary>
@@ -325,14 +335,33 @@ public sealed class PlayerCombat : MonoBehaviour
 
         player.ActionsBlocked = false;
 
-        TryUseBufferedSkill(attackIndex);
-        TryUseBufferedAttack(attackIndex);
+        bool inDashAttack = animator != null
+                            && animator.runtimeAnimatorController != null
+                            && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackStateHash;
 
-        bool attacking = attackIndex >= 0;
+        // 冲刺攻击独立：进入时清掉连段索引与输入缓冲，播完必须重新按键，避免直接接第二段
+        if (inDashAttack && dashAttackIsStandalone)
+        {
+            _currentAttack = -1;
+            _comboLockedUntil = Time.time + 0.12f;
+
+            if (_input != null) _input.Clear();
+        }
+        else
+        {
+            TryUseBufferedSkill(attackIndex);
+            TryUseBufferedAttack(attackIndex);
+        }
+
+        bool attacking = attackIndex >= 0 || inDashAttack;
         IsAttacking = attacking;
 
-        player.MovementLocked = attacking;
-        player.UseRootMotion = attacking; // 攻击期间交给根运动，其余时间由代码位移
+        // 收招后段提前解锁移动：动作还没播完，但玩家已经能走
+        bool canMove = !attacking
+                       || (movementUnlockAt > 0f && CurrentStateProgress >= movementUnlockAt);
+
+        player.MovementLocked = !canMove;
+        player.UseRootMotion = attacking && !canMove; // 提前解锁后不再吃根运动，避免和玩家位移打架
 
         ApplyAttackMotion(attackIndex);
 
@@ -380,6 +409,13 @@ public sealed class PlayerCombat : MonoBehaviour
     private void TryUseBufferedAttack(int attackIndex)
     {
         if (_input == null || _input.Pending != InputAction.Attack) return;
+
+        // 冲刺攻击刚结束的一小段时间内不接连段，必须重新按键
+        if (Time.time < _comboLockedUntil)
+        {
+            _input.Clear();
+            return;
+        }
 
         if (attackIndex < 0)
         {

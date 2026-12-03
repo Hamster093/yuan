@@ -24,6 +24,9 @@ public sealed class PlayerCharacterView : MonoBehaviour
     [SerializeField, Tooltip("Player 里原本的模型（如 QianXiao），切到其它角色时会被隐藏")]
     private Transform defaultModel;
 
+    [SerializeField, Tooltip("上面那个模型对应的角色 id，切回它时直接复用，不再实例化副本")]
+    private string defaultCharacterId = "character_qianxiao";
+
     private readonly Dictionary<string, GameObject> _instances = new Dictionary<string, GameObject>();
 
     private void Awake()
@@ -116,6 +119,33 @@ public sealed class PlayerCharacterView : MonoBehaviour
         if (character == null) return;
 
         if (stats != null && character.Stats != null) stats.SetData(character.Stats);
+
+        // 默认角色直接用 Player 里现成的模型，不实例化副本，
+        // 否则原模型的 Animator 会被隐藏，Player 拿到禁用状态的 Animator（参数为 0）。
+        if (defaultModel != null && character.CharacterId == defaultCharacterId)
+        {
+            defaultModel.gameObject.SetActive(true);
+
+            foreach (var pair in _instances)
+            {
+                if (pair.Value != null) pair.Value.SetActive(false);
+            }
+
+            var defaultAnimator = defaultModel.GetComponentInChildren<Animator>(true);
+
+            if (defaultAnimator != null)
+            {
+                animator = defaultAnimator;
+
+                if (character.Controller != null)
+                {
+                    defaultAnimator.runtimeAnimatorController = character.Controller;
+                }
+            }
+
+            Debug.Log($"[CHARACTER] 切回默认角色 {character.DisplayName}（复用 Player 自带模型）");
+            return;
+        }
 
         if (character.ModelPrefab == null)
         {

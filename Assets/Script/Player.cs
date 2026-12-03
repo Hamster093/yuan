@@ -201,11 +201,23 @@ public sealed class Player : NetworkBehaviour
         ResolveGroundedParameter();
         ResolveDodgeParameter();
 
+        // Animator 可能刚被换模型脚本启停过，参数要等它激活后才有；
+        // 这里给 3 秒重试窗口，避免 Awake 时读到 0 个参数就永久停掉动画同步。
+        _animatorRetryUntil = Time.time + 3f;
+
         // 光标由 CursorManager 统一管理（按住 Alt 释放），玩家不再抢占
     }
 
+    private float _animatorRetryUntil;
+
     private void Update()
     {
+        // 参数为 0 时（模型刚被激活/切换）重试解析，最多 3 秒
+        if (animator != null && animator.parameterCount == 0 && Time.time < _animatorRetryUntil)
+        {
+            ResolveAnimator();
+        }
+
         // 输入与位移只属于本机玩家；远端实例交给 NetworkTransform 摆位置
         if (IsLocallyControlled) Simulate();
 

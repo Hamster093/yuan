@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 武器碰撞体伤害：挂在"大剑"物体上（该物体需要 Rigidbody + 一个 isTrigger 的 Collider）。
+///
+/// 由动画事件通过 WeaponHitboxProxy 调用 EnableHitbox / DisableHitbox 开关命中窗口：
+///   挥砍到命中帧 → 开 → 碰到敌人扣血（每次挥砍每个目标只算一次）→ 收招帧关
+///
+/// 相比扇形 Overlap 检测，优点：命中位置就是武器真实位置，能打到高低差、背后的目标。
+/// </summary>
+[RequireComponent(typeof(Collider))]
+public sealed class WeaponHitbox : MonoBehaviour
+{
+    [SerializeField, Tooltip("每次命中造成的基础伤害；动画事件里传参会覆盖它")]
+    private int damage = 20;
+
+    [SerializeField, Tooltip("可命中层")]
+    private LayerMask targetMask = ~0;
+
+    [SerializeField, Tooltip("命中时按这个倍率乘玩家攻击力（0 = 只用基础伤害）")]
+    private float attackScale = 1f;
+
+    private Collider _collider;
+    private Rigidbody _rigidbody;
+    private readonly HashSet<Collider> _hitThisSwing = new HashSet<Collider>();
+
+    private Transform _owner;
+    private Vector3 _lastPosition;
+    private Vector3 _swingDirection;
+
+    public bool IsOpen { get; private set; }
+
+    private void Awake()
+    {
+        _collider = GetComponent<Collider>();
+        _collider.isTrigger = true;
+
+        _rigidbody = GetComponent<Rigidbody>();
+
+        if (_rigidbody == null)
+        {
+            _rigidbody = gameObject.AddComponent<Rigidbody>();
+        }
+
+        _rigidbody.isKinematic = true;
+        _rigidbody.useGravity = false;
+
+        // 没开窗口时不参与检测
+        _collider.enabled = false;
+
+        _owner = transform.root;
+        _lastPosition = transform.position;
+    }
+
+    /// <summary>动画事件调用：开命中窗口。clearTargets 为 true 时清空本次已命中列表。</summary>
+    public void EnableHitbox(float eventDamage = -1f)
+    {
+        if (eventDamage >= 0f) damage = Mathf.RoundToInt(eventDamage);
+
+        IsOpen = true;
+        _hitThisSwing.Clear();
+        _collider.enabled = true;
+        _lastPosition = transform.position;
+    }
+
+    public void DisableHitbox()
+    {
+        IsOpen = false;
+        _collider.enabled = false;
+    }
+
+    private void FixedUpdate()
+    {
+        if (!IsOpen) return;
+
+        // 用武器位移方向作为击退方向，比角色朝向更真实
+        Vector3 delta = transform.position - _lastPosition;
+        _lastPosition = transform.position;
+
+        if (delta.sqrMagnitude > 0.000001f) _swingDirection = delta.normalized;
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (!IsOpen) return;
+        if (other == null) return;
+        if (((1 << other.gameObject.layer) & targetMask) == 0) return;
+        if (_hitThisSwing.Contains(other)) return;
+
+        var target = other.GetComponentInParent<IDamageable>();
+
+        if (target == null) return;
+
+        _hitThisSwing.Add(other);
+
+        Vector3 direction = _swingDirection.sqrMagnitude > 0.0001f
+            ? _swingDirection
+            : (_owner != null ? _owner.forward : transform.forward);
+
+        int amount = damage;
+
+        if (attackScale > 0f)
+        {
+            var stats = _owner != null ? _owner.GetComponentInChildren<PlayerStats>() : null;
+
+            if (stats != null) amount = Mathf.RoundToInt(amount * stats.Attack / 100f);
+        }
+
+        target.TakeDamage(amount, transform.position, direction);
+
+        Debug.Log($"[WEAPON] 命中 {other.name}，伤害 {amount}", other);
+    }
+}

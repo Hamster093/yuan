@@ -451,6 +451,26 @@ public sealed class Player : NetworkBehaviour
             return;
         }
 
+        var controller = animator.runtimeAnimatorController;
+
+        Debug.Log($"[ANIM] 使用 Animator @ {animator.transform.name}："
+                  + $"controller={(controller != null ? controller.name : "空")}，"
+                  + $"参数数={animator.parameterCount}，"
+                  + $"avatar={(animator.avatar != null ? animator.avatar.name : "空")}", this);
+
+        // 参数为 0：说明挂的不是千晓/守岸人那两个控制器（常见于空控制器或损坏的资产）
+        if (animator.parameterCount == 0)
+        {
+            var fallback = CharacterRoster.Current;
+
+            if (fallback != null && fallback.Controller != null)
+            {
+                animator.runtimeAnimatorController = fallback.Controller;
+                Debug.LogWarning($"[ANIM] 控制器没有参数，已改用 {fallback.DisplayName} 的 "
+                                 + $"{fallback.Controller.name}", this);
+            }
+        }
+
         //animator.applyRootMotion = false; // 位移由 CharacterController 负责，开 root motion 会推两次
 
         _speedHash = Animator.StringToHash(speedParameter);

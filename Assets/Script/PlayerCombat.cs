@@ -49,6 +49,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("冲刺攻击是独立动作：播完不接连段，需要重新按键")]
     private bool dashAttackIsStandalone = true;
 
+    [SerializeField, Tooltip("冲刺攻击中按攻击切到 Attack1 用的 Trigger 参数名")]
+    private string dashComboTrigger = "DashCombo";
+
+    [SerializeField, Range(0f, 1f), Tooltip("冲刺攻击播到多少进度后才允许触发 DashCombo")]
+    private float dashComboFromProgress = 0.35f;
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -216,6 +222,12 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _comboLockedUntil;
 
+    private int dashComboHash;
+
+    private bool _dashComboUsed;
+
+    private bool _wasInDashAttack;
+
     private int[] _attackStateHashes;
 
     /// <summary>当前是否处于任意一段攻击中，供特效层读取。</summary>
@@ -251,6 +263,9 @@ public sealed class PlayerCombat : MonoBehaviour
     {
         if (player == null) player = GetComponent<Player>();
         if (animator == null) animator = GetComponentInChildren<Animator>(true);
+
+        ResolveDashComboTrigger();
+        DetectAttackStateCount();
 
         _meleeAttack = GetComponent<MeleeAttack>();
 
@@ -336,19 +351,41 @@ public sealed class PlayerCombat : MonoBehaviour
                             && animator.runtimeAnimatorController != null
                             && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackStateHash;
 
-        // 冲刺攻击独立：进入时清掉连段索引与输入缓冲，播完必须重新按键，避免直接接第二段
+        // 冲刺攻击独立：进入时清一次输入缓冲，播完默认必须重新按键
         if (inDashAttack && dashAttackIsStandalone)
         {
-            _currentAttack = -1;
-            _comboLockedUntil = Time.time + 0.12f;
+            if (!_wasInDashAttack)
+            {
+                _currentAttack = -1;
+                _comboLockedUntil = Time.time + 0.12f;
+                _dashComboUsed = false;
 
-            if (_input != null) _input.Clear();
+                if (_input != null) _input.Clear();
+            }
+            else if (!_dashComboUsed
+                     && dashComboHash != 0
+                     && CurrentStateProgress >= dashComboFromProgress
+                     && _input != null
+                     && _input.Pending == InputAction.Attack)
+            {
+                // 冲刺攻击途中按攻击 → 用 Trigger 切到 Attack1（过渡由控制器里连线决定）
+                _input.Clear();
+                _dashComboUsed = true;
+                _currentAttack = 0;
+                _comboLockedUntil = 0f;
+
+                animator.SetTrigger(dashComboHash);
+
+                if (debugLogs) Debug.Log("[COMBAT] 冲刺攻击 → Attack1");
+            }
         }
         else
         {
             TryUseBufferedSkill(attackIndex);
             TryUseBufferedAttack(attackIndex);
         }
+
+        _wasInDashAttack = inDashAttack;
 
         bool attacking = attackIndex >= 0 || inDashAttack;
         IsAttacking = attacking;
@@ -813,6 +850,31 @@ public sealed class PlayerCombat : MonoBehaviour
     /// 先按正在播放的 clip 名判断（名字里带 Attack 就拿最后一位数字当段数），
     /// 再退回状态哈希；都对不上时按“不在 Locomotion / 翻滚 / 跳跃”兜底为第 1 段。
     /// </summary>
+    /// <summary>
+    /// 解析冲刺攻击接 Attack1 用的 Trigger；控制器里没有就置 0（功能关闭，不刷屏）。
+    /// </summary>
+    private void ResolveDashComboTrigger()
+    {
+        dashComboHash = 0;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        if (animator.parameterCount == 0) return;
+
+        int hash = Animator.StringToHash(dashComboTrigger);
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash != hash) continue;
+            if (parameter.type != AnimatorControllerParameterType.Trigger) break;
+
+            dashComboHash = hash;
+            return;
+        }
+
+        Debug.LogWarning($"[COMBAT] 控制器里没有 Trigger「{dashComboTrigger}」，"
+                         + "冲刺攻击中按攻击不会切到 Attack1。加一个同名 Trigger 即可。", this);
+    }
+
     /// <summary>
     /// 按控制器里实际存在的 Attack1..N 决定连击段数：
     /// 千晓是 3 段、守岸人可以做 7 段，同一份代码都能跑。

@@ -84,7 +84,7 @@ public sealed class Player : NetworkBehaviour
     private string dodgeParameter = "Dodge";
 
     [SerializeField, Min(0.01f), Tooltip("参数阻尼，避免加减速时动画硬切")]
-    private float animationDamping = 0.1f;
+    private float animationDamping = 0.5f;
 
     private CharacterController _controller;
     private Camera[] _cameraRig;

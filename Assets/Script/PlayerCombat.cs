@@ -58,8 +58,8 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("技能中按攻击切到 Attack1 用的 Trigger 参数名（两个技能共用）")]
     private string skillComboTrigger = "SkillCombo";
 
-    [SerializeField, Range(0f, 1f), Tooltip("技能播到多少进度后才允许触发 SkillCombo")]
-    private float skillComboFromProgress = 0.55f;
+    [SerializeField, Tooltip("每个技能接 Attack1 的进度门槛（对应控制器里的退出时间）：Skill1、Skill2")]
+    private float[] skillComboFromProgress = { 0.6f, 0.83f };
 
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
@@ -326,7 +326,7 @@ public sealed class PlayerCombat : MonoBehaviour
             player.ActionsBlocked = true;
 
             // 优先走 Animator 的 SkillCombo 过渡（过渡曲线在控制器里调好），没有该 Trigger 才回退到 CrossFade
-            if (TrySkillCombo())
+            if (TrySkillCombo(skillIndex + 1))
             {
                 ApplyAttackMotion(-1);
                 return;
@@ -894,11 +894,20 @@ public sealed class PlayerCombat : MonoBehaviour
                          + "技能接攻击会走 CrossFade 回退路径。", this);
     }
 
+    /// <summary>读某个技能接 Attack1 的进度门槛（对应控制器里的退出时间）。</summary>
+    private float GetSkillComboThreshold(int skill)
+    {
+        if (skillComboFromProgress == null || skillComboFromProgress.Length == 0) return 0.6f;
+
+        int index = Mathf.Clamp(skill - 1, 0, skillComboFromProgress.Length - 1);
+
+        return skillComboFromProgress[index];
+    }
     /// <summary>技能中按攻击 → 触发 SkillCombo 切 Attack1。返回 true 表示已处理。</summary>
-    private bool TrySkillCombo()
+    private bool TrySkillCombo(int skill)
     {
         if (_input == null || _input.Pending != InputAction.Attack) return false;
-        if (CurrentStateProgress < skillComboFromProgress) return false;
+        if (CurrentStateProgress < GetSkillComboThreshold(skill)) return false;
 
         if (skillComboHash == 0 && animator != null && animator.parameterCount > 0)
         {

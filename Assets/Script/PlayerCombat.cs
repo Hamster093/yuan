@@ -573,6 +573,13 @@ public sealed class PlayerCombat : MonoBehaviour
     {
         if (_input == null || _input.Pending != InputAction.Attack) return;
 
+        // 正在过渡中：丢掉这次输入，等混合结束再接受下一段，避免反复重播同一段
+        if (animator != null && animator.IsInTransition(0))
+        {
+            _input.Clear();
+            return;
+        }
+
         // 冲刺攻击刚结束的一小段时间内不接连段，必须重新按键
         if (Time.time < _comboLockedUntil)
         {

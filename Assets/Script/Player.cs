@@ -392,6 +392,27 @@ public sealed class Player : NetworkBehaviour
         _jumpHash = 0;
     }
 
+    [Header("Dash Attack")]
+    [SerializeField, Min(0f), Tooltip("冲刺攻击结束后恢复的速度（用于让混合树直接从奔跑开始）")]
+    private float dashAttackReturnSpeed = 7f;
+
+    /// <summary>
+    /// 冲刺攻击结束时调用：按当前输入方向把速度直接拉到 dashAttackReturnSpeed，
+    /// 并立刻写回 Animator 的 Speed（绕过阻尼），混合树不会从 Idle 重新加速。
+    /// </summary>
+    public void ApplyDashAttackMomentum()
+    {
+        Vector3 wish = ReadWishDirection();
+
+        if (wish.sqrMagnitude < 0.0001f) return;
+
+        _horizontalVelocity = wish.normalized * dashAttackReturnSpeed;
+
+        if (animator != null && _speedHash != 0)
+        {
+            animator.SetFloat(_speedHash, dashAttackReturnSpeed);
+        }
+    }
     /// <summary>解析接地 Bool；没有就置 0，让 Jump 状态只靠 Exit Time 退出。</summary>
     private void ResolveGroundedParameter()
     {

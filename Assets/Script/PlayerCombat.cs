@@ -345,7 +345,22 @@ public sealed class PlayerCombat : MonoBehaviour
         bool inSkill = skillIndex >= 0;
         CurrentSkill = inSkill ? skillIndex + 1 : 0;
 
-        int attackIndex = FindAttackIndex();
+        // 过渡期间 Animator 报的还是旧状态，不能拿来判断连段：
+        // 否则会把"正在切 Attack1"误判成"没在攻击"，再点一下就从头重播。
+        bool inTransition = animator.IsInTransition(0);
+
+        int attackIndex;
+
+        if (inTransition && _currentAttack >= 0)
+        {
+            attackIndex = _currentAttack;
+        }
+        else
+        {
+            attackIndex = FindAttackIndex();
+
+            if (attackIndex < 0) _currentAttack = -1;
+        }
 
         // 先记录按键，统一进缓冲
         if (_input != null)

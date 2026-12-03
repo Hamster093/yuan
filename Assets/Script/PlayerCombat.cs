@@ -61,6 +61,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("每个技能接 Attack1 的进度门槛（对应控制器里的退出时间）：Skill1、Skill2")]
     private float[] skillComboFromProgress = { 0.6f, 0.83f };
 
+    [SerializeField, Min(0f), Tooltip("预输入窗口：技能/冲刺攻击中按早了的攻击会存这么久，进度到了自动触发")]
+    private float comboInputBuffer = 0.5f;
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -228,6 +231,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _comboLockedUntil;
 
+    private float _skillComboRequestAt = float.NegativeInfinity;
+
+    private float _dashComboRequestAt = float.NegativeInfinity;
+
     private int dashComboHash;
 
     private int skillComboHash;
@@ -335,19 +342,24 @@ public sealed class PlayerCombat : MonoBehaviour
             player.UseRootMotion = true;
             player.ActionsBlocked = true;
 
-            // 优先走 Animator 的 SkillCombo 过渡（过渡曲线在控制器里调好），没有该 Trigger 才回退到 CrossFade
-            if (TrySkillCombo(skillIndex + 1))
-            {
-                ApplyAttackMotion(-1);
-                return;
-            }
-
-            if (_input != null &&
-                _input.Pending == InputAction.Attack &&
-                CurrentStateProgress >= GetAttackFromSkillThreshold(skillIndex + 1))
+            // 预输入：技能中按攻击先存起来，进度到了再发 Trigger（避免按早了被丢、拖到 Idle 才出招）
+            if (_input != null && _input.Pending == InputAction.Attack)
             {
                 _input.TryConsume(InputAction.Attack, out _);
-                PlayAttack(0);
+                _skillComboRequestAt = Time.time;
+            }
+
+            bool requestValid = Time.time - _skillComboRequestAt <= comboInputBuffer;
+
+            if (requestValid && CurrentStateProgress >= GetSkillComboThreshold(skillIndex + 1))
+            {
+                _skillComboRequestAt = float.NegativeInfinity;
+
+                if (TrySkillCombo(skillIndex + 1))
+                {
+                    ApplyAttackMotion(-1);
+                    return;
+                }
             }
 
             // 技能之间互切：1 ↔ 2，过门槛才生效，同技能不重复触发
@@ -372,6 +384,16 @@ public sealed class PlayerCombat : MonoBehaviour
 
         player.ActionsBlocked = false;
 
+        // 技能/冲刺攻击已经结束，但预输入还没过期：立刻接 Attack1，避免被当成一次普通起手拖到 Idle
+        if (Time.time - _skillComboRequestAt <= comboInputBuffer
+            || Time.time - _dashComboRequestAt <= comboInputBuffer)
+        {
+            _skillComboRequestAt = float.NegativeInfinity;
+            _dashComboRequestAt = float.NegativeInfinity;
+
+            PlayAttack(0);
+        }
+
         bool inDashAttack = animator != null
                             && animator.runtimeAnimatorController != null
                             && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackStateHash;
@@ -392,14 +414,22 @@ public sealed class PlayerCombat : MonoBehaviour
                 // Animator 参数在模型刚激活时可能还没准备好，这里延迟解析
                 if (dashComboHash == 0 && animator.parameterCount > 0) ResolveDashComboTrigger();
 
+                // 预输入：冲刺攻击中按攻击先存起来，进度到了再发 Trigger
+                if (_input != null && _input.Pending == InputAction.Attack)
+                {
+                    _input.TryConsume(InputAction.Attack, out _);
+                    _dashComboRequestAt = Time.time;
+                }
+
+                bool dashRequestValid = Time.time - _dashComboRequestAt <= comboInputBuffer;
+
                 if (!_dashComboUsed
                     && dashComboHash != 0
-                    && CurrentStateProgress >= dashComboFromProgress
-                    && _input != null
-                    && _input.Pending == InputAction.Attack)
+                    && dashRequestValid
+                    && CurrentStateProgress >= dashComboFromProgress)
                 {
                     // 冲刺攻击途中按攻击 → Trigger 切 Attack1（过渡由控制器连线决定）
-                    _input.Clear();
+                    _dashComboRequestAt = float.NegativeInfinity;
                     _dashComboUsed = true;
                     _currentAttack = 0;
                     _comboLockedUntil = 0f;

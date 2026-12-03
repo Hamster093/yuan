@@ -30,9 +30,35 @@ public sealed class PlayerCharacterView : MonoBehaviour
     {
         if (modelRoot == null) modelRoot = transform;
         if (stats == null) stats = GetComponent<PlayerStats>();
-        if (animator == null) animator = GetComponentInChildren<Animator>(true);
 
+        ResolveAnimator();
         EnsureAnimatorController();
+    }
+
+    /// <summary>
+    /// 取"带控制器的"Animator。模型在子物体上，根节点可能残留空 Animator，
+    /// 直接 GetComponentInChildren 会拿到空的，动画就驱动不到模型。
+    /// </summary>
+    private void ResolveAnimator()
+    {
+        if (animator != null && animator.runtimeAnimatorController != null) return;
+
+        Animator fallback = null;
+
+        foreach (var candidate in GetComponentsInChildren<Animator>(true))
+        {
+            if (candidate == null) continue;
+
+            if (candidate.runtimeAnimatorController != null)
+            {
+                animator = candidate;
+                return;
+            }
+
+            if (fallback == null) fallback = candidate;
+        }
+
+        if (fallback != null) animator = fallback;
     }
 
     /// <summary>
@@ -41,7 +67,7 @@ public sealed class PlayerCharacterView : MonoBehaviour
     /// </summary>
     private void EnsureAnimatorController()
     {
-        if (animator == null) animator = GetComponentInChildren<Animator>(true);
+        if (animator == null) ResolveAnimator();
         if (animator == null) return;
         if (animator.runtimeAnimatorController != null) return;
 

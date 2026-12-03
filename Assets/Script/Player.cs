@@ -430,8 +430,26 @@ public sealed class Player : NetworkBehaviour
     /// </summary>
     private void ResolveAnimator()
     {
+        // 优先取"带控制器的"Animator：模型在子物体上，
+        // 根节点如果残留一个空 Animator，GetComponent 会拿到它，导致动画参数全部失效。
         if (animator == null) animator = GetComponent<Animator>();
-        if (animator == null) return;
+
+        if (animator == null || animator.runtimeAnimatorController == null)
+        {
+            foreach (var candidate in GetComponentsInChildren<Animator>(true))
+            {
+                if (candidate == null || candidate.runtimeAnimatorController == null) continue;
+
+                animator = candidate;
+                break;
+            }
+        }
+
+        if (animator == null)
+        {
+            Debug.LogWarning("[PLAYER] 没有找到带控制器的 Animator，动画不会播放", this);
+            return;
+        }
 
         //animator.applyRootMotion = false; // 位移由 CharacterController 负责，开 root motion 会推两次
 

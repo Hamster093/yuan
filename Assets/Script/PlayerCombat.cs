@@ -41,7 +41,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
     [SerializeField, Tooltip("上挑状态名")] private string upperAttackState = "UpperAttack";
 
-    [SerializeField, Tooltip("空中攻击状态名（跳劈）")] private string jumpAttackState = "JumpAttack";
+    [SerializeField, Tooltip("冲刺攻击状态名")] private string dashAttackState = "DashAttack";
+
+    [SerializeField, Min(0f), Tooltip("混合树 Speed 大于这个值时，起手攻击改为冲刺攻击")]
+    private float dashAttackSpeedThreshold = 5f;
 
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
@@ -203,6 +206,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     [SerializeField, Tooltip("临时诊断：打印状态切换")]
     private bool debugLogs;
+
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
     private int[] _attackStateHashes;
 
@@ -397,9 +402,11 @@ public sealed class PlayerCombat : MonoBehaviour
 
             _input.TryConsume(InputAction.Attack, out _);
 
-            if (!player.IsGrounded)
+            // 高速冲刺中起手 → 冲刺攻击（阈值对应混合树的 Speed 参数）
+            if (animator != null && animator.runtimeAnimatorController != null
+                && animator.GetFloat(SpeedHash) > dashAttackSpeedThreshold)
             {
-                if (animator != null) animator.CrossFadeInFixedTime(jumpAttackState, fade, 0);
+                animator.CrossFadeInFixedTime(dashAttackState, fade, 0);
                 return;
             }
 

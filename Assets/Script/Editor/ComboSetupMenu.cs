@@ -4,12 +4,12 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 七连 + 跳劈 + 上挑接线：
-///   1. 给控制器补齐 Attack4~Attack7 / JumpAttack / UpperAttack 状态（Motion 用现有段做占位）
+/// 七连 + 冲刺攻击 + 上挑接线：
+///   1. 给控制器补齐 Attack4~Attack7 / DashAttack / UpperAttack 状态（Motion 用现有段做占位）
 ///   2. 给 Attack4..7 补 Trigger 参数（方便以后在控制器里配条件）
 ///   3. 把 Player 预制体上的 attackStateCount 改成 7
 ///
-/// 菜单：Tools/战斗/七连与跳劈上挑接线
+/// 菜单：Tools/战斗/七连与冲刺攻击上挑接线
 /// </summary>
 public static class ComboSetupMenu
 {
@@ -21,7 +21,7 @@ public static class ComboSetupMenu
         "Assets/Animations/Shorekeeper/ShorekeeperController.controller",
     };
 
-    [MenuItem("Tools/战斗/七连与跳劈上挑接线", false, 160)]
+    [MenuItem("Tools/战斗/七连与冲刺攻击上挑接线", false, 160)]
     public static void Setup()
     {
         int touched = 0;
@@ -42,7 +42,7 @@ public static class ComboSetupMenu
         AssetDatabase.Refresh();
 
         Debug.Log($"[COMBO] 完成：扩展了 {touched} 个控制器（只改守岸人，千晓保持 3 段）。\n"
-                  + "Attack4~7 / JumpAttack / UpperAttack 的动作是占位（复用了现有段），请逐个换成正式动作。\n"
+                  + "Attack4~7 / DashAttack / UpperAttack 的动作是占位（复用了现有段），请逐个换成正式动作。\n"
                   + "连击段数现在由控制器里真实存在的状态自动识别，千晓仍是 3 段。");
     }
 
@@ -66,9 +66,9 @@ public static class ComboSetupMenu
             controller.AddParameter("UpperAttack", AnimatorControllerParameterType.Trigger);
         }
 
-        if (!HasParameter(controller, "JumpAttack"))
+        if (!HasParameter(controller, "DashAttack"))
         {
-            controller.AddParameter("JumpAttack", AnimatorControllerParameterType.Trigger);
+            controller.AddParameter("DashAttack", AnimatorControllerParameterType.Trigger);
         }
 
         // 现有状态
@@ -117,10 +117,10 @@ public static class ComboSetupMenu
             }
         }
 
-        // 跳劈 / 上挑
-        if (!states.ContainsKey("JumpAttack"))
+        // 冲刺攻击 / 上挑
+        if (!states.ContainsKey("DashAttack"))
         {
-            var jumpAttack = machine.AddState("JumpAttack");
+            var jumpAttack = machine.AddState("DashAttack");
             jumpAttack.motion = lastMotion != null ? lastMotion : firstMotion;
             EnsureExitToIdle(jumpAttack, idle);
         }
@@ -132,7 +132,7 @@ public static class ComboSetupMenu
             EnsureExitToIdle(upperAttack, idle);
         }
 
-        // AnyState：跳劈/上挑 直接触发
+        // AnyState：冲刺攻击/上挑 直接触发
         if (machine.defaultState == null && idle != null) machine.defaultState = idle;
 
         EditorUtility.SetDirty(controller);

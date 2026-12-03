@@ -265,8 +265,18 @@ public sealed class PlayerCombat : MonoBehaviour
         if (next == null) return;
 
         animator = next;
+
+        string controllerName = next.runtimeAnimatorController != null
+            ? next.runtimeAnimatorController.name
+            : "空";
+
+        Debug.Log($"[COMBAT] 切换控制器 → {controllerName}（参数 {next.parameterCount}）", this);
+
+        ResolveDashComboTrigger();
+        ResolveSkillComboTrigger();
         DetectAttackStateCount();
     }
+
     private void Awake()
     {
         if (player == null) player = GetComponent<Player>();
@@ -975,7 +985,7 @@ public sealed class PlayerCombat : MonoBehaviour
             attackStateCount = i;
         }
 
-        Debug.Log($"[COMBO] 当前控制器可用连击段数：{attackStateCount}/{limit}", this);
+        Debug.Log($"[COMBO] 控制器「{animator.runtimeAnimatorController.name}」可用连击段数：{attackStateCount}/{limit}", this);
     }
     private int FindAttackIndex()
     {

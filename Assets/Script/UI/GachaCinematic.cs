@@ -120,8 +120,8 @@ public sealed class GachaCinematic : MonoBehaviour
         _videoSurface.gameObject.SetActive(false);
 
         // 3) 剪影 1.3 → 1.0
-        var silhouette = Resources.Load<Sprite>(SilhouettePath);
-        var color = Resources.Load<Sprite>(ColorPath);
+        var silhouette = LoadSprite(SilhouettePath);
+        var color = LoadSprite(ColorPath);
 
         if (_portrait != null && silhouette != null)
         {
@@ -174,7 +174,17 @@ public sealed class GachaCinematic : MonoBehaviour
             _confirmLabel.text = "确认";
         }
 
-        while (!_confirmed) yield return null;
+        float wait = 0f;
+
+        while (!_confirmed)
+        {
+            wait += Time.unscaledDeltaTime;
+
+            // 0.3 秒后任意点击也算确认，防止按钮因层级/射线问题点不到
+            if (wait > 0.3f && Input.GetMouseButtonDown(0)) _confirmed = true;
+
+            yield return null;
+        }
 
         yield return FadeBlackout(1f, 0f, 0.2f);
 
@@ -288,9 +298,32 @@ public sealed class GachaCinematic : MonoBehaviour
 
     // ---------------------------------------------------------------- 搭建
 
+    /// <summary>优先按 Sprite 读；如果图片没设成 Sprite，就用 Texture2D 现场建一个。</summary>
+    private static Sprite LoadSprite(string path)
+    {
+        var sprite = Resources.Load<Sprite>(path);
+
+        if (sprite != null) return sprite;
+
+        var texture = Resources.Load<Texture2D>(path);
+
+        if (texture == null) return null;
+
+        Debug.LogWarning($"[GACHA] {path} 不是 Sprite，已用 Texture 现场创建（建议把导入类型改成 Sprite）");
+
+        return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+    }
     private void Build()
     {
-        var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler));
+        // 没有 EventSystem 时按钮点不到，顺手补一个
+        if (UnityEngine.EventSystems.EventSystem.current == null)
+        {
+            var eventSystem = new GameObject("[EventSystem]", typeof(UnityEngine.EventSystems.EventSystem),
+                typeof(UnityEngine.EventSystems.StandaloneInputModule));
+            DontDestroyOnLoad(eventSystem);
+        }
+
+        var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasGo.transform.SetParent(transform, false);
 
         var canvas = canvasGo.GetComponent<Canvas>();

@@ -49,9 +49,6 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("冲刺攻击是独立动作：播完不接连段，需要重新按键")]
     private bool dashAttackIsStandalone = true;
 
-    [SerializeField, Range(0f, 1f), Tooltip("攻击播到多少进度后提前解锁移动（0 = 不提前解锁）")]
-    private float movementUnlockAt = 0.75f;
-
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -356,12 +353,9 @@ public sealed class PlayerCombat : MonoBehaviour
         bool attacking = attackIndex >= 0 || inDashAttack;
         IsAttacking = attacking;
 
-        // 收招后段提前解锁移动：动作还没播完，但玩家已经能走
-        bool canMove = !attacking
-                       || (movementUnlockAt > 0f && CurrentStateProgress >= movementUnlockAt);
-
-        player.MovementLocked = !canMove;
-        player.UseRootMotion = attacking && !canMove; // 提前解锁后不再吃根运动，避免和玩家位移打架
+        // 攻击期间锁移动（不做提前解锁，避免脚滑）
+        player.MovementLocked = attacking;
+        player.UseRootMotion = attacking; // 攻击期间交给根运动，其余时间由代码位移
 
         ApplyAttackMotion(attackIndex);
 

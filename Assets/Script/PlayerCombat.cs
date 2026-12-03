@@ -900,8 +900,11 @@ public sealed class PlayerCombat : MonoBehaviour
             return;
         }
 
-        Debug.LogWarning($"[COMBAT] 控制器里没有 Trigger「{skillComboTrigger}」，"
-                         + "技能接攻击会走 CrossFade 回退路径。", this);
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Trigger「{skillComboTrigger}」，"
+                      + "技能接攻击走 CrossFade 回退（千晓属于这种情况，正常）。", this);
+        }
     }
 
     /// <summary>读某个技能接 Attack1 的进度门槛（对应控制器里的退出时间）。</summary>
@@ -962,8 +965,11 @@ public sealed class PlayerCombat : MonoBehaviour
             return;
         }
 
-        Debug.LogWarning($"[COMBAT] 控制器里没有 Trigger「{dashComboTrigger}」，"
-                         + "冲刺攻击中按攻击不会切到 Attack1。加一个同名 Trigger 即可。", this);
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Trigger「{dashComboTrigger}」，"
+                      + "冲刺攻击不接连段（千晓属于这种情况，正常）。", this);
+        }
     }
 
     /// <summary>

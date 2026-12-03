@@ -79,12 +79,20 @@ public sealed class HitVfx : MonoBehaviour
         }
     }
 
+    private bool _warnedMissing;
+
     private void Play(Entry entry, int index)
     {
         var anchor = ResolveAnchor(entry);
         if (anchor == null)
         {
-            Debug.LogWarning($"[HITVFX] 找不到挂点 \"{entry.anchorName}\"，第 {index} 条未播放");
+            // 挂点缺失时只提示一次：之前每次攻击都刷警告，实际只是配置残留
+            if (!_warnedMissing)
+            {
+                _warnedMissing = true;
+                Debug.LogWarning($"[HITVFX] 找不到挂点「{entry.anchorName}」，已跳过该条特效（只提示一次）");
+            }
+
             return;
         }
 

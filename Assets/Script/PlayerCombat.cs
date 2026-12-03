@@ -52,17 +52,8 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("冲刺攻击中按攻击切到 Attack1 用的 Trigger 参数名")]
     private string dashComboTrigger = "DashCombo";
 
-    [SerializeField, Range(0f, 1f), Tooltip("冲刺攻击播到多少进度后才允许触发 DashCombo（对应控制器里最早切换时间）")]
-    private float dashComboFromProgress = 0.84f;
-
     [SerializeField, Tooltip("技能中按攻击切到 Attack1 用的 Trigger 参数名（两个技能共用）")]
     private string skillComboTrigger = "SkillCombo";
-
-    [SerializeField, Tooltip("每个技能接 Attack1 的进度门槛（对应控制器里的退出时间）：Skill1、Skill2")]
-    private float[] skillComboFromProgress = { 0.6f, 0.83f };
-
-    [SerializeField, Min(0f), Tooltip("预输入窗口：技能/冲刺攻击中按早了的攻击会存这么久，进度到了自动触发")]
-    private float comboInputBuffer = 0.5f;
 
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
@@ -231,10 +222,6 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _comboLockedUntil;
 
-    private float _skillComboRequestAt = float.NegativeInfinity;
-
-    private float _dashComboRequestAt = float.NegativeInfinity;
-
     private int dashComboHash;
 
     private int skillComboHash;
@@ -242,6 +229,10 @@ public sealed class PlayerCombat : MonoBehaviour
     private bool _dashComboUsed;
 
     private bool _wasInDashAttack;
+
+    private int _lastSkillIndex = -1;
+
+    private bool _skillComboUsed;
 
     private int[] _attackStateHashes;
 
@@ -342,23 +333,25 @@ public sealed class PlayerCombat : MonoBehaviour
             player.UseRootMotion = true;
             player.ActionsBlocked = true;
 
-            // 预输入：技能中按攻击先存起来，进度到了再发 Trigger（避免按早了被丢、拖到 Idle 才出招）
+            // 新技能起手：清掉上次残留的 Trigger，避免一进技能就被旧触发切走
+            if (skillIndex != _lastSkillIndex)
+            {
+                _lastSkillIndex = skillIndex;
+                _skillComboUsed = false;
+
+                if (skillComboHash != 0) animator.ResetTrigger(skillComboHash);
+            }
+
+            // 动画器驱动：按下攻击只负责发 Trigger，何时切换由控制器里的退出时间决定
             if (_input != null && _input.Pending == InputAction.Attack)
             {
                 _input.TryConsume(InputAction.Attack, out _);
-                _skillComboRequestAt = Time.time;
-            }
 
-            bool requestValid = Time.time - _skillComboRequestAt <= comboInputBuffer;
-
-            if (requestValid && CurrentStateProgress >= GetSkillComboThreshold(skillIndex + 1))
-            {
-                _skillComboRequestAt = float.NegativeInfinity;
-
-                if (TrySkillCombo(skillIndex + 1))
+                if (!_skillComboUsed && skillComboHash != 0)
                 {
-                    ApplyAttackMotion(-1);
-                    return;
+                    _skillComboUsed = true;
+                    animator.SetTrigger(skillComboHash);
+                    Debug.Log($"[COMBAT] 技能 → Attack1 已发 Trigger（进度 {CurrentStateProgress:0.00}）", this);
                 }
             }
 
@@ -384,16 +377,6 @@ public sealed class PlayerCombat : MonoBehaviour
 
         player.ActionsBlocked = false;
 
-        // 技能/冲刺攻击已经结束，但预输入还没过期：立刻接 Attack1，避免被当成一次普通起手拖到 Idle
-        if (Time.time - _skillComboRequestAt <= comboInputBuffer
-            || Time.time - _dashComboRequestAt <= comboInputBuffer)
-        {
-            _skillComboRequestAt = float.NegativeInfinity;
-            _dashComboRequestAt = float.NegativeInfinity;
-
-            PlayAttack(0);
-        }
-
         bool inDashAttack = animator != null
                             && animator.runtimeAnimatorController != null
                             && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackStateHash;
@@ -407,6 +390,7 @@ public sealed class PlayerCombat : MonoBehaviour
                 _comboLockedUntil = Time.time + 0.12f;
                 _dashComboUsed = false;
 
+                if (dashComboHash != 0) animator.ResetTrigger(dashComboHash);
                 if (_input != null) _input.Clear();
             }
             else
@@ -414,29 +398,21 @@ public sealed class PlayerCombat : MonoBehaviour
                 // Animator 参数在模型刚激活时可能还没准备好，这里延迟解析
                 if (dashComboHash == 0 && animator.parameterCount > 0) ResolveDashComboTrigger();
 
-                // 预输入：冲刺攻击中按攻击先存起来，进度到了再发 Trigger
+                // 动画器驱动：按下攻击只发 Trigger，切换时机由控制器里的退出时间决定
                 if (_input != null && _input.Pending == InputAction.Attack)
                 {
                     _input.TryConsume(InputAction.Attack, out _);
-                    _dashComboRequestAt = Time.time;
-                }
 
-                bool dashRequestValid = Time.time - _dashComboRequestAt <= comboInputBuffer;
+                    if (!_dashComboUsed && dashComboHash != 0)
+                    {
+                        _dashComboUsed = true;
+                        _currentAttack = 0;
+                        _comboLockedUntil = 0f;
 
-                if (!_dashComboUsed
-                    && dashComboHash != 0
-                    && dashRequestValid
-                    && CurrentStateProgress >= dashComboFromProgress)
-                {
-                    // 冲刺攻击途中按攻击 → Trigger 切 Attack1（过渡由控制器连线决定）
-                    _dashComboRequestAt = float.NegativeInfinity;
-                    _dashComboUsed = true;
-                    _currentAttack = 0;
-                    _comboLockedUntil = 0f;
+                        animator.SetTrigger(dashComboHash);
 
-                    animator.SetTrigger(dashComboHash);
-
-                    Debug.Log($"[COMBAT] 冲刺攻击 → Attack1（进度 {CurrentStateProgress:0.00}）", this);
+                        Debug.Log($"[COMBAT] 冲刺攻击 → Attack1 已发 Trigger（进度 {CurrentStateProgress:0.00}）", this);
+                    }
                 }
             }
         }
@@ -935,41 +911,6 @@ public sealed class PlayerCombat : MonoBehaviour
             Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Trigger「{skillComboTrigger}」，"
                       + "技能接攻击走 CrossFade 回退（千晓属于这种情况，正常）。", this);
         }
-    }
-
-    /// <summary>读某个技能接 Attack1 的进度门槛（对应控制器里的退出时间）。</summary>
-    private float GetSkillComboThreshold(int skill)
-    {
-        if (skillComboFromProgress == null || skillComboFromProgress.Length == 0) return 0.6f;
-
-        int index = Mathf.Clamp(skill - 1, 0, skillComboFromProgress.Length - 1);
-
-        return skillComboFromProgress[index];
-    }
-    /// <summary>技能中按攻击 → 触发 SkillCombo 切 Attack1。返回 true 表示已处理。</summary>
-    private bool TrySkillCombo(int skill)
-    {
-        if (CurrentStateProgress < GetSkillComboThreshold(skill)) return false;
-
-        if (skillComboHash == 0 && animator != null && animator.parameterCount > 0)
-        {
-            ResolveSkillComboTrigger();
-        }
-
-        _currentAttack = 0;
-        _comboLockedUntil = 0f;
-
-        if (skillComboHash != 0)
-        {
-            animator.SetTrigger(skillComboHash);
-            Debug.Log($"[COMBAT] 技能 → Attack1（进度 {CurrentStateProgress:0.00}）", this);
-        }
-        else
-        {
-            PlayAttack(0);
-        }
-
-        return true;
     }
 
     /// <summary>

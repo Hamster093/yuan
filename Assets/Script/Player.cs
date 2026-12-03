@@ -26,11 +26,6 @@ public sealed class Player : NetworkBehaviour
 
     private float _lastMoveSpeed;
 
-    [SerializeField, Tooltip("动作锁定解除后按当前输入补回速度，避免混合树瞬间掉档")]
-    private bool restoreMomentumAfterAction = true;
-
-    private bool _wasMovementLocked;
-
     [SerializeField, Min(0f), Tooltip("转身速度（度/秒）")]
     private float turnSpeed = 720f;
 
@@ -292,18 +287,6 @@ public sealed class Player : NetworkBehaviour
             FaceWishDirection(wishDirection);
             UpdateHorizontalVelocity(wishDirection);
         }
-
-        // 动作锁定解除的那一帧：按当前输入把速度补回目标值。
-        // 否则位移会从 0 重新加速，Animator 的 Speed 会瞬间掉一截（混合树短暂回落）。
-        if (_wasMovementLocked && !MovementLocked && !IsDodging && restoreMomentumAfterAction)
-        {
-            if (wishDirection.sqrMagnitude > 0.0001f)
-            {
-                _horizontalVelocity = wishDirection.normalized * (IsRunning ? runSpeed : walkSpeed);
-            }
-        }
-
-        _wasMovementLocked = MovementLocked;
 
         bool grounded = ProbeGround(out Vector3 groundNormal);
         UpdateVerticalVelocity(grounded);

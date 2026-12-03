@@ -362,21 +362,27 @@ public sealed class PlayerCombat : MonoBehaviour
 
                 if (_input != null) _input.Clear();
             }
-            else if (!_dashComboUsed
-                     && dashComboHash != 0
-                     && CurrentStateProgress >= dashComboFromProgress
-                     && _input != null
-                     && _input.Pending == InputAction.Attack)
+            else
             {
-                // 冲刺攻击途中按攻击 → 用 Trigger 切到 Attack1（过渡由控制器里连线决定）
-                _input.Clear();
-                _dashComboUsed = true;
-                _currentAttack = 0;
-                _comboLockedUntil = 0f;
+                // Animator 参数在模型刚激活时可能还没准备好，这里延迟解析
+                if (dashComboHash == 0 && animator.parameterCount > 0) ResolveDashComboTrigger();
 
-                animator.SetTrigger(dashComboHash);
+                if (!_dashComboUsed
+                    && dashComboHash != 0
+                    && CurrentStateProgress >= dashComboFromProgress
+                    && _input != null
+                    && _input.Pending == InputAction.Attack)
+                {
+                    // 冲刺攻击途中按攻击 → Trigger 切 Attack1（过渡由控制器连线决定）
+                    _input.Clear();
+                    _dashComboUsed = true;
+                    _currentAttack = 0;
+                    _comboLockedUntil = 0f;
 
-                if (debugLogs) Debug.Log("[COMBAT] 冲刺攻击 → Attack1");
+                    animator.SetTrigger(dashComboHash);
+
+                    Debug.Log($"[COMBAT] 冲刺攻击 → Attack1（进度 {CurrentStateProgress:0.00}）", this);
+                }
             }
         }
         else

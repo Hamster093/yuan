@@ -83,8 +83,13 @@ public sealed class Player : NetworkBehaviour
     [SerializeField, Tooltip("闪避的 Trigger 参数名")]
     private string dodgeParameter = "Dodge";
 
-    [SerializeField, Min(0.01f), Tooltip("参数阻尼，避免加减速时动画硬切")]
-    private float animationDamping = 0.5f;
+    [SerializeField, Min(0f), Tooltip("速度上升时混合树的平滑时间（秒），越大越慢")]
+    private float speedRiseDamping = 0.25f;
+
+    [SerializeField, Min(0f), Tooltip("速度下降时混合树的平滑时间（秒），越大越慢")]
+    private float speedFallDamping = 0.1f;
+
+    private float _animatorSpeed;
 
     private CharacterController _controller;
     private Camera[] _cameraRig;
@@ -346,7 +351,20 @@ public sealed class Player : NetworkBehaviour
         if (animator == null) return;
 
         float speed = IsLocallyControlled ? _horizontalVelocity.magnitude : MeasureRemoteSpeed();
-        animator.SetFloat(_speedHash, speed, animationDamping, Time.deltaTime);
+        // 加速/减速用各自的时间常数，避免"起步太软、急停太滑"只能二选一
+        float damping = speed > _animatorSpeed ? speedRiseDamping : speedFallDamping;
+
+        if (damping <= 0.0001f)
+        {
+            _animatorSpeed = speed;
+        }
+        else
+        {
+            float k = 1f - Mathf.Exp(-Time.deltaTime / damping);
+            _animatorSpeed = Mathf.Lerp(_animatorSpeed, speed, k);
+        }
+
+        animator.SetFloat(_speedHash, _animatorSpeed);
 
         if (_groundedHash != 0)
         {

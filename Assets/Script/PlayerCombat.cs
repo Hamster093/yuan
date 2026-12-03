@@ -34,6 +34,12 @@ public sealed class PlayerCombat : MonoBehaviour
     private bool allowAirAttack;
 
     [Header("Skill")]
+    [SerializeField, Tooltip("上挑攻击键")] private KeyCode upperAttackKey = KeyCode.Mouse1;
+
+    [SerializeField, Tooltip("上挑状态名")] private string upperAttackState = "UpperAttack";
+
+    [SerializeField, Tooltip("空中攻击状态名（跳劈）")] private string jumpAttackState = "JumpAttack";
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -261,6 +267,7 @@ public sealed class PlayerCombat : MonoBehaviour
                 if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
                 if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
+                if (Input.GetKeyDown(upperAttackKey)) TryUpperAttack();
             }
             else
             {
@@ -383,6 +390,13 @@ public sealed class PlayerCombat : MonoBehaviour
             }
 
             _input.TryConsume(InputAction.Attack, out _);
+
+            if (!player.IsGrounded)
+            {
+                if (animator != null) animator.CrossFadeInFixedTime(jumpAttackState, fade, 0);
+                return;
+            }
+
             PlayAttack(0, fade);
             return;
         }
@@ -392,6 +406,17 @@ public sealed class PlayerCombat : MonoBehaviour
             _input.TryConsume(InputAction.Attack, out _);
             PlayAttack(attackIndex + 1);
         }
+    }
+
+    /// <summary>鼠标右键：上挑。</summary>
+    private void TryUpperAttack()
+    {
+        if (animator == null) return;
+        if (animator.runtimeAnimatorController == null) return;
+        if (!player.IsGrounded) return;
+        if (player.IsDodging) return;
+
+        animator.CrossFadeInFixedTime(upperAttackState, crossFadeDuration, 0);
     }
 
     /// <summary>查表：技能 × 攻击段的取消门槛，查不到就用默认值。</summary>

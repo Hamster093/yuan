@@ -949,7 +949,6 @@ public sealed class PlayerCombat : MonoBehaviour
     /// <summary>技能中按攻击 → 触发 SkillCombo 切 Attack1。返回 true 表示已处理。</summary>
     private bool TrySkillCombo(int skill)
     {
-        if (_input == null || _input.Pending != InputAction.Attack) return false;
         if (CurrentStateProgress < GetSkillComboThreshold(skill)) return false;
 
         if (skillComboHash == 0 && animator != null && animator.parameterCount > 0)
@@ -957,7 +956,6 @@ public sealed class PlayerCombat : MonoBehaviour
             ResolveSkillComboTrigger();
         }
 
-        _input.Clear();
         _currentAttack = 0;
         _comboLockedUntil = 0f;
 

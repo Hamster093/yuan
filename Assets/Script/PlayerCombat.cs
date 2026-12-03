@@ -249,7 +249,7 @@ public sealed class PlayerCombat : MonoBehaviour
         if (_input != null)
         {
             // 鼠标在 UI 上 / 对话中时不响应攻击/技能
-            if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen)
+            if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen && !GachaCinematic.IsPlaying)
             {
                 if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);

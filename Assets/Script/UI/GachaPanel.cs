@@ -24,6 +24,9 @@ public sealed class GachaPanel : UIPanel
 
     [SerializeField] private ItemDatabase database;
 
+    [SerializeField, Tooltip("抽到后授予的角色 id（留空则不授角色）")]
+    private string grantCharacterId = "character_lancer";
+
     [SerializeField, Tooltip("界面字体；烘焙预制体时必须指向字体资产，否则文字不可见")]
     private Font font;
 
@@ -163,9 +166,18 @@ public sealed class GachaPanel : UIPanel
         }
 
         QuestEvents.Gacha(count);
-        SetResult(BuildResultText(rewards));
-        FloatingToast.Show($"祈愿 {count} 次，消耗 {cost} 金币");
-        RefreshGold();
+
+        // 抽到角色 + 播放演出
+        if (!string.IsNullOrEmpty(grantCharacterId)) CharacterRoster.Grant(grantCharacterId);
+
+        var resultText = BuildResultText(rewards);
+
+        GachaCinematic.Play(() =>
+        {
+            SetResult(resultText);
+            FloatingToast.Show($"祈愿 {count} 次，消耗 {cost} 金币");
+            RefreshGold();
+        });
     }
 
     private List<ItemData> RollRewards(int count)

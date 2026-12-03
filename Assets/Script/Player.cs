@@ -228,7 +228,7 @@ public sealed class Player : NetworkBehaviour
     private void Simulate()
     {
         // 对话期间屏蔽跳跃/闪避
-        if (!DialogueUI.IsOpen)
+        if (!DialogueUI.IsOpen && !GachaCinematic.IsPlaying)
         {
             if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
             if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
@@ -475,7 +475,7 @@ public sealed class Player : NetworkBehaviour
     private Vector3 ReadWishDirection()
     {
         // 对话/界面占用输入时不移动
-        if (DialogueUI.IsOpen) return Vector3.zero;
+        if (DialogueUI.IsOpen || GachaCinematic.IsPlaying) return Vector3.zero;
 
         var input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         if (input.sqrMagnitude < 0.01f) return Vector3.zero;

@@ -440,6 +440,23 @@ public sealed class Player : NetworkBehaviour
     /// 取 Animator 并解析参数名。万一改名或还没建参数，退回“第一个 Float 参数”，
     /// 免得混合树永远停在 0 却查不出原因。
     /// </summary>
+    /// <summary>切换角色后由 PlayerCharacterView 调用，把动画器换成新模型上的那个。</summary>
+    public void SetAnimator(Animator next)
+    {
+        if (next == null) return;
+
+        animator = next;
+
+        ResolveAnimator();
+        ResolveJumpParameter();
+        ResolveGroundedParameter();
+        ResolveDodgeParameter();
+
+        _animatorRetryUntil = Time.time + 3f;
+
+        Debug.Log($"[ANIM] Player 已切换动画器到 {next.transform.name}（参数 {next.parameterCount}）", this);
+    }
+
     private void ResolveAnimator()
     {
         // 优先取"带控制器的"Animator：模型在子物体上，

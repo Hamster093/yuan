@@ -19,6 +19,13 @@ public sealed class PlayerRootMotion : MonoBehaviour
         if (player == null) player = GetComponentInParent<Player>();
     }
 
+    /// <summary>运行时由 PlayerCharacterView 补挂时调用。</summary>
+    public void Initialize(Player owner)
+    {
+        player = owner;
+        _animator = GetComponent<Animator>();
+    }
+
     private void OnAnimatorMove()
     {
         if (player == null) return;

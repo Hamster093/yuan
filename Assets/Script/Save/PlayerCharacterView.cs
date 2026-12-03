@@ -144,6 +144,8 @@ public sealed class PlayerCharacterView : MonoBehaviour
             }
 
             Debug.Log($"[CHARACTER] 切回默认角色 {character.DisplayName}（复用 Player 自带模型）");
+
+            NotifyAnimatorChanged(defaultAnimator);
             return;
         }
 
@@ -181,15 +183,43 @@ public sealed class PlayerCharacterView : MonoBehaviour
 
         var instanceAnimator = instance.GetComponentInChildren<Animator>(true);
 
-        if (instanceAnimator != null)
+        if (instanceAnimator == null)
         {
-            animator = instanceAnimator;
+            instanceAnimator = instance.AddComponent<Animator>();
+            Debug.LogWarning("[CHARACTER] 模型上没有 Animator，已临时添加", instance);
+        }
 
-            if (character.Controller != null) instanceAnimator.runtimeAnimatorController = character.Controller;
-        }
-        else if (animator != null && character.Controller != null)
+        animator = instanceAnimator;
+
+        if (character.Controller != null) instanceAnimator.runtimeAnimatorController = character.Controller;
+
+        NotifyAnimatorChanged(instanceAnimator);
+    }
+
+    /// <summary>
+    /// 切完模型后必须通知 Player / PlayerCombat 换 Animator，
+    /// 否则它们还在驱动上一个（已被隐藏）的 Animator：报 inactive、参数为 0。
+    /// </summary>
+    private void NotifyAnimatorChanged(Animator target)
+    {
+        if (target == null) return;
+
+        // 根运动脚本必须和 Animator 同物体，缺了就补
+        if (target.GetComponent<PlayerRootMotion>() == null)
         {
-            animator.runtimeAnimatorController = character.Controller;
+            target.gameObject.AddComponent<PlayerRootMotion>();
+            Debug.Log($"[CHARACTER] 已给 {target.name} 补上 PlayerRootMotion");
+
+            var player = GetComponent<Player>();
+            var motion = target.GetComponent<PlayerRootMotion>();
+
+            if (player != null && motion != null) motion.Initialize(player);
         }
+
+        var owner = GetComponent<Player>();
+        if (owner != null) owner.SetAnimator(target);
+
+        var combat = GetComponent<PlayerCombat>();
+        if (combat != null) combat.SetAnimator(target);
     }
 }

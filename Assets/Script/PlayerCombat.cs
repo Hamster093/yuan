@@ -218,6 +218,13 @@ public sealed class PlayerCombat : MonoBehaviour
     private float _attackElapsed;
     private MeleeAttack _meleeAttack;
 
+    /// <summary>切换角色后由 PlayerCharacterView 调用。</summary>
+    public void SetAnimator(Animator next)
+    {
+        if (next == null) return;
+
+        animator = next;
+    }
     private void Awake()
     {
         if (player == null) player = GetComponent<Player>();

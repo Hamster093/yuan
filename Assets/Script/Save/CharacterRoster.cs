@@ -2,15 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>角色名册资产：放在 Resources/CharacterRoster.asset，运行时自动加载。</summary>
-[CreateAssetMenu(menuName = "角色/角色名册", fileName = "CharacterRoster")]
-public sealed class CharacterRosterAsset : ScriptableObject
-{
-    [SerializeField] private List<PlayableCharacter> characters = new List<PlayableCharacter>();
-
-    public IReadOnlyList<PlayableCharacter> Characters => characters;
-}
-
 /// <summary>
 /// 角色名册服务：拥有列表、当前出战、切换事件。
 ///

@@ -16,6 +16,26 @@ public static class CharacterExtraMenus
     const string SourceController = "Assets/Animations/Katana/QianXiaoController.controller";
     const string TargetController = "Assets/Animations/Shorekeeper/ShorekeeperController.controller";
 
+    /// <summary>
+    /// 重建名册：先删掉可能损坏的 Resources/CharacterRoster.asset，再重新生成。
+    /// 之前 CharacterRosterAsset 类写在别的文件里，导致资产变成 Missing script，需要重建。
+    /// </summary>
+    [MenuItem("Tools/角色/重建角色名册（修复 Missing script）", false, 143)]
+    public static void RebuildRoster()
+    {
+        if (AssetDatabase.LoadAssetAtPath<CharacterRosterAsset>(RosterPath) != null)
+        {
+            AssetDatabase.DeleteAsset(RosterPath);
+        }
+        else
+        {
+            // 资产存在但脚本缺失时，LoadAsset 返回 null，直接按路径删
+            if (System.IO.File.Exists(RosterPath)) AssetDatabase.DeleteAsset(RosterPath);
+        }
+
+        AssetDatabase.Refresh();
+        SyncRoster();
+    }
     [MenuItem("Tools/角色/同步角色名册", false, 141)]
     public static void SyncRoster()
     {

@@ -21,6 +21,9 @@ public sealed class PlayerCharacterView : MonoBehaviour
     [SerializeField, Tooltip("切换时是否走黑屏过渡")]
     private bool useFade = true;
 
+    [SerializeField, Tooltip("Player 里原本的模型（如 QianXiao），切到其它角色时会被隐藏")]
+    private Transform defaultModel;
+
     private readonly Dictionary<string, GameObject> _instances = new Dictionary<string, GameObject>();
 
     private void Awake()
@@ -28,6 +31,31 @@ public sealed class PlayerCharacterView : MonoBehaviour
         if (modelRoot == null) modelRoot = transform;
         if (stats == null) stats = GetComponent<PlayerStats>();
         if (animator == null) animator = GetComponentInChildren<Animator>(true);
+
+        EnsureAnimatorController();
+    }
+
+    /// <summary>
+    /// 换模型/挪节点后 Animator 容易丢控制器，这里兜一层：
+    /// 没有控制器就用当前角色的；还没有就报警（否则攻击/技能会一直报错）。
+    /// </summary>
+    private void EnsureAnimatorController()
+    {
+        if (animator == null) animator = GetComponentInChildren<Animator>(true);
+        if (animator == null) return;
+        if (animator.runtimeAnimatorController != null) return;
+
+        var current = CharacterRoster.Current;
+
+        if (current != null && current.Controller != null)
+        {
+            animator.runtimeAnimatorController = current.Controller;
+            Debug.Log($"[CHARACTER] Animator 缺失控制器，已补上 {current.DisplayName} 的控制器");
+            return;
+        }
+
+        Debug.LogWarning("[CHARACTER] Animator 没有控制器，攻击/技能状态会失效。"
+                         + "请在 PlayableCharacter 里指定 Controller。", this);
     }
 
     private void OnEnable()
@@ -74,7 +102,9 @@ public sealed class PlayerCharacterView : MonoBehaviour
             return;
         }
 
-        // 多模型：显示该角色的实例，隐藏其它
+        // 多模型：隐藏 Player 自带模型和其它角色实例
+        if (defaultModel != null) defaultModel.gameObject.SetActive(false);
+
         foreach (var pair in _instances)
         {
             if (pair.Value != null) pair.Value.SetActive(false);

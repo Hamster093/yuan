@@ -459,6 +459,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private int FindSkillIndex()
     {
+        // 没有控制器（换角色后模型/动画器丢了）时不能读状态，否则每帧报错
+        if (animator == null || animator.runtimeAnimatorController == null) return -1;
+
         int current = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
         if (current == Skill1Hash) return 0;
         if (current == Skill2Hash) return 1;

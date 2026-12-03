@@ -55,6 +55,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("冲刺攻击播到多少进度后才允许触发 DashCombo")]
     private float dashComboFromProgress = 0.35f;
 
+    [SerializeField, Tooltip("技能中按攻击切到 Attack1 用的 Trigger 参数名（两个技能共用）")]
+    private string skillComboTrigger = "SkillCombo";
+
+    [SerializeField, Range(0f, 1f), Tooltip("技能播到多少进度后才允许触发 SkillCombo")]
+    private float skillComboFromProgress = 0.55f;
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -224,6 +230,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private int dashComboHash;
 
+    private int skillComboHash;
+
     private bool _dashComboUsed;
 
     private bool _wasInDashAttack;
@@ -316,6 +324,13 @@ public sealed class PlayerCombat : MonoBehaviour
             player.MovementLocked = true;
             player.UseRootMotion = true;
             player.ActionsBlocked = true;
+
+            // 优先走 Animator 的 SkillCombo 过渡（过渡曲线在控制器里调好），没有该 Trigger 才回退到 CrossFade
+            if (TrySkillCombo())
+            {
+                ApplyAttackMotion(-1);
+                return;
+            }
 
             if (_input != null &&
                 _input.Pending == InputAction.Attack &&
@@ -856,6 +871,57 @@ public sealed class PlayerCombat : MonoBehaviour
     /// 先按正在播放的 clip 名判断（名字里带 Attack 就拿最后一位数字当段数），
     /// 再退回状态哈希；都对不上时按“不在 Locomotion / 翻滚 / 跳跃”兜底为第 1 段。
     /// </summary>
+    /// <summary>解析技能接 Attack1 用的 Trigger；没有就置 0（回退到 CrossFade 路径）。</summary>
+    private void ResolveSkillComboTrigger()
+    {
+        skillComboHash = 0;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        if (animator.parameterCount == 0) return;
+
+        int hash = Animator.StringToHash(skillComboTrigger);
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash != hash) continue;
+            if (parameter.type != AnimatorControllerParameterType.Trigger) break;
+
+            skillComboHash = hash;
+            return;
+        }
+
+        Debug.LogWarning($"[COMBAT] 控制器里没有 Trigger「{skillComboTrigger}」，"
+                         + "技能接攻击会走 CrossFade 回退路径。", this);
+    }
+
+    /// <summary>技能中按攻击 → 触发 SkillCombo 切 Attack1。返回 true 表示已处理。</summary>
+    private bool TrySkillCombo()
+    {
+        if (_input == null || _input.Pending != InputAction.Attack) return false;
+        if (CurrentStateProgress < skillComboFromProgress) return false;
+
+        if (skillComboHash == 0 && animator != null && animator.parameterCount > 0)
+        {
+            ResolveSkillComboTrigger();
+        }
+
+        _input.Clear();
+        _currentAttack = 0;
+        _comboLockedUntil = 0f;
+
+        if (skillComboHash != 0)
+        {
+            animator.SetTrigger(skillComboHash);
+            Debug.Log($"[COMBAT] 技能 → Attack1（进度 {CurrentStateProgress:0.00}）", this);
+        }
+        else
+        {
+            PlayAttack(0);
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// 解析冲刺攻击接 Attack1 用的 Trigger；控制器里没有就置 0（功能关闭，不刷屏）。
     /// </summary>

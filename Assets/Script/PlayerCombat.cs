@@ -608,9 +608,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
             _input.TryConsume(InputAction.Attack, out _);
 
-            // 高速冲刺中起手 → 冲刺攻击（阈值对应混合树的 Speed 参数）
+            // 高速冲刺中起手 → 冲刺攻击（控制器里没有该状态时退回普通攻击）
             if (animator != null && animator.runtimeAnimatorController != null
-                && animator.GetFloat(SpeedHash) > dashAttackSpeedThreshold)
+                && animator.GetFloat(SpeedHash) > dashAttackSpeedThreshold
+                && animator.HasState(0, DashAttackStateHash))
             {
                 animator.CrossFadeInFixedTime(dashAttackState, fade, 0);
                 return;
@@ -634,6 +635,13 @@ public sealed class PlayerCombat : MonoBehaviour
         if (animator.runtimeAnimatorController == null) return;
         if (!player.IsGrounded) return;
         if (player.IsDodging) return;
+
+        // 控制器没有上挑状态（如千晓）：退回普通攻击，别让右键变成没反应
+        if (!animator.HasState(0, UpperAttackStateHash))
+        {
+            PlayAttack(0);
+            return;
+        }
 
         animator.CrossFadeInFixedTime(upperAttackState, crossFadeDuration, 0);
     }

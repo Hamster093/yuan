@@ -21,11 +21,6 @@ public sealed class Player : NetworkBehaviour
     [SerializeField, Min(0f), Tooltip("松开方向键时的减速度（m/s²）")]
     private float deceleration = 40f;
 
-    [SerializeField, Tooltip("攻击期间保持 Animator 的 Speed（不随位移清零），避免回混合树时从 Idle 重新加速")]
-    private bool keepAnimatorSpeedWhileAttacking = true;
-
-    private float _lastMoveSpeed;
-
     [SerializeField, Min(0f), Tooltip("转身速度（度/秒）")]
     private float turnSpeed = 720f;
 
@@ -351,21 +346,6 @@ public sealed class Player : NetworkBehaviour
         if (animator == null) return;
 
         float speed = IsLocallyControlled ? _horizontalVelocity.magnitude : MeasureRemoteSpeed();
-
-        if (IsLocallyControlled)
-        {
-            if (!MovementLocked)
-            {
-                // 平时记录真实速度，攻击开始时用它兜住混合树
-                _lastMoveSpeed = speed;
-            }
-            else if (keepAnimatorSpeedWhileAttacking)
-            {
-                // 攻击期间位移被锁，物理速度会掉到 0；这里保留进战前的速度喂给动画
-                speed = _lastMoveSpeed;
-            }
-        }
-
         animator.SetFloat(_speedHash, speed, animationDamping, Time.deltaTime);
 
         if (_groundedHash != 0)
@@ -412,6 +392,27 @@ public sealed class Player : NetworkBehaviour
         _jumpHash = 0;
     }
 
+    [Header("Dash Attack")]
+    [SerializeField, Min(0f), Tooltip("冲刺攻击结束后恢复的速度（用于让混合树直接从奔跑开始）")]
+    private float dashAttackReturnSpeed = 7f;
+
+    /// <summary>
+    /// 冲刺攻击结束时调用：按当前输入方向把速度直接拉到 dashAttackReturnSpeed，
+    /// 并立刻写回 Animator 的 Speed（绕过阻尼），混合树不会从 Idle 重新加速。
+    /// </summary>
+    public void ApplyDashAttackMomentum()
+    {
+        Vector3 wish = ReadWishDirection();
+
+        if (wish.sqrMagnitude < 0.0001f) return;
+
+        _horizontalVelocity = wish.normalized * dashAttackReturnSpeed;
+
+        if (animator != null && _speedHash != 0)
+        {
+            animator.SetFloat(_speedHash, dashAttackReturnSpeed);
+        }
+    }
     /// <summary>解析接地 Bool；没有就置 0，让 Jump 状态只靠 Exit Time 退出。</summary>
     private void ResolveGroundedParameter()
     {

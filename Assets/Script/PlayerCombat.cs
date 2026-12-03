@@ -46,6 +46,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("混合树 Speed 大于这个值时，起手攻击改为冲刺攻击")]
     private float dashAttackSpeedThreshold = 5f;
 
+    [SerializeField, Tooltip("只有这个角色在冲刺攻击结束后接奔跑（留空则不限制）")]
+    private string dashMomentumCharacterId = "character_shorekeeper";
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -209,6 +212,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
+    private static readonly int DashAttackHash = Animator.StringToHash("DashAttack");
+
+    private bool _wasInDashAttack;
+
     private int[] _attackStateHashes;
 
     /// <summary>当前是否处于任意一段攻击中，供特效层读取。</summary>
@@ -328,6 +335,17 @@ public sealed class PlayerCombat : MonoBehaviour
         TryUseBufferedSkill(attackIndex);
         TryUseBufferedAttack(attackIndex);
 
+        // 冲刺攻击结束 → 大剑角色直接接奔跑速度
+        bool inDashAttack = animator != null && animator.runtimeAnimatorController != null
+                            && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackHash;
+
+        if (_wasInDashAttack && !inDashAttack && IsMomentumCharacter())
+        {
+            player.ApplyDashAttackMomentum();
+        }
+
+        _wasInDashAttack = inDashAttack;
+
         bool attacking = attackIndex >= 0;
         IsAttacking = attacking;
 
@@ -338,6 +356,14 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (attacking) UpdateTargetTracking();
         if (attacking) UpdateDash();
+    }
+
+    /// <summary>当前角色是否要做"冲刺攻击后接奔跑"。</summary>
+    private bool IsMomentumCharacter()
+    {
+        if (string.IsNullOrEmpty(dashMomentumCharacterId)) return true;
+
+        return CharacterRoster.CurrentId == dashMomentumCharacterId;
     }
 
     /// <summary>光标停在 UI 上（或面板打开）时为真，此时忽略攻击/技能输入。</summary>

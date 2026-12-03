@@ -65,6 +65,55 @@ public static class PlayerAnimatorCheckMenu
 
         var view = root.GetComponent<PlayerCharacterView>();
         Debug.Log($"  PlayerCharacterView：{(view != null ? "有" : "无")}");
+
+        if (view != null)
+        {
+            var viewSo = new SerializedObject(view);
+            var defaultModel = viewSo.FindProperty("defaultModel").objectReferenceValue as Transform;
+
+            Debug.Log($"    Default Model：{(defaultModel != null ? defaultModel.name : "未指定（切角色时原模型不会隐藏）")}");
+
+            if (defaultModel == null)
+            {
+                Debug.LogWarning("    ↑ 把 QianXiao 子物体拖进 Default Model，否则切换角色时两个模型会叠在一起");
+            }
+        }
+
+        CheckRoster();
+    }
+
+    /// <summary>检查角色名册资产与角色配置是否完整。</summary>
+    private static void CheckRoster()
+    {
+        var roster = AssetDatabase.LoadAssetAtPath<CharacterRosterAsset>("Assets/Resources/CharacterRoster.asset");
+
+        if (roster == null)
+        {
+            Debug.LogError("  ✘ 没有 Resources/CharacterRoster.asset，角色切换不可用。"
+                           + "跑一次 Tools/角色/重建角色名册（修复 Missing script）");
+            return;
+        }
+
+        Debug.Log($"  名册：{roster.Characters.Count} 个角色");
+
+        foreach (var character in roster.Characters)
+        {
+            if (character == null)
+            {
+                Debug.LogWarning("    · 名册里有一个空引用");
+                continue;
+            }
+
+            Debug.Log($"    · {character.CharacterId}（{character.DisplayName}）"
+                      + $" model={(character.ModelPrefab != null ? character.ModelPrefab.name : "空")}"
+                      + $" controller={(character.Controller != null ? character.Controller.name : "空")}"
+                      + $" stats={(character.Stats != null ? character.Stats.name : "空")}");
+
+            if (character.Controller == null)
+            {
+                Debug.LogWarning($"    ↑ {character.DisplayName} 没有控制器，切过去后不会播放动画");
+            }
+        }
     }
 
     private static string PathOf(Transform target, Transform root)

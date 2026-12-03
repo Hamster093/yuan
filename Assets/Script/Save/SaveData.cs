@@ -47,6 +47,12 @@ public sealed class SaveData
 
     /// <summary>采集物冷却（读档后不立刻刷新）。</summary>
     public List<GatherState> gathers = new List<GatherState>();
+
+    /// <summary>已拥有的角色 id 列表。</summary>
+    public List<string> ownedCharacters = new List<string>();
+
+    /// <summary>当前出战角色 id。</summary>
+    public string currentCharacter;
 }
 
 [Serializable]

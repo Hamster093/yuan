@@ -34,9 +34,9 @@ public sealed class PlayerCombat : MonoBehaviour
     private bool allowAirAttack;
 
     [Header("Skill")]
-    [SerializeField] private KeyCode skill1Key = KeyCode.Alpha1;
+    [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
-    [SerializeField] private KeyCode skill2Key = KeyCode.Alpha2;
+    [SerializeField] private KeyCode skill2Key = KeyCode.E;
 
     [SerializeField, Tooltip("允许在空中放技能")]
     private bool allowAirSkill;

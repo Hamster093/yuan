@@ -121,6 +121,9 @@ public static class CharacterRoster
         if (Owned.Count == 0 && ById.Count > 0) Owned.Add(new List<PlayableCharacter>(ById.Values)[0].CharacterId);
 
         _currentId = !string.IsNullOrEmpty(currentId) && Owned.Contains(currentId) ? currentId : Owned[0];
+
+        // 读档后通知表现层切到已保存的角色
+        if (ById.TryGetValue(_currentId, out var current)) Changed?.Invoke(current);
     }
 
     /// <summary>切换出战角色；未拥有返回 false。</summary>

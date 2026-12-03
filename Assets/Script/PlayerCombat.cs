@@ -52,8 +52,8 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("冲刺攻击中按攻击切到 Attack1 用的 Trigger 参数名")]
     private string dashComboTrigger = "DashCombo";
 
-    [SerializeField, Range(0f, 1f), Tooltip("冲刺攻击播到多少进度后才允许触发 DashCombo")]
-    private float dashComboFromProgress = 0.35f;
+    [SerializeField, Range(0f, 1f), Tooltip("冲刺攻击播到多少进度后才允许触发 DashCombo（对应控制器里最早切换时间）")]
+    private float dashComboFromProgress = 0.84f;
 
     [SerializeField, Tooltip("技能中按攻击切到 Attack1 用的 Trigger 参数名（两个技能共用）")]
     private string skillComboTrigger = "SkillCombo";

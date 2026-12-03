@@ -55,6 +55,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("技能中按攻击切到 Attack1 用的 Trigger 参数名（两个技能共用）")]
     private string skillComboTrigger = "SkillCombo";
 
+    [SerializeField, Min(0.1f), Tooltip("Trigger 发出后这么久没被动画消费就自动复位，避免残留影响下一次")]
+    private float comboTriggerTimeout = 1f;
+
     [SerializeField] private KeyCode skill1Key = KeyCode.Q;
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
@@ -224,6 +227,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private int dashComboHash;
 
+    private float _dashComboTriggerAt;
+
+    private float _skillComboTriggerAt;
+
     private int skillComboHash;
 
     private bool _dashComboUsed;
@@ -301,6 +308,19 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (_input == null) _input = GetComponent<BufferedInput>();
 
+        // Trigger 没被动画消费时自动复位，避免残留到下一次动作里
+        if (_dashComboTriggerAt > 0f && Time.time - _dashComboTriggerAt > comboTriggerTimeout)
+        {
+            if (dashComboHash != 0 && animator != null) animator.ResetTrigger(dashComboHash);
+            _dashComboTriggerAt = 0f;
+        }
+
+        if (_skillComboTriggerAt > 0f && Time.time - _skillComboTriggerAt > comboTriggerTimeout)
+        {
+            if (skillComboHash != 0 && animator != null) animator.ResetTrigger(skillComboHash);
+            _skillComboTriggerAt = 0f;
+        }
+
         int skillIndex = FindSkillIndex();
         bool inSkill = skillIndex >= 0;
         CurrentSkill = inSkill ? skillIndex + 1 : 0;
@@ -351,6 +371,7 @@ public sealed class PlayerCombat : MonoBehaviour
                 {
                     _skillComboUsed = true;
                     animator.SetTrigger(skillComboHash);
+                    _skillComboTriggerAt = Time.time;
                     Debug.Log($"[COMBAT] 技能 → Attack1 已发 Trigger（进度 {CurrentStateProgress:0.00}）", this);
                 }
             }
@@ -373,6 +394,13 @@ public sealed class PlayerCombat : MonoBehaviour
             ApplyAttackMotion(-1);
             // 技能不做中途软追踪：只在起手转向一次，避免位移中被"拐弯"
             return;
+        }
+
+        // 离开技能：清掉"本技能已发过连段"的标记，否则再放同一个技能不响应
+        if (!inSkill)
+        {
+            _lastSkillIndex = -1;
+            _skillComboUsed = false;
         }
 
         player.ActionsBlocked = false;
@@ -410,6 +438,7 @@ public sealed class PlayerCombat : MonoBehaviour
                         _comboLockedUntil = 0f;
 
                         animator.SetTrigger(dashComboHash);
+                        _dashComboTriggerAt = Time.time;
 
                         Debug.Log($"[COMBAT] 冲刺攻击 → Attack1 已发 Trigger（进度 {CurrentStateProgress:0.00}）", this);
                     }

@@ -17,8 +17,11 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("留空自动取子物体上的 Animator")]
     private Animator animator;
 
-    [SerializeField, Min(1), Tooltip("控制器里实际有几段攻击状态（Attack1..AttackN）")]
-    private int attackStateCount = 3;
+    [SerializeField, Min(1), Tooltip("最多支持几段（控制器里没有的状态会被自动跳过）")]
+    private int maxAttackStates = 7;
+
+    /// <summary>运行时按控制器里真实存在的 Attack1..N 决定段数。</summary>
+    private int attackStateCount = 1;
 
     [SerializeField, Tooltip("每段攻击的位移配置（仅在关闭根运动时使用）")]
     private AttackMotionProfile motionProfile;
@@ -230,6 +233,7 @@ public sealed class PlayerCombat : MonoBehaviour
         if (next == null) return;
 
         animator = next;
+        DetectAttackStateCount();
     }
     private void Awake()
     {
@@ -237,6 +241,8 @@ public sealed class PlayerCombat : MonoBehaviour
         if (animator == null) animator = GetComponentInChildren<Animator>(true);
 
         _meleeAttack = GetComponent<MeleeAttack>();
+
+        DetectAttackStateCount();
 
         _attackStateHashes = new int[attackStateCount];
         for (int i = 0; i < attackStateCount; i++)
@@ -770,6 +776,27 @@ public sealed class PlayerCombat : MonoBehaviour
     /// 先按正在播放的 clip 名判断（名字里带 Attack 就拿最后一位数字当段数），
     /// 再退回状态哈希；都对不上时按“不在 Locomotion / 翻滚 / 跳跃”兜底为第 1 段。
     /// </summary>
+    /// <summary>
+    /// 按控制器里实际存在的 Attack1..N 决定连击段数：
+    /// 千晓是 3 段、守岸人可以做 7 段，同一份代码都能跑。
+    /// </summary>
+    private void DetectAttackStateCount()
+    {
+        attackStateCount = 1;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+
+        int limit = Mathf.Max(1, maxAttackStates);
+
+        for (int i = 1; i <= limit; i++)
+        {
+            if (!animator.HasState(0, Animator.StringToHash(AttackStatePrefix + i))) break;
+
+            attackStateCount = i;
+        }
+
+        Debug.Log($"[COMBO] 当前控制器可用连击段数：{attackStateCount}/{limit}", this);
+    }
     private int FindAttackIndex()
     {
         foreach (var info in animator.GetCurrentAnimatorClipInfo(0))

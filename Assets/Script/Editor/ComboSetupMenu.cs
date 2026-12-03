@@ -15,9 +15,9 @@ public static class ComboSetupMenu
 {
     const string PlayerPrefab = "Assets/Perfab/Player.prefab";
 
+    // 只动守岸人的控制器；千晓保持 3 段不变
     static readonly string[] Controllers =
     {
-        "Assets/Animations/Katana/QianXiaoController.controller",
         "Assets/Animations/Shorekeeper/ShorekeeperController.controller",
     };
 
@@ -41,8 +41,9 @@ public static class ComboSetupMenu
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
-        Debug.Log($"[COMBO] 完成：扩展了 {touched} 个控制器，Player 的连击段数已设为 7。\n"
-                  + "Attack4~7 / JumpAttack / UpperAttack 的动作是占位（复用了现有段），请逐个换成正式动作。");
+        Debug.Log($"[COMBO] 完成：扩展了 {touched} 个控制器（只改守岸人，千晓保持 3 段）。\n"
+                  + "Attack4~7 / JumpAttack / UpperAttack 的动作是占位（复用了现有段），请逐个换成正式动作。\n"
+                  + "连击段数现在由控制器里真实存在的状态自动识别，千晓仍是 3 段。");
     }
 
     private static void ExtendController(AnimatorController controller)
@@ -193,7 +194,7 @@ public static class ComboSetupMenu
             }
 
             var so = new SerializedObject(combat);
-            so.FindProperty("attackStateCount").intValue = 7;
+            so.FindProperty("maxAttackStates").intValue = 7;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefab);

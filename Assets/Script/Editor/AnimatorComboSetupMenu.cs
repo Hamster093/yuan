@@ -73,6 +73,33 @@ public static class AnimatorComboSetupMenu
                   + "连段窗口和重开点由 PlayerCombat 按进度驱动：窗口内按立刻切，过最晚点按重开，没输入走 Locomotion。");
     }
 
+    [MenuItem("Tools/战斗/动画器连段（全部 1→7）", false, 165)]
+    public static void SetupAll()
+    {
+        var controller = LoadController();
+
+        if (controller == null)
+        {
+            Debug.LogError($"[COMBO] 找不到控制器：{ControllerPath}");
+            return;
+        }
+
+        if (!EnsureAllWiring(controller, out string report))
+        {
+            Debug.LogError($"[COMBO] {report}");
+            return;
+        }
+
+        SyncPlayerSettings(controller);
+
+        EditorUtility.SetDirty(controller);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+
+        Debug.Log($"[COMBO] 全部接线完成：{report}。\n"
+                  + "最早/最晚连段点在 Tools/战斗/动画器连段调参 里逐段调；过渡的 Exit Time 保持关闭。");
+    }
+
     [MenuItem("Tools/战斗/动画器连段：回退全部", false, 163)]
     public static void RevertAll()
     {
@@ -177,12 +204,36 @@ public static class AnimatorComboSetupMenu
         restart.canTransitionToSelf = true;
         SetConditions(restart, LateParameterName);
 
+        // 同一目标只留这一条过渡，避免旧的自动过渡（Exit Time 0.9）抢切
+        RemoveOtherTransitions(from, next, chain);
+        RemoveOtherTransitions(from, from, restart);
+
         report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
                  + $"{from.name} → {from.name}（重开：If {LateParameterName}，{restart.duration:0.00}s）";
 
         if (createdChain) report += "；新建连段过渡";
         if (createdRestart) report += "；新建重开过渡";
 
+        return true;
+    }
+
+    /// <summary>把 Attack1→2 ... Attack6→7 一次性全接好。</summary>
+    public static bool EnsureAllWiring(AnimatorController controller, out string report)
+    {
+        var parts = new List<string>();
+
+        for (int i = 0; i < MaxSegments; i++)
+        {
+            if (!EnsureWiring(controller, i, out string part))
+            {
+                report = $"第 {i + 1} 段失败：{part}";
+                return false;
+            }
+
+            parts.Add(part);
+        }
+
+        report = string.Join("；", parts);
         return true;
     }
 
@@ -374,6 +425,22 @@ public static class AnimatorComboSetupMenu
         }
     }
 
+    private static void RemoveOtherTransitions(
+        AnimatorState from, AnimatorState destination, AnimatorStateTransition keep)
+    {
+        if (from == null || destination == null) return;
+
+        var transitions = new List<AnimatorStateTransition>(from.transitions);
+
+        foreach (var transition in transitions)
+        {
+            if (transition == keep) continue;
+            if (transition.destinationState != destination) continue;
+
+            from.RemoveTransition(transition);
+        }
+    }
+
     private static int RemoveConditional(AnimatorState from, AnimatorState destination)
     {
         if (from == null || destination == null) return 0;
@@ -505,7 +572,7 @@ public static class AnimatorComboSetupMenu
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v5";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v7";
 
     static AnimatorComboBootstrap()
     {
@@ -530,7 +597,7 @@ internal static class AnimatorComboBootstrap
             return;
         }
 
-        if (!AnimatorComboSetupMenu.EnsureWiring(controller, 0, out string report))
+        if (!AnimatorComboSetupMenu.EnsureAllWiring(controller, out string report))
         {
             Debug.LogWarning($"[COMBO] 自动接线失败：{report}");
             return;
@@ -543,8 +610,8 @@ internal static class AnimatorComboBootstrap
 
         EditorPrefs.SetBool(PrefKey, true);
 
-        Debug.Log($"[COMBO] 自动接线完成：{report}。\n"
-                  + "连段过渡改成了无 Exit Time + If ComboQueued/ComboWindow；重开过渡 = If ComboLate。");
+        Debug.Log($"[COMBO] 自动接线完成（1→7 全部）：{report}。\n"
+                  + "连段过渡 = 无 Exit Time + If ComboQueued/ComboWindow；重开过渡 = If ComboLate。");
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange change)

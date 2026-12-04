@@ -581,8 +581,6 @@ public sealed class PlayerCombat : MonoBehaviour
 
             _lastTurnSegment = attackIndex;
 
-            if (attackIndex >= 0) CombatAudio.PlaySwing(transform.position, attackIndex);
-
             if (chained) AcquireTarget(true);
         }
 
@@ -1822,6 +1820,38 @@ public sealed class PlayerCombat : MonoBehaviour
         PlayAttack(index);
 
         Debug.Log($"[COMBAT][DEBUG] 手动播放 Attack{index + 1}", this);
+    }
+
+    /// <summary>编辑器调试用：直接播放冲刺攻击。</summary>
+    public void DebugPlayDashAttack()
+    {
+        if (animator == null || !animator.HasState(0, DashAttackStateHash)) return;
+
+        animator.CrossFadeInFixedTime(dashAttackState, crossFadeDuration, 0);
+        CombatState.NotifyAction();
+
+        Debug.Log("[COMBAT][DEBUG] 手动播放 DashAttack", this);
+    }
+
+    /// <summary>编辑器调试用：直接播放技能（1/2）。</summary>
+    public void DebugPlaySkill(int skill)
+    {
+        if (animator == null) return;
+
+        _nextSkill1At = 0f;
+        _nextSkill2At = 0f;
+
+        PlaySkill(skill);
+
+        Debug.Log($"[COMBAT][DEBUG] 手动播放 Skill{skill}", this);
+    }
+
+    /// <summary>编辑器调试用：直接播放上挑。</summary>
+    public void DebugPlayUpperAttack()
+    {
+        TryUpperAttack();
+
+        Debug.Log("[COMBAT][DEBUG] 手动播放 UpperAttack", this);
     }
     /// <summary>按配置把这一段攻击的位移喂给 Player。多段位移按顺序接力。</summary>
     private void ApplyAttackMotion(int attackIndex)

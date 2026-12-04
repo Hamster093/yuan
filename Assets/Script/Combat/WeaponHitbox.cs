@@ -47,6 +47,9 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Tooltip("调试日志：每次命中打印")]
     private bool debugLogs;
 
+    [SerializeField, Tooltip("调试：强制暴击（100% 暴击率，用来试暴击反馈）")]
+    private bool forceCrit;
+
     [Header("Crit / Weakpoint")]
     [SerializeField, Min(0f), Tooltip("暴击额外顿帧（秒）")]
     private float critHitStopBonus = 0.03f;
@@ -136,6 +139,9 @@ public sealed class WeaponHitbox : MonoBehaviour
         _feedbackPlayed = false;
         _collider.enabled = true;
         _lastPosition = transform.position;
+
+        // 挥砍风声跟命中窗口一起开：动画事件的 HitboxOn → 这里
+        CombatAudio.PlaySwing(transform.position, ResolveSegment());
     }
 
     public void DisableHitbox()
@@ -187,6 +193,11 @@ public sealed class WeaponHitbox : MonoBehaviour
         if (!IsOpen) return;
         if (other == null) return;
         if (((1 << other.gameObject.layer) & targetMask) == 0) return;
+
+        // 不打自己：玩家的 HurtBox 也可能在可命中层里
+        if (_owner != null && other.transform.IsChildOf(_owner)) return;
+        if (_owner != null && _owner.GetComponent<Player>() != null && other.CompareTag("Player")) return;
+
         if (_hitThisSwing.Contains(other)) return;
         if (IsIgnoredCollider(other)) return;
 
@@ -214,7 +225,21 @@ public sealed class WeaponHitbox : MonoBehaviour
             {
                 amount = DamageCalculator.ComputeOutgoing(
                     amount, stats.Attack, stats.CritRate, stats.CritDamage, out crit);
+
+                if (forceCrit)
+                {
+                    if (!crit) amount = Mathf.Max(1, Mathf.RoundToInt(amount * (1f + Mathf.Max(0f, stats.CritDamage))));
+                    crit = true;
+                }
             }
+            else if (forceCrit)
+            {
+                crit = true;
+            }
+        }
+        else if (forceCrit)
+        {
+            crit = true;
         }
 
         bool weakPoint = IsWeakPoint(other);

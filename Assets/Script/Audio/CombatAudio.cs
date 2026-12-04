@@ -25,11 +25,16 @@ public static class CombatAudio
     private static bool _loaded;
     private static AudioSource _swingSource;
     private static float _nextHitAt;
+    private static float _nextSwingAt;
 
     /// <summary>攻击段起手：播挥砍风声。段越靠后音调略低一点。</summary>
     public static void PlaySwing(Vector3 position, int segment)
     {
         EnsureLoaded();
+
+        if (Time.unscaledTime < _nextSwingAt) return;
+
+        _nextSwingAt = Time.unscaledTime + 0.05f;
 
         var clip = Pick(_swing);
 

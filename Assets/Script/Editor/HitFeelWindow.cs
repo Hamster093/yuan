@@ -116,6 +116,7 @@ public sealed class HitFeelWindow : EditorWindow
         Draw("critKnockbackMultiplier", "暴击击退倍率");
         Draw("critFlash", "暴击闪金色");
         Draw("weakPointKeywords", "弱点名称关键字");
+        Draw("forceCrit", "强制暴击（调试：100% 暴击率）");
 
         EditorGUILayout.Space(6);
         EditorGUILayout.LabelField("逐段反馈", EditorStyles.boldLabel);

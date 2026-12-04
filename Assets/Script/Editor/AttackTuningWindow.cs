@@ -155,6 +155,22 @@ public sealed class AttackTuningWindow : EditorWindow
 
         _segments = Mathf.Max(1, snap.arraySize);
 
+        EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("动作预览", EditorStyles.boldLabel);
+
+        using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("DashAttack")) PlayPreview(c => c.DebugPlayDashAttack());
+                if (GUILayout.Button("Skill1")) PlayPreview(c => c.DebugPlaySkill(1));
+                if (GUILayout.Button("Skill2")) PlayPreview(c => c.DebugPlaySkill(2));
+                if (GUILayout.Button("UpperAttack")) PlayPreview(c => c.DebugPlayUpperAttack());
+            }
+        }
+
+        EditorGUILayout.Space(4);
+
         _scroll = EditorGUILayout.BeginScrollView(_scroll);
 
         for (int i = 0; i < _segments; i++)
@@ -210,6 +226,13 @@ public sealed class AttackTuningWindow : EditorWindow
     }
 
     /// <summary>把运行实例的吸附参数复制进预制体。</summary>
+    private void PlayPreview(System.Action<PlayerCombat> action)
+    {
+        _runtime = Object.FindObjectOfType<PlayerCombat>();
+
+        if (_runtime != null) action(_runtime);
+    }
+
     private void CopyRuntimeToPrefab()
     {
         var runtime = Object.FindObjectOfType<PlayerCombat>();

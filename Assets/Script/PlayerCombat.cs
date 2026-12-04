@@ -77,8 +77,11 @@ public sealed class PlayerCombat : MonoBehaviour
         [Range(0.01f, 1f), Tooltip("吸附持续多少进度（相对片段长度）")]
         public float duration = 0.2f;
 
-        [Min(0f), Tooltip("吸附转速（度/秒），越大越硬")]
-        public float turnSpeed = 900f;
+        [Min(0f), Tooltip("吸附到离目标多近停下（米）")]
+        public float targetDistance = 1.8f;
+
+        [Min(0f), Tooltip("靠向目标的速度（米/秒）")]
+        public float moveSpeed = 6f;
     }
 
     [Header("Attack Snap（逐段吸附）")]
@@ -948,17 +951,10 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (_autoTarget != null)
         {
-            // 这一段配了自定义吸附时，不要在出刀瞬间转向，
-            // 否则吸附窗口里已经没有可转的角度，看起来"没生效"。
-            var snap = GetSnapConfig(_currentAttack);
-            bool customSnap = snap != null && snap.enabled;
+            // 出刀瞬间直接面向目标；吸附只负责"靠过去"
+            AttackTargeting.FaceInstant(transform, _autoTarget.transform);
 
-            if (!customSnap)
-            {
-                AttackTargeting.FaceInstant(transform, _autoTarget.transform);
-            }
-
-            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}（自定义吸附={customSnap}）");
+            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}");
         }
     }
 
@@ -982,7 +978,20 @@ public sealed class PlayerCombat : MonoBehaviour
 
             if (progress >= snap.startAt && progress <= snap.startAt + snap.duration)
             {
-                AttackTargeting.FaceSoft(transform, _autoTarget.transform, snap.turnSpeed, Time.deltaTime);
+                // 朝向始终贴住目标
+                AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+
+                // 位移吸附：离得比 targetDistance 远就往目标方向靠，到了就停
+                Vector3 toTarget = _autoTarget.transform.position - transform.position;
+                toTarget.y = 0f;
+
+                float distance = toTarget.magnitude;
+
+                if (distance > snap.targetDistance && distance > 0.001f)
+                {
+                    float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, distance - snap.targetDistance);
+                    player.MoveExternal(toTarget.normalized * step);
+                }
             }
 
             return;

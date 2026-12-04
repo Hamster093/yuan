@@ -88,7 +88,8 @@ public sealed class AttackTuningWindow : EditorWindow
             var enabled = element.FindPropertyRelative("enabled");
             var startAt = element.FindPropertyRelative("startAt");
             var duration = element.FindPropertyRelative("duration");
-            var turnSpeed = element.FindPropertyRelative("turnSpeed");
+            var targetDistance = element.FindPropertyRelative("targetDistance");
+            var moveSpeed = element.FindPropertyRelative("moveSpeed");
 
             EditorGUILayout.BeginVertical("box");
             EditorGUILayout.BeginHorizontal();
@@ -110,7 +111,8 @@ public sealed class AttackTuningWindow : EditorWindow
             {
                 startAt.floatValue = EditorGUILayout.Slider("吸附开始", startAt.floatValue, 0f, 1f);
                 duration.floatValue = EditorGUILayout.Slider("持续时长", duration.floatValue, 0.01f, 1f);
-                turnSpeed.floatValue = EditorGUILayout.FloatField("转速（度/秒）", turnSpeed.floatValue);
+                targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
+                moveSpeed.floatValue = EditorGUILayout.FloatField("靠近速度（米/秒）", moveSpeed.floatValue);
             }
 
             EditorGUILayout.EndVertical();

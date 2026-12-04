@@ -91,6 +91,17 @@ public sealed class SwordTrailRibbon : MonoBehaviour
         var shader = Shader.Find("Custom/SwordTrailRibbon");
         _instance = material != null ? new Material(material) : new Material(shader);
         _instance.SetColor("_Color", color);
+
+        // 主贴图换成软边 + 丝状条纹的版本；没有就沿用材质上的
+        var detail = Resources.Load<Texture2D>("VFX/SwordTrailDetail");
+
+        if (detail != null) _instance.SetTexture("_MainTex", detail);
+
+        // 噪声纹理放在 Resources 里，避免依赖具体的材质引用
+        var noise = Resources.Load<Texture2D>("VFX/SwordTrailNoise");
+
+        if (noise != null) _instance.SetTexture("_NoiseTex", noise);
+
         _renderer.sharedMaterial = _instance;
         _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         _renderer.receiveShadows = false;

@@ -30,6 +30,11 @@ Material:
     m_Ints: []
     m_Floats:
     - _Strength: 2.2
+    - _EdgeSoftness: 0.18
+    - _NoiseScale: 1.5
+    - _NoiseStrength: 0.45
+    - _ScrollSpeed: 0.6
     m_Colors:
     - _Color: {r: 0.55, g: 0.8, b: 1, a: 1}
+    - _ColorEnd: {r: 0.15, g: 0.35, b: 0.85, a: 1}
   m_BuildTextureStacks: []

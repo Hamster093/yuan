@@ -272,9 +272,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _nextSnapLog;
 
-    private float _attackRequestedAt = float.NegativeInfinity;
+    private float _attackRequestedAt;
 
-    private float _attackRequestedProgress = -1f;
+    private bool _comboQueued;
 
     private Quaternion _turnFrom;
 
@@ -467,8 +467,6 @@ public sealed class PlayerCombat : MonoBehaviour
                 if (Input.GetKeyDown(attackKey))
                 {
                     _input.Push(InputAction.Attack);
-                    _attackRequestedAt = Time.time;
-                    _attackRequestedProgress = CurrentStateProgress;
                 }
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
                 if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
@@ -684,8 +682,9 @@ public sealed class PlayerCombat : MonoBehaviour
     {
         if (_input == null || _input.Pending != InputAction.Attack) return;
 
-        // 正在过渡中：丢掉这次输入，等混合结束再接受下一段，避免反复重播同一段
-        if (animator != null && animator.IsInTransition(0))
+        // 过渡中只拦"起手"：连段的输入必须在过渡中也能记下来，
+        // 否则第 4 段这种截止只有 0.09 的段会永远接不上（整段都在混合里）。
+        if (attackIndex < 0 && animator != null && animator.IsInTransition(0))
         {
             _input.Clear();
             return;
@@ -735,31 +734,41 @@ public sealed class PlayerCombat : MonoBehaviour
         if (attackIndex >= attackStateCount - 1) return;
 
         float closeAt = GetComboCloseAt(attackIndex);
+        float progress = CurrentStateProgress;
 
-        // 用"按下那一刻的进度"判断是否超过截止点：
-        // 按在截止点之前 → 允许在切换时间点接段；按在截止点之后 → 丢弃
-        if (_attackRequestedProgress > closeAt)
+        // 没有排队的输入：按下时进度在截止点之前就排队，之后到达切换时间再切
+        if (!_comboQueued)
         {
-            _input.Clear();
-            _attackRequestedAt = float.NegativeInfinity;
-            _attackRequestedProgress = -1f;
-            return;
+            if (progress > closeAt)
+            {
+                // 已经过了截止点，这次输入作废
+                _input.Clear();
+                return;
+            }
+
+            _comboQueued = true;
         }
 
-        // 预输入过期（按太早，已经超过窗口）
-        if (Time.time - _attackRequestedAt > comboInputWindow)
+        if (progress < GetComboRequired(attackIndex)) return;   // 还没到切换时间，继续等
+
+        _comboQueued = false;
+        _input.TryConsume(InputAction.Attack, out _);
+        PlayAttack(attackIndex + 1);
+    }
+
+    /// <summary>取某一段的连段切换时间（进度占比）。</summary>
+    private float GetComboRequired(int attackIndex)
+    {
+        float required = minComboProgress;
+
+        if (comboOpenAt != null && attackIndex >= 0 && attackIndex < comboOpenAt.Length && comboOpenAt[attackIndex] > 0f)
         {
-            _input.Clear();
-            return;
+            return Mathf.Max(required, comboOpenAt[attackIndex]);
         }
 
-        if (CanChain(attackIndex))
-        {
-            _input.TryConsume(InputAction.Attack, out _);
-            _attackRequestedAt = float.NegativeInfinity;
-            _attackRequestedProgress = -1f;
-            PlayAttack(attackIndex + 1);
-        }
+        if (_meleeAttack != null) required = Mathf.Max(required, _meleeAttack.HitProgress);
+
+        return required;
     }
 
     /// <summary>取某一段的连段输入截止进度（0 或越界时用 开始+0.3）。</summary>
@@ -937,6 +946,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         _attackElapsed = 0f;
         _currentAttack = index;
+        _comboQueued = false;
 
         AcquireTarget();
         StartDashIfNeeded(index);

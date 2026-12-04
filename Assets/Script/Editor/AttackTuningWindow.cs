@@ -3,9 +3,10 @@ using UnityEngine;
 
 /// <summary>
 /// 攻击调试与吸附调参：
-///   - Play 模式下点按钮直接播放指定段，方便测吸附手感
-///   - 逐段设置吸附开始进度、持续时长、转速
-///   - 一键写回 Player 预制体
+///   - Play 模式下直接编辑"场景里运行中的 PlayerCombat"，改完下一刀就生效
+///   - 非 Play 模式编辑 Player 预制体
+///   - 点按钮播放指定段，测吸附手感
+///   - 可把运行中的参数写回预制体
 ///
 /// 菜单：Tools/战斗/攻击调试与吸附
 /// </summary>
@@ -14,66 +15,97 @@ public sealed class AttackTuningWindow : EditorWindow
     const string PlayerPrefab = "Assets/Perfab/Player.prefab";
 
     private SerializedObject _serialized;
+    private PlayerCombat _runtime;
     private Vector2 _scroll;
     private int _segments = 7;
+    private bool _editingRuntime;
 
     [MenuItem("Tools/战斗/攻击调试与吸附", false, 170)]
     public static void Open()
     {
-        GetWindow<AttackTuningWindow>("攻击调试").minSize = new Vector2(520f, 420f);
+        var window = GetWindow<AttackTuningWindow>("攻击调试");
+        window.minSize = new Vector2(520f, 460f);
+        window.Rebind();
     }
 
     private void OnEnable()
     {
-        LoadPrefab();
+        Rebind();
     }
 
-    private void LoadPrefab()
+    private void OnFocus()
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab);
+        Rebind();
+    }
 
-        if (prefab == null)
+    /// <summary>Play 时优先绑运行实例，否则绑预制体。</summary>
+    private void Rebind()
+    {
+        _runtime = Object.FindObjectOfType<PlayerCombat>();
+
+        _editingRuntime = _runtime != null && EditorApplication.isPlaying;
+
+        PlayerCombat target = null;
+
+        if (_editingRuntime)
         {
-            Debug.LogError($"[TUNING] 找不到 {PlayerPrefab}");
+            target = _runtime;
+        }
+        else
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab);
+            if (prefab != null) target = prefab.GetComponent<PlayerCombat>();
+        }
+
+        if (target == null)
+        {
+            _serialized = null;
             return;
         }
 
-        var combat = prefab.GetComponent<PlayerCombat>();
-
-        if (combat == null)
-        {
-            Debug.LogError("[TUNING] Player 上没有 PlayerCombat");
-            return;
-        }
-
-        _serialized = new SerializedObject(combat);
+        _serialized = new SerializedObject(target);
 
         var snap = _serialized.FindProperty("attackSnap");
         if (snap != null && snap.arraySize > 0) _segments = snap.arraySize;
+
+        Repaint();
     }
 
     private void OnGUI()
     {
+        EditorGUILayout.BeginHorizontal();
+
+        if (GUILayout.Button(_editingRuntime ? "当前：运行中的实例（推荐）" : "当前：Player 预制体", GUILayout.Height(24f)))
+        {
+            Rebind();
+        }
+
+        if (GUILayout.Button("刷新绑定", GUILayout.Width(100f), GUILayout.Height(24f)))
+        {
+            Rebind();
+        }
+
+        EditorGUILayout.EndHorizontal();
+
         if (_serialized == null)
         {
-            if (GUILayout.Button("重新读取 Player.prefab")) LoadPrefab();
+            EditorGUILayout.HelpBox("没找到 PlayerCombat（场景或预制体里都没有）", MessageType.Error);
             return;
         }
 
         _serialized.Update();
 
         EditorGUILayout.HelpBox(
-            "Play 模式下点「播放」测试该段动作；调完点底部「写回预制体」。\n"
-            + "吸附窗口 = [开始进度, 开始进度 + 持续时长]，期间按转速转向目标。",
+            _editingRuntime
+                ? "正在编辑运行中的实例：改完立刻对下一次攻击生效（退出 Play 后丢失，可点底部写回预制体）"
+                : "正在编辑预制体：退出 Play 后进入游戏才生效",
             MessageType.Info);
-
-        bool playMode = EditorApplication.isPlaying;
 
         var snap = _serialized.FindProperty("attackSnap");
 
         if (snap == null)
         {
-            EditorGUILayout.HelpBox("PlayerCombat 上没有 attackSnap 字段，检查脚本是否已编译。", MessageType.Error);
+            EditorGUILayout.HelpBox("PlayerCombat 上没有 attackSnap 字段", MessageType.Error);
             return;
         }
 
@@ -90,17 +122,19 @@ public sealed class AttackTuningWindow : EditorWindow
             var duration = element.FindPropertyRelative("duration");
             var targetDistance = element.FindPropertyRelative("targetDistance");
             var moveSpeed = element.FindPropertyRelative("moveSpeed");
+            var keepDistance = element.FindPropertyRelative("keepDistance");
 
             EditorGUILayout.BeginVertical("box");
             EditorGUILayout.BeginHorizontal();
 
             enabled.boolValue = EditorGUILayout.ToggleLeft($"Attack{i + 1}", enabled.boolValue, GUILayout.Width(110f));
 
-            using (new EditorGUI.DisabledScope(!playMode))
+            using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
             {
-                if (GUILayout.Button(playMode ? "播放" : "Play 后可播放", GUILayout.Width(130f)))
+                if (GUILayout.Button(EditorApplication.isPlaying ? "播放" : "Play 后可播放", GUILayout.Width(130f)))
                 {
-                    PlaySegment(i + 1);
+                    _runtime = Object.FindObjectOfType<PlayerCombat>();
+                    if (_runtime != null) _runtime.DebugPlayAttack(i + 1);
                 }
             }
 
@@ -113,6 +147,7 @@ public sealed class AttackTuningWindow : EditorWindow
                 duration.floatValue = EditorGUILayout.Slider("持续时长", duration.floatValue, 0.01f, 1f);
                 targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
                 moveSpeed.floatValue = EditorGUILayout.FloatField("靠近速度（米/秒）", moveSpeed.floatValue);
+                keepDistance.boolValue = EditorGUILayout.Toggle("保持间距", keepDistance.boolValue);
             }
 
             EditorGUILayout.EndVertical();
@@ -126,27 +161,51 @@ public sealed class AttackTuningWindow : EditorWindow
 
         if (GUILayout.Button("写回 Player.prefab", GUILayout.Height(32f)))
         {
-            _serialized.ApplyModifiedProperties();
-            AssetDatabase.SaveAssets();
-            Debug.Log("[TUNING] 吸附配置已写回 Player.prefab");
-        }
-
-        if (playMode)
-        {
-            EditorGUILayout.HelpBox("Play 模式中修改的是预制体资产；运行时实例需要重新进 Play 才生效。", MessageType.Warning);
+            CopyRuntimeToPrefab();
         }
     }
 
-    private static void PlaySegment(int segment)
+    /// <summary>把运行实例的吸附参数复制进预制体。</summary>
+    private void CopyRuntimeToPrefab()
     {
-        var combat = Object.FindObjectOfType<PlayerCombat>();
+        var runtime = Object.FindObjectOfType<PlayerCombat>();
 
-        if (combat == null)
+        if (runtime == null)
         {
-            Debug.LogWarning("[TUNING] 场景里没有 PlayerCombat");
+            Debug.LogWarning("[TUNING] 场景里没有运行中的 PlayerCombat");
             return;
         }
 
-        combat.DebugPlayAttack(segment);
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab);
+        var target = prefab != null ? prefab.GetComponent<PlayerCombat>() : null;
+
+        if (target == null)
+        {
+            Debug.LogError($"[TUNING] 找不到 {PlayerPrefab} 上的 PlayerCombat");
+            return;
+        }
+
+        var from = new SerializedObject(runtime).FindProperty("attackSnap");
+        var to = new SerializedObject(target).FindProperty("attackSnap");
+
+        to.arraySize = from.arraySize;
+
+        for (int i = 0; i < from.arraySize; i++)
+        {
+            var src = from.GetArrayElementAtIndex(i);
+            var dst = to.GetArrayElementAtIndex(i);
+
+            dst.FindPropertyRelative("enabled").boolValue = src.FindPropertyRelative("enabled").boolValue;
+            dst.FindPropertyRelative("startAt").floatValue = src.FindPropertyRelative("startAt").floatValue;
+            dst.FindPropertyRelative("duration").floatValue = src.FindPropertyRelative("duration").floatValue;
+            dst.FindPropertyRelative("targetDistance").floatValue = src.FindPropertyRelative("targetDistance").floatValue;
+            dst.FindPropertyRelative("moveSpeed").floatValue = src.FindPropertyRelative("moveSpeed").floatValue;
+            dst.FindPropertyRelative("keepDistance").boolValue = src.FindPropertyRelative("keepDistance").boolValue;
+        }
+
+        to.serializedObject.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();
+
+        Debug.Log("[TUNING] 运行中的吸附参数已写回 Player.prefab");
     }
 }

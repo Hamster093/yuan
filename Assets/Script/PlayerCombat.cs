@@ -82,6 +82,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
         [Min(0f), Tooltip("靠向目标的速度（米/秒）")]
         public float moveSpeed = 6f;
+
+        [Tooltip("保持间距：根运动把人推得比 targetDistance 更近时反向推开，避免贴脸")]
+        public bool keepDistance = true;
     }
 
     [Header("Attack Snap（逐段吸附）")]
@@ -969,7 +972,7 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             _nextSnapLog = Time.time + 0.25f;
 
-            Debug.Log($"[SNAP] seg={_currentAttack} progress={CurrentStateProgress:0.00} "
+            Debug.Log($"[SNAP] seg={_currentAttack}(Attack{_currentAttack + 1}) progress={CurrentStateProgress:0.00} "
                       + $"enabled={(snap != null && snap.enabled)} start={(snap != null ? snap.startAt : -1f):0.00} "
                       + $"dur={(snap != null ? snap.duration : -1f):0.00} "
                       + $"target={(_autoTarget != null ? _autoTarget.name : "NULL")} "
@@ -1006,6 +1009,12 @@ public sealed class PlayerCombat : MonoBehaviour
                 {
                     float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, snapDistance - snap.targetDistance);
                     player.MoveExternal(toTarget.normalized * step);
+                }
+                else if (snap.keepDistance && snapDistance < snap.targetDistance - 0.05f && snapDistance > 0.001f)
+                {
+                    // 根运动/惯性把人推得比目标距离更近时反向推开，保持间距
+                    float push = Mathf.Min(snap.moveSpeed * Time.deltaTime, snap.targetDistance - snapDistance);
+                    player.MoveExternal(-toTarget.normalized * push);
                 }
             }
 

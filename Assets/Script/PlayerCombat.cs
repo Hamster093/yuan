@@ -359,7 +359,16 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             attackIndex = FindAttackIndex();
 
-            if (attackIndex < 0) _currentAttack = -1;
+            if (attackIndex < 0)
+            {
+                _currentAttack = -1;
+            }
+            else
+            {
+                // 同步代码索引：动画器可能被外部触发切到任意段（如 DashAttack → Attack3），
+                // 不同步的话下一段会按旧索引接错。
+                _currentAttack = attackIndex;
+            }
         }
 
         // 先记录按键，统一进缓冲

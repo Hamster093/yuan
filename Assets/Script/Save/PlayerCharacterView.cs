@@ -27,6 +27,9 @@ public sealed class PlayerCharacterView : MonoBehaviour
     [SerializeField, Tooltip("上面那个模型对应的角色 id，切回它时直接复用，不再实例化副本")]
     private string defaultCharacterId = "character_qianxiao";
 
+    [SerializeField, Tooltip("这些角色用武器碰撞体（动画事件）结算伤害，关掉扇形 MeleeAttack")]
+    private string[] weaponHitboxCharacterIds = { "character_shorekeeper" };
+
     private readonly Dictionary<string, GameObject> _instances = new Dictionary<string, GameObject>();
 
     private void Awake()
@@ -113,12 +116,45 @@ public sealed class PlayerCharacterView : MonoBehaviour
         Apply(character, useFade: false);
     }
 
+    /// <summary>
+    /// 伤害模式：守岸人用武器碰撞体（动画事件开窗），关掉扇形 MeleeAttack；
+    /// 其它角色保持原来的扇形判定。
+    /// </summary>
+    private void ApplyDamageMode(PlayableCharacter character)
+    {
+        var melee = GetComponent<MeleeAttack>();
+
+        if (melee == null) return;
+
+        bool useWeaponHitbox = false;
+
+        if (weaponHitboxCharacterIds != null)
+        {
+            foreach (var id in weaponHitboxCharacterIds)
+            {
+                if (id == character.CharacterId)
+                {
+                    useWeaponHitbox = true;
+                    break;
+                }
+            }
+        }
+
+        melee.enabled = !useWeaponHitbox;
+
+        if (useWeaponHitbox)
+        {
+            Debug.Log($"[CHARACTER] {character.DisplayName} 使用武器碰撞体伤害（扇形判定已关闭）");
+        }
+    }
     /// <summary>套用角色：属性 + 控制器 + 模型。</summary>
     public void Apply(PlayableCharacter character, bool useFade)
     {
         if (character == null) return;
 
         if (stats != null && character.Stats != null) stats.SetData(character.Stats);
+
+        ApplyDamageMode(character);
 
         // 默认角色直接用 Player 里现成的模型，不实例化副本，
         // 否则原模型的 Animator 会被隐藏，Player 拿到禁用状态的 Animator（参数为 0）。

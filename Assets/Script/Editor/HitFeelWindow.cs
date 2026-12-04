@@ -109,6 +109,18 @@ public sealed class HitFeelWindow : EditorWindow
         Draw("showDamagePopup", "伤害飘字");
         Draw("debugLogs", "命中调试日志");
 
+        EditorGUILayout.Space(6);
+        EditorGUILayout.LabelField("暴击 / 弱点", EditorStyles.boldLabel);
+        Draw("critHitStopBonus", "暴击额外顿帧（秒）");
+        Draw("critShakeBonus", "暴击额外震屏");
+        Draw("critKnockbackMultiplier", "暴击击退倍率");
+        Draw("critFlash", "暴击闪金色");
+        Draw("weakPointKeywords", "弱点名称关键字");
+
+        EditorGUILayout.Space(6);
+        EditorGUILayout.LabelField("逐段反馈", EditorStyles.boldLabel);
+        Draw("segmentFeedback", "逐段覆盖（useCustom 才生效）");
+
         EditorGUILayout.EndScrollView();
 
         _serialized.ApplyModifiedProperties();

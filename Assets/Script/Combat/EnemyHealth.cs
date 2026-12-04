@@ -66,6 +66,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     private float _current;
     private float _staggerUntil;
     private float _flashUntil;
+    private Color _flashColor = Color.white;
 
     private Vector3 _knockbackVelocity;
     private float _knockbackDecay = 16f;
@@ -83,6 +84,26 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
         _renderers = GetComponentsInChildren<Renderer>(true);
         _block = new MaterialPropertyBlock();
         _baseColors = new Color[_renderers.Length];
+
+        // 角色的材质是 Standard，默认没开 _EMISSION；不开的话 SetColor(_EmissionColor) 不会发光。
+        foreach (var renderer in _renderers)
+        {
+            if (renderer == null) continue;
+
+            var materials = renderer.materials;
+
+            if (materials == null) continue;
+
+            for (int i = 0; i < materials.Length; i++)
+            {
+                var material = materials[i];
+
+                if (material == null || !material.HasProperty(EmissionId)) continue;
+
+                material.EnableKeyword("_EMISSION");
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+        }
     }
 
     private void OnEnable()
@@ -109,7 +130,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
         _current = Mathf.Max(0f, _current - finalDamage);
         if (!SuperArmor) _staggerUntil = Time.time + StaggerTime;
-        _flashUntil = Time.time + 0.12f;
+        PlayFlash(Color.white, 0.12f);
 
         HealthChanged?.Invoke(_current, Max);
 
@@ -174,6 +195,14 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
         _knockbackVelocity *= Mathf.Exp(-_knockbackDecay * Time.deltaTime);
     }
 
+    /// <summary>受击闪白/暴击闪光。颜色和时长可由命中方覆盖。</summary>
+    public void PlayFlash(Color color, float duration)
+    {
+        _flashColor = color;
+        _flashUntil = Time.time + Mathf.Max(0.01f, duration);
+        WasFlashing = false;
+    }
+
     private void LateUpdate()
     {
         bool flashing = Time.time < _flashUntil;
@@ -181,12 +210,14 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
         if (!flashing && !WasFlashing) return;
         WasFlashing = flashing;
 
+        Color emission = flashing ? _flashColor * FlashIntensity : Color.black;
+
         foreach (var renderer in _renderers)
         {
             if (renderer == null) continue;
 
             renderer.GetPropertyBlock(_block);
-            _block.SetColor(EmissionId, flashing ? Color.white * FlashIntensity : Color.black);
+            _block.SetColor(EmissionId, emission);
             renderer.SetPropertyBlock(_block);
         }
     }

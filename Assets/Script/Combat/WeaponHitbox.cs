@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -46,11 +47,47 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Tooltip("调试日志：每次命中打印")]
     private bool debugLogs;
 
+    [Header("Crit / Weakpoint")]
+    [SerializeField, Min(0f), Tooltip("暴击额外顿帧（秒）")]
+    private float critHitStopBonus = 0.03f;
+
+    [SerializeField, Min(0f), Tooltip("暴击额外震屏")]
+    private float critShakeBonus = 0.15f;
+
+    [SerializeField, Min(1f), Tooltip("暴击击退倍率")]
+    private float critKnockbackMultiplier = 1.4f;
+
+    [SerializeField, Tooltip("暴击时闪金色（否则白色）")]
+    private bool critFlash = true;
+
+    [SerializeField, Tooltip("弱点关键字：碰撞体名包含这些词时按弱点处理（暴击表现）")]
+    private string[] weakPointKeywords = { "Weak", "Head" };
+
+    [Header("Per-Segment Feedback")]
+    [SerializeField, Tooltip("逐段覆盖总设置的顿帧/震屏/击退；useCustom = false 时用上面的全局值")]
+    private SegmentFeedback[] segmentFeedback = new SegmentFeedback[7];
+
+    [Serializable]
+    public sealed class SegmentFeedback
+    {
+        public bool useCustom;
+
+        [Min(0f)] public float hitStopDuration = 0.07f;
+
+        [Min(0f)] public float shakeAmount = 0.3f;
+
+        [Min(0f)] public float knockbackDistance = 0.4f;
+
+        [Min(0.02f)] public float knockbackDuration = 0.2f;
+    }
+
     private float _openedAt;
 
     private bool _feedbackPlayed;
 
     private Animator _ownerAnimator;
+
+    private SegmentFeedback _defaultFeedback;
 
     private Collider _collider;
     private Rigidbody _rigidbody;
@@ -160,25 +197,45 @@ public sealed class WeaponHitbox : MonoBehaviour
             ? _swingDirection
             : (_owner != null ? _owner.forward : transform.forward);
 
+        int segment = ResolveSegment();
+        var feedback = ResolveFeedback(segment);
+
         int amount = damage;
+        bool crit = false;
 
         if (attackScale > 0f)
         {
             var stats = _owner != null ? _owner.GetComponentInChildren<PlayerStats>() : null;
 
-            if (stats != null) amount = Mathf.RoundToInt(amount * stats.Attack / 100f);
+            if (stats != null)
+            {
+                amount = DamageCalculator.ComputeOutgoing(
+                    amount, stats.Attack, stats.CritRate, stats.CritDamage, out crit);
+            }
         }
+
+        bool weakPoint = IsWeakPoint(other);
+        bool special = crit || weakPoint;
+
+        float hitStop = feedback.hitStopDuration + (special ? critHitStopBonus : 0f);
+        float shake = feedback.shakeAmount + (special ? critShakeBonus : 0f);
+        float knockback = feedback.knockbackDistance * (special ? critKnockbackMultiplier : 1f);
 
         target.TakeDamage(amount, transform.position, direction);
 
         if (target is EnemyHealth enemy)
         {
-            enemy.ApplyKnockback(direction, knockbackDistance, knockbackDuration);
+            enemy.ApplyKnockback(direction, knockback, feedback.knockbackDuration);
+
+            if (special && critFlash)
+            {
+                enemy.PlayFlash(new Color(1f, 0.72f, 0.25f), 0.18f);
+            }
 
             if (showDamagePopup)
             {
                 Vector3 popupPoint = other.bounds.ClosestPoint(transform.position) + Vector3.up * 0.2f;
-                DamagePopup.Spawn(popupPoint, amount);
+                DamagePopup.Spawn(popupPoint, amount, special);
             }
         }
 
@@ -191,8 +248,8 @@ public sealed class WeaponHitbox : MonoBehaviour
 
             var victimAnimator = ResolveVictimAnimator(other);
 
-            HitStop.Freeze(hitStopDuration, _ownerAnimator, victimAnimator);
-            CameraShake.ShakeMain(shakeAmount);
+            HitStop.Freeze(hitStop, _ownerAnimator, victimAnimator);
+            CameraShake.ShakeMain(shake);
         }
 
         if (debugLogs)
@@ -200,11 +257,56 @@ public sealed class WeaponHitbox : MonoBehaviour
             var victimAnimator = ResolveVictimAnimator(other);
             string ownerName = _ownerAnimator != null ? _ownerAnimator.name : "NULL";
             string victimName = victimAnimator != null ? victimAnimator.name : "NULL";
+            string flavor = crit ? " 暴击" : weakPoint ? " 弱点" : string.Empty;
 
-            Debug.Log($"[WEAPON] 命中 {other.name} 伤害 {amount}；"
-                      + $"顿帧 {hitStopDuration:0.00}s（{ownerName} / {victimName}），"
-                      + $"击退 {knockbackDistance:0.00}m / {knockbackDuration:0.00}s", other);
+            Debug.Log($"[WEAPON] 命中 {other.name} 段 {segment + 1} 伤害 {amount}{flavor}；"
+                      + $"顿帧 {hitStop:0.00}s（{ownerName} / {victimName}），"
+                      + $"击退 {knockback:0.00}m / {feedback.knockbackDuration:0.00}s", other);
         }
+    }
+
+    private int ResolveSegment()
+    {
+        var combat = _owner != null ? _owner.GetComponent<PlayerCombat>() : null;
+
+        return combat != null ? combat.CurrentSegment : -1;
+    }
+
+    /// <summary>取该段的反馈配置；没配自定义就用全局值。</summary>
+    private SegmentFeedback ResolveFeedback(int segment)
+    {
+        if (segmentFeedback != null
+            && segment >= 0
+            && segment < segmentFeedback.Length
+            && segmentFeedback[segment] != null
+            && segmentFeedback[segment].useCustom)
+        {
+            return segmentFeedback[segment];
+        }
+
+        if (_defaultFeedback == null) _defaultFeedback = new SegmentFeedback();
+
+        _defaultFeedback.hitStopDuration = hitStopDuration;
+        _defaultFeedback.shakeAmount = shakeAmount;
+        _defaultFeedback.knockbackDistance = knockbackDistance;
+        _defaultFeedback.knockbackDuration = knockbackDuration;
+
+        return _defaultFeedback;
+    }
+
+    private bool IsWeakPoint(Collider other)
+    {
+        if (other == null || weakPointKeywords == null) return false;
+
+        string targetName = other.name;
+
+        foreach (var keyword in weakPointKeywords)
+        {
+            if (string.IsNullOrEmpty(keyword)) continue;
+            if (targetName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+
+        return false;
     }
 
     /// <summary>优先用 PlayerCombat 记录的当前 Animator（换角色后仍指向活动的模型）。</summary>

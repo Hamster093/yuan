@@ -24,7 +24,7 @@ public static class AnimatorComboSetupMenu
     /// <summary>连段窗口开着（最早 ~ 最晚）。</summary>
     public const string WindowParameterName = "ComboWindow";
 
-    /// <summary>过了最晚点，重开这一段。</summary>
+    /// <summary>过了最晚点，回 Attack1。</summary>
     public const string LateParameterName = "ComboLate";
 
     public const string PlayerPrefab = "Assets/Perfab/Player.prefab";
@@ -70,7 +70,7 @@ public static class AnimatorComboSetupMenu
         AssetDatabase.Refresh();
 
         Debug.Log($"[COMBO] {report}。\n"
-                  + "连段窗口和重开点由 PlayerCombat 按进度驱动：窗口内按立刻切，过最晚点按重开，没输入走 Locomotion。");
+                  + "连段窗口和回 Attack1 的点由 PlayerCombat 按进度驱动：窗口内按立刻切，过最晚点按回 Attack1，没输入走 Locomotion。");
     }
 
     [MenuItem("Tools/战斗/动画器连段（全部 1→7）", false, 165)]
@@ -140,7 +140,7 @@ public static class AnimatorComboSetupMenu
     }
 
     /// <summary>
-    /// 接好第 segment 段的两条过渡：连段（ComboQueued + ComboWindow）和重开（ComboLate）。
+    /// 接好第 segment 段的两条过渡：连段（ComboQueued + ComboWindow）和过最晚点回 Attack1（ComboLate）。
     /// 已存在的过渡只改条件 / 关掉 Exit Time，不动你调好的混合时长。
     /// </summary>
     public static bool EnsureWiring(AnimatorController controller, int segment, out string report)
@@ -160,10 +160,11 @@ public static class AnimatorComboSetupMenu
         var machine = controller.layers[0].stateMachine;
         var from = FindState(machine, StateName(segment));
         var next = FindState(machine, StateName(segment + 1));
+        var start = FindState(machine, StateName(0));
 
-        if (from == null || next == null)
+        if (from == null || next == null || start == null)
         {
-            report = $"控制器里找不到 {StateName(segment)} 或 {StateName(segment + 1)}";
+            report = $"控制器里找不到 {StateName(segment)} / {StateName(segment + 1)} / Attack1";
             return false;
         }
 
@@ -181,17 +182,18 @@ public static class AnimatorComboSetupMenu
             createdChain = true;
         }
 
-        var restart = FindTransitionTo(from, from);
+        // 过了最晚点按 → Attack1（第 1 段自己就是自过渡）
+        var restart = FindTransitionTo(from, start);
         bool createdRestart = false;
 
         if (restart == null)
         {
-            restart = from.AddTransition(from);
+            restart = from.AddTransition(start);
             restart.hasFixedDuration = true;
             restart.duration = DefaultRestartDuration;
             restart.offset = 0f;
             restart.interruptionSource = TransitionInterruptionSource.None;
-            restart.canTransitionToSelf = true;
+            restart.canTransitionToSelf = from == start;
             createdRestart = true;
         }
 
@@ -201,18 +203,21 @@ public static class AnimatorComboSetupMenu
 
         restart.hasExitTime = false;
         restart.exitTime = 0f;
-        restart.canTransitionToSelf = true;
+        restart.canTransitionToSelf = from == start;
         SetConditions(restart, LateParameterName);
 
         // 同一目标只留这一条过渡，避免旧的自动过渡（Exit Time 0.9）抢切
         RemoveOtherTransitions(from, next, chain);
-        RemoveOtherTransitions(from, from, restart);
+        RemoveOtherTransitions(from, start, restart);
+
+        // 清掉以前接成「AttackN→AttackN」的过最晚点过渡（现在统一回 Attack1）
+        RemoveLateSelfTransition(from, start);
 
         report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
-                 + $"{from.name} → {from.name}（重开：If {LateParameterName}，{restart.duration:0.00}s）";
+                 + $"{from.name} → {start.name}（过最晚点：If {LateParameterName}，{restart.duration:0.00}s）";
 
         if (createdChain) report += "；新建连段过渡";
-        if (createdRestart) report += "；新建重开过渡";
+        if (createdRestart) report += "；新建回 Attack1 过渡";
 
         return true;
     }
@@ -243,6 +248,7 @@ public static class AnimatorComboSetupMenu
         if (controller == null) return 0;
 
         var machine = controller.layers[0].stateMachine;
+        var start = FindState(machine, StateName(0));
         int count = 0;
 
         for (int i = 0; i < MaxSegments; i++)
@@ -252,7 +258,7 @@ public static class AnimatorComboSetupMenu
 
             if (from == null || next == null) break;
             if (FindTransitionTo(from, next) == null) break;
-            if (FindTransitionTo(from, from) == null) break;
+            if (FindTransitionTo(from, start) == null) break;
 
             count++;
         }
@@ -360,8 +366,13 @@ public static class AnimatorComboSetupMenu
     {
         var from = FindState(machine, StateName(segment));
         var next = FindState(machine, StateName(segment + 1));
+        var start = FindState(machine, StateName(0));
 
-        return RemoveConditional(from, next) + RemoveConditional(from, from);
+        int removed = RemoveConditional(from, next) + RemoveConditional(from, start);
+
+        if (from != start) removed += RemoveConditional(from, from);
+
+        return removed;
     }
 
     // ───────────────────────── prefab 写回 ─────────────────────────
@@ -436,6 +447,22 @@ public static class AnimatorComboSetupMenu
         {
             if (transition == keep) continue;
             if (transition.destinationState != destination) continue;
+
+            from.RemoveTransition(transition);
+        }
+    }
+
+    /// <summary>删掉非 Attack1 段上以前接的「AttackN→AttackN」过最晚点过渡。</summary>
+    private static void RemoveLateSelfTransition(AnimatorState from, AnimatorState start)
+    {
+        if (from == null || from == start) return;
+
+        var transitions = new List<AnimatorStateTransition>(from.transitions);
+
+        foreach (var transition in transitions)
+        {
+            if (transition.destinationState != from) continue;
+            if (!HasCondition(transition, LateParameterName)) continue;
 
             from.RemoveTransition(transition);
         }
@@ -572,7 +599,7 @@ public static class AnimatorComboSetupMenu
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v7";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v8";
 
     static AnimatorComboBootstrap()
     {
@@ -611,7 +638,7 @@ internal static class AnimatorComboBootstrap
         EditorPrefs.SetBool(PrefKey, true);
 
         Debug.Log($"[COMBO] 自动接线完成（1→7 全部）：{report}。\n"
-                  + "连段过渡 = 无 Exit Time + If ComboQueued/ComboWindow；重开过渡 = If ComboLate。");
+                  + "连段过渡 = 无 Exit Time + If ComboQueued/ComboWindow；过最晚点回 Attack1 = If ComboLate。");
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange change)

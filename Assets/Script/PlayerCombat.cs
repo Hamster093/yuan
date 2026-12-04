@@ -887,7 +887,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         _input.TryConsume(InputAction.Attack, out _);
 
-        // 过了最晚点：重开这一段
+        // 过了最晚点：回 Attack1
         if (progress >= closeAt)
         {
             if (_animatorComboLate) return true;
@@ -902,7 +902,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
             if (debugLogs)
             {
-                Debug.Log($"[COMBAT] Attack{attackIndex + 1} 过了最晚点（{progress:0.00} >= {closeAt:0.00}），发重开", this);
+                Debug.Log($"[COMBAT] Attack{attackIndex + 1} 过了最晚点（{progress:0.00} >= {closeAt:0.00}），回 Attack1", this);
             }
 
             return true;
@@ -1215,7 +1215,7 @@ public sealed class PlayerCombat : MonoBehaviour
         if (_comboLateHash == 0)
         {
             Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Bool「{comboLateParameter}」，"
-                      + "最晚点后的重开不生效（连段本身仍可用）", this);
+                      + "过最晚点回 Attack1 不生效（连段本身仍可用）", this);
         }
 
         return _comboLateHash != 0;

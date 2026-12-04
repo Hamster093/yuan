@@ -5,9 +5,9 @@ using UnityEngine;
 /// <summary>
 /// 动画器连段调参窗口：一屏调好一段的
 ///   最早连段点 / 最晚连段点（决定 ComboWindow 的开关区间）
-///   连段混合时长 / 重开混合时长（控制器过渡的 Duration）
+///   连段混合时长 / 回 Attack1 混合时长（控制器过渡的 Duration）
 ///
-/// 过渡本身不设 Exit Time：连段 = If ComboQueued + If ComboWindow，重开 = If ComboLate，
+/// 过渡本身不设 Exit Time：连段 = If ComboQueued + If ComboWindow，过最晚点回 Attack1 = If ComboLate，
 /// 两个时间点由 PlayerCombat 按动画进度驱动，切换和混合仍由控制器过渡完成。
 ///
 /// 菜单：Tools/战斗/动画器连段调参
@@ -50,9 +50,12 @@ public sealed class ComboTransitionWindow : EditorWindow
         var next = machine != null
             ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1))
             : null;
+        var start = machine != null
+            ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0))
+            : null;
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
-        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, from);
+        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
 
         var opens = new float[AnimatorComboSetupMenu.MaxSegments];
         var closes = new float[AnimatorComboSetupMenu.MaxSegments];
@@ -115,8 +118,9 @@ public sealed class ComboTransitionWindow : EditorWindow
             {
                 var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i));
                 var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i + 1));
+                var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
                 bool wired = AnimatorComboSetupMenu.FindTransitionTo(from, next) != null
-                             && AnimatorComboSetupMenu.FindTransitionTo(from, from) != null;
+                             && AnimatorComboSetupMenu.FindTransitionTo(from, start) != null;
                 bool selected = _segment == i;
 
                 string label = $"Attack{i + 1} → Attack{i + 2}      {(wired ? "已接线" : "未接线")}";
@@ -133,6 +137,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         var fromState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment));
         var nextState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
+        var startState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
         if (fromState == null || nextState == null)
         {
@@ -143,7 +148,7 @@ public sealed class ComboTransitionWindow : EditorWindow
         }
 
         bool wiredNow = AnimatorComboSetupMenu.FindTransitionTo(fromState, nextState) != null
-                        && AnimatorComboSetupMenu.FindTransitionTo(fromState, fromState) != null;
+                        && AnimatorComboSetupMenu.FindTransitionTo(fromState, startState) != null;
         float totalSeconds = GetTotalSeconds(machine, _segment);
 
         EditorGUILayout.LabelField($"Attack{_segment + 1} → Attack{_segment + 2}"
@@ -158,7 +163,7 @@ public sealed class ComboTransitionWindow : EditorWindow
             EditorGUILayout.LabelField(" ", $"≈ {_openAt * totalSeconds:0.00}s（到这里已有预输入就立刻切）");
 
             _closeAt = EditorGUILayout.Slider("最晚连段点", _closeAt, 0f, 1f);
-            EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（窗口内按立刻切，过了按重开）");
+            EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（窗口内按立刻切，过了按回 Attack1）");
 
             if (_closeAt <= _openAt)
             {
@@ -169,7 +174,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
             EditorGUILayout.Space(6);
             _chainDuration = EditorGUILayout.Slider("连段混合（秒）", _chainDuration, 0f, 0.5f);
-            _restartDuration = EditorGUILayout.Slider("重开混合（秒）", _restartDuration, 0f, 0.5f);
+            _restartDuration = EditorGUILayout.Slider("回 Attack1 混合（秒）", _restartDuration, 0f, 0.5f);
         }
 
         DrawTimeline(totalSeconds);
@@ -191,12 +196,12 @@ public sealed class ComboTransitionWindow : EditorWindow
             + "所以这里不用 Exit Time：最早/最晚点变成 ComboWindow 开关，\n"
             + "· 最早点前按 → 等窗口打开立刻切\n"
             + "· 最早~最晚之间按 → 立刻切\n"
-            + "· 过了最晚点按 → 重开这一段（ComboLate）\n"
+            + "· 过了最晚点按 → 回 Attack1（ComboLate）\n"
             + "· 没输入 → AttackN→Locomotion",
             MessageType.None);
     }
 
-    /// <summary>时间轴：灰 = 预输入缓冲，绿 = 连段窗口，橙 = 重开。</summary>
+    /// <summary>时间轴：灰 = 预输入缓冲，绿 = 连段窗口，橙 = 回 Attack1。</summary>
     private void DrawTimeline(float totalSeconds)
     {
         Rect rect = GUILayoutUtility.GetRect(0f, 22f, GUILayout.ExpandWidth(true));
@@ -230,7 +235,7 @@ public sealed class ComboTransitionWindow : EditorWindow
             new Rect(rect.x + 4f, rect.y + 2f, rect.width - 8f, 18f),
             $"最早 {openAt:0.00}（{openAt * totalSeconds:0.00}s）    "
             + $"最晚 {closeAt:0.00}（{closeAt * totalSeconds:0.00}s）    "
-            + $"连段 {_chainDuration:0.00}s / 重开 {_restartDuration:0.00}s",
+            + $"连段 {_chainDuration:0.00}s / 回1 {_restartDuration:0.00}s",
             style);
     }
 
@@ -245,13 +250,14 @@ public sealed class ComboTransitionWindow : EditorWindow
         var machine = _controller.layers[0].stateMachine;
         var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment));
         var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
+        var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
-        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, from);
+        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
 
         if (chain == null || restart == null)
         {
-            Debug.LogError("[COMBO] 接线后找不到连段/重开过渡");
+            Debug.LogError("[COMBO] 接线后找不到连段 / 回 Attack1 过渡");
             return;
         }
 
@@ -269,7 +275,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         Debug.Log($"[COMBO] {report}；已写入最早 {_openAt:0.00}（{_openAt * totalSeconds:0.00}s）、"
                   + $"最晚 {_closeAt:0.00}（{_closeAt * totalSeconds:0.00}s）、"
-                  + $"混合 {_chainDuration:0.00}s / 重开 {_restartDuration:0.00}s");
+                  + $"混合 {_chainDuration:0.00}s / 回 Attack1 {_restartDuration:0.00}s");
 
         Reload();
     }
@@ -284,7 +290,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         AnimatorComboSetupMenu.SyncPlayerSettings(_controller);
 
-        Debug.Log($"[COMBO] 已移除 Attack{_segment + 1} 的连段/重开过渡 {removed} 条");
+        Debug.Log($"[COMBO] 已移除 Attack{_segment + 1} 的连段/回 Attack1 过渡 {removed} 条");
 
         Reload();
     }

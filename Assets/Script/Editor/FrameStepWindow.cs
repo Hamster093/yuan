@@ -208,14 +208,15 @@ public sealed class FrameStepWindow : EditorWindow
         var machine = controller.layers[0].stateMachine;
         var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment));
         var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment + 1));
+        var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
         if (from == null || next == null) return;
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
-        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, from);
+        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
 
         EditorGUILayout.LabelField(
-            "连段 / 重开混合",
+            "连段 / 回 Attack1 混合",
             $"{(chain != null ? chain.duration : 0f):0.00}s / {(restart != null ? restart.duration : 0f):0.00}s");
 
         if (chain == null || !HasCondition(chain, AnimatorComboSetupMenu.ParameterName)
@@ -229,7 +230,7 @@ public sealed class FrameStepWindow : EditorWindow
         if (restart == null || !HasCondition(restart, AnimatorComboSetupMenu.LateParameterName))
         {
             EditorGUILayout.HelpBox(
-                "重开过渡条件应为 If ComboLate，且不要勾 Has Exit Time。",
+                "过最晚点回 Attack1 的过渡条件应为 If ComboLate，且不要勾 Has Exit Time。",
                 MessageType.Warning);
         }
     }

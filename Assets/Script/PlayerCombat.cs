@@ -274,6 +274,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _attackRequestedAt = float.NegativeInfinity;
 
+    private float _attackRequestedProgress = -1f;
+
     private Quaternion _turnFrom;
 
     private Quaternion _turnTo;
@@ -466,6 +468,7 @@ public sealed class PlayerCombat : MonoBehaviour
                 {
                     _input.Push(InputAction.Attack);
                     _attackRequestedAt = Time.time;
+                    _attackRequestedProgress = CurrentStateProgress;
                 }
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
                 if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
@@ -731,14 +734,15 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (attackIndex >= attackStateCount - 1) return;
 
-        float chainProgress = CurrentStateProgress;
         float closeAt = GetComboCloseAt(attackIndex);
 
-        // 超过截止进度：不再接段，让这一段收招回 Idle
-        if (chainProgress > closeAt)
+        // 用"按下那一刻的进度"判断是否超过截止点：
+        // 按在截止点之前 → 允许在切换时间点接段；按在截止点之后 → 丢弃
+        if (_attackRequestedProgress > closeAt)
         {
             _input.Clear();
             _attackRequestedAt = float.NegativeInfinity;
+            _attackRequestedProgress = -1f;
             return;
         }
 
@@ -753,6 +757,7 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             _input.TryConsume(InputAction.Attack, out _);
             _attackRequestedAt = float.NegativeInfinity;
+            _attackRequestedProgress = -1f;
             PlayAttack(attackIndex + 1);
         }
     }
@@ -776,7 +781,8 @@ public sealed class PlayerCombat : MonoBehaviour
             openAt = Mathf.Max(openAt, _meleeAttack.HitProgress);
         }
 
-        return Mathf.Clamp01(openAt + 0.3f);
+        // 默认截止就是切换时间本身：过了这个点再按不算连段
+        return Mathf.Clamp01(openAt);
     }
 
     /// <summary>鼠标右键：上挑。</summary>

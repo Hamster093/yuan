@@ -143,8 +143,8 @@ public sealed class AttackTuningWindow : EditorWindow
 
             using (new EditorGUI.DisabledScope(!enabled.boolValue))
             {
-                startAt.floatValue = EditorGUILayout.Slider("吸附开始", startAt.floatValue, 0f, 1f);
-                duration.floatValue = EditorGUILayout.Slider("持续时长", duration.floatValue, 0.01f, 1f);
+                startAt.floatValue = EditorGUILayout.Slider("吸附开始(占比)", startAt.floatValue, 0f, 1f);
+                duration.floatValue = EditorGUILayout.Slider("持续占比", duration.floatValue, 0.01f, 1f);
                 targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
                 moveSpeed.floatValue = EditorGUILayout.FloatField("靠近速度（米/秒）", moveSpeed.floatValue);
                 keepDistance.boolValue = EditorGUILayout.Toggle("保持间距", keepDistance.boolValue);
@@ -178,8 +178,8 @@ public sealed class AttackTuningWindow : EditorWindow
                 var open = openAt.GetArrayElementAtIndex(i);
                 var fade = fadeAt.GetArrayElementAtIndex(i);
 
-                open.floatValue = EditorGUILayout.FloatField("切换进度", open.floatValue, GUILayout.Width(150f));
-                fade.floatValue = EditorGUILayout.FloatField("混合时长", fade.floatValue, GUILayout.Width(150f));
+                open.floatValue = EditorGUILayout.FloatField("切换占比(0~1)", open.floatValue, GUILayout.Width(150f));
+                fade.floatValue = EditorGUILayout.FloatField("混合时长(秒)", fade.floatValue, GUILayout.Width(150f));
 
                 EditorGUILayout.EndHorizontal();
             }

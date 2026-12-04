@@ -7,6 +7,7 @@ using UnityEngine;
 /// 连段节奏接线（代码驱动）：
 ///   1. 把实测的连段切换点写进 PlayerCombat.comboOpenAt
 ///   2. 删掉控制器里 AttackN → AttackN+1 的自动过渡（只保留 AttackN → Idle）
+///      —— 但动画器驱动的连段过渡（条件带 ComboQueued）会保留，不能被这里删掉
 ///
 /// 菜单：Tools/战斗/应用连段切换时间
 /// </summary>
@@ -104,6 +105,13 @@ public static class ComboTimingSetupMenu
                     if (destination == null) continue;
                     if (!destination.name.StartsWith("Attack")) continue;
 
+                    // 动画器驱动的连段过渡要留着，删了就连段失效
+                    if (HasCondition(transition, AnimatorComboSetupMenu.ParameterName))
+                    {
+                        Debug.Log($"[COMBO] 保留动画器连段过渡：{state.name} → {destination.name}（{path}）");
+                        continue;
+                    }
+
                     state.RemoveTransition(transition);
                     removed++;
 
@@ -115,5 +123,16 @@ public static class ComboTimingSetupMenu
         }
 
         Debug.Log($"[COMBO] 共删除 {removed} 条 Attack→Attack 自动过渡");
+    }
+
+    /// <summary>过渡条件里有没有用到指定参数。</summary>
+    private static bool HasCondition(AnimatorStateTransition transition, string parameterName)
+    {
+        foreach (var condition in transition.conditions)
+        {
+            if (condition.parameter == parameterName) return true;
+        }
+
+        return false;
     }
 }

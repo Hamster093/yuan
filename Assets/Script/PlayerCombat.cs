@@ -125,6 +125,19 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("动画器里表示「当前可连段」的 Bool 参数名；存在时优先于 comboOpenAt 判断")]
     private string comboWindowParameter = "OnAttack";
 
+    [Header("动画器驱动连段")]
+    [SerializeField, Tooltip("勾选后：连段只给控制器发信号，不再 CrossFade；切换时机完全由控制器里 AttackN→AttackN+1 过渡的 Exit Time 决定")]
+    private bool animatorDrivenCombo = true;
+
+    [SerializeField, Tooltip("控制器里接收「已预输入下一段」的 Bool 参数名；过渡条件要写 If 这个参数")]
+    private string comboQueueParameter = "ComboQueued";
+
+    [SerializeField, Min(0), Tooltip("控制器里已经接好过渡的段数（从 Attack1 起算）：只有前 N 段走动画器信号，其余仍用 comboOpenAt 进度")]
+    private int animatorComboSegmentCount = 1;
+
+    [SerializeField, Range(0f, 1f), Tooltip("只在这个进度之前接受连段预输入；必须小于控制器里的 Exit Time，否则退出时间已过会立刻切段、看起来像动作被截断")]
+    private float animatorComboInputEnd = 0.4f;
+
     [Header("Dodge → Attack")]
     [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
     private float dodgeToAttackAt = 0.7f;
@@ -283,6 +296,21 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private bool _comboWindowResolved;
 
+    /// <summary>连段信号已发出，正在等控制器过渡消费。</summary>
+    private bool _comboSignaled;
+
+    /// <summary>发信号时所在的段，用来判断是否已经切到下一段。</summary>
+    private int _comboSignaledSegment = -1;
+
+    private float _comboSignaledAt;
+
+    /// <summary>这次信号的等待上限，超过就复位（说明控制器里没有对应过渡）。</summary>
+    private float _comboSignalTimeout = 1f;
+
+    private int _comboQueueHash;
+
+    private bool _comboQueueResolved;
+
     private Quaternion _turnFrom;
 
     private Quaternion _turnTo;
@@ -353,10 +381,22 @@ public sealed class PlayerCombat : MonoBehaviour
 
         Debug.Log($"[COMBAT] 切换控制器 → {controllerName}（参数 {next.parameterCount}）", this);
 
+        // 参数是按控制器缓存的，换控制器后必须重新解析
+        _comboWindowResolved = false;
+        _comboWindowHash = 0;
+
+        // 旧控制器上的连段信号不要带到新控制器
+        _comboQueueResolved = false;
+        _comboQueueHash = 0;
+        _comboSignaled = false;
+        _comboSignaledSegment = -1;
+        _comboSignaledAt = 0f;
+
         ResolveDashComboTrigger();
         ResolveSkillComboTrigger();
         ResolveUpperComboTrigger();
         DetectAttackStateCount();
+        RebuildAttackStateHashes();
     }
 
     private void OnValidate()
@@ -402,7 +442,14 @@ public sealed class PlayerCombat : MonoBehaviour
 
         DetectAttackStateCount();
 
+        RebuildAttackStateHashes();
+    }
+
+    /// <summary>按真实段数重建 AttackN 状态哈希（换角色后段数会变）。</summary>
+    private void RebuildAttackStateHashes()
+    {
         _attackStateHashes = new int[attackStateCount];
+
         for (int i = 0; i < attackStateCount; i++)
         {
             _attackStateHashes[i] = Animator.StringToHash(AttackStatePrefix + (i + 1));
@@ -464,6 +511,9 @@ public sealed class PlayerCombat : MonoBehaviour
                 _currentAttack = attackIndex;
             }
         }
+
+        // 已经切到别的段 / 离开攻击时复位连段信号，下一段必须重新按键
+        TickAnimatorComboSignal(attackIndex);
 
         // 先记录按键，统一进缓冲
         if (_input != null)
@@ -740,6 +790,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (attackIndex >= attackStateCount - 1) return;
 
+        // 动画器驱动（先只接了 Attack1→Attack2）：这里只发信号，不切状态
+        if (TryDriveAnimatorCombo(attackIndex)) return;
+
         // 动画器驱动：控制器里 OnAttack 为真表示"现在可连段"
         if (TryGetAnimatorComboWindow(out bool windowOpen))
         {
@@ -817,6 +870,172 @@ public sealed class PlayerCombat : MonoBehaviour
         open = animator.GetBool(_comboWindowHash);
 
         return true;
+    }
+
+    /// <summary>
+    /// 动画器驱动连段：按下攻击只把 Bool 置真，切不切、什么时候切全交给控制器过渡（Exit Time）。
+    /// 返回 true 表示这一段已经由动画器接管，调用方不要再 CrossFade。
+    /// 只有前 animatorComboSegmentCount 段走这里（先只接线 Attack1→Attack2）。
+    /// </summary>
+    private bool TryDriveAnimatorCombo(int attackIndex)
+    {
+        if (!animatorDrivenCombo) return false;
+        if (attackIndex < 0 || attackIndex >= animatorComboSegmentCount) return false;
+        if (attackIndex >= attackStateCount - 1) return false;
+        if (!ResolveComboQueueParameter()) return false;
+
+        // 已经发过信号：多按的输入直接吃掉，等控制器自己切
+        if (_comboSignaled)
+        {
+            _input.TryConsume(InputAction.Attack, out _);
+            return true;
+        }
+
+        float progress = GetAttackStateProgress(attackIndex);
+
+        // 退出时间之后再按，过渡会立刻触发（动作被截断）；这里直接丢弃这次输入
+        if (progress > animatorComboInputEnd)
+        {
+            _input.Clear();
+            return true;
+        }
+
+        _input.TryConsume(InputAction.Attack, out _);
+
+        animator.SetBool(_comboQueueHash, true);
+        CombatState.NotifyAction();
+
+        _comboSignaled = true;
+        _comboSignaledSegment = attackIndex;
+        _comboSignaledAt = Time.time;
+        _comboSignalTimeout = ComputeComboSignalTimeout(attackIndex, progress);
+
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBAT] Attack{attackIndex + 1} → Attack{attackIndex + 2} 已发连段信号"
+                      + $"（进度 {progress:0.00}），等控制器 Exit Time", this);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 复位连段信号：
+    ///   已经切到别的段（过渡成功）或离开攻击 → 复位；
+    ///   超时还没被消费 → 说明控制器里没有对应过渡，复位并警告，避免 Bool 残留。
+    /// </summary>
+    private void TickAnimatorComboSignal(int attackIndex)
+    {
+        if (!_comboSignaled) return;
+
+        if (attackIndex != _comboSignaledSegment)
+        {
+            ClearAnimatorComboSignal();
+            return;
+        }
+
+        if (Time.time - _comboSignaledAt > _comboSignalTimeout)
+        {
+            Debug.LogWarning($"[COMBAT] 连段信号「{comboQueueParameter}」等待 {_comboSignalTimeout:0.00}s 仍未被控制器消费，已复位。"
+                             + $"检查 Attack{_comboSignaledSegment + 1}→Attack{_comboSignaledSegment + 2} 过渡是否存在，"
+                             + $"条件是否为 If {comboQueueParameter}", this);
+            ClearAnimatorComboSignal();
+        }
+    }
+
+    private void ClearAnimatorComboSignal()
+    {
+        if (_comboSignaled && _comboQueueHash != 0 && animator != null)
+        {
+            animator.SetBool(_comboQueueHash, false);
+        }
+
+        _comboSignaled = false;
+        _comboSignaledSegment = -1;
+        _comboSignaledAt = 0f;
+    }
+
+    /// <summary>信号最多等多久：这一段剩余时长 + 余量，至少 comboTriggerTimeout。</summary>
+    private float ComputeComboSignalTimeout(int attackIndex, float progress)
+    {
+        float remaining = 1f;
+
+        if (TryGetAttackStateInfo(attackIndex, out var info) && info.length > 0.01f)
+        {
+            float speed = info.speed > 0.01f ? info.speed : 1f;
+            remaining = (1f - progress) * info.length / speed;
+        }
+
+        return Mathf.Max(comboTriggerTimeout, remaining + 0.5f);
+    }
+
+    /// <summary>取指定段动画的真实进度（过渡中也认得出来，不会读到别的状态）。</summary>
+    private float GetAttackStateProgress(int attackIndex)
+    {
+        if (!TryGetAttackStateInfo(attackIndex, out var info)) return CurrentStateProgress;
+
+        return Mathf.Repeat(info.normalizedTime, 1f);
+    }
+
+    /// <summary>按段号找当前/目标状态信息；过渡期间先后查 current 与 next。</summary>
+    private bool TryGetAttackStateInfo(int attackIndex, out AnimatorStateInfo info)
+    {
+        info = default;
+
+        if (animator == null || attackIndex < 0 || attackIndex >= attackStateCount) return false;
+
+        int hash = attackIndex < _attackStateHashes.Length
+            ? _attackStateHashes[attackIndex]
+            : Animator.StringToHash(AttackStatePrefix + (attackIndex + 1));
+
+        var current = animator.GetCurrentAnimatorStateInfo(0);
+
+        if (current.shortNameHash == hash)
+        {
+            info = current;
+            return true;
+        }
+
+        var next = animator.GetNextAnimatorStateInfo(0);
+
+        if (next.shortNameHash == hash)
+        {
+            info = next;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>解析连段信号用的 Bool 参数；没有就回退到进度判断（千晓属于这种情况）。</summary>
+    private bool ResolveComboQueueParameter()
+    {
+        if (_comboQueueResolved) return _comboQueueHash != 0;
+
+        _comboQueueResolved = true;
+        _comboQueueHash = 0;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return false;
+        if (string.IsNullOrEmpty(comboQueueParameter)) return false;
+
+        int hash = Animator.StringToHash(comboQueueParameter);
+
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash != hash) continue;
+            if (parameter.type != AnimatorControllerParameterType.Bool) break;
+
+            _comboQueueHash = hash;
+            break;
+        }
+
+        if (_comboQueueHash == 0)
+        {
+            Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Bool「{comboQueueParameter}」，"
+                      + "动画器驱动连段不生效，继续用 comboOpenAt 进度判断", this);
+        }
+
+        return _comboQueueHash != 0;
     }
 
     /// <summary>取某一段的连段切换时间（进度占比）。</summary>
@@ -1004,6 +1223,9 @@ public sealed class PlayerCombat : MonoBehaviour
     private void PlayAttack(int index, float fade)
     {
         CombatState.NotifyAction();
+
+        // 新的起手不能带着上一段没被消费的连段信号
+        ClearAnimatorComboSignal();
 
         animator.CrossFadeInFixedTime(AttackStatePrefix + (index + 1), fade, 0);
 

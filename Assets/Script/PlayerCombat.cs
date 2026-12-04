@@ -424,8 +424,6 @@ public sealed class PlayerCombat : MonoBehaviour
 
         // 过渡期间 Animator 报的还是旧状态，不能拿来判断连段：
         // 否则会把"正在切 Attack1"误判成"没在攻击"，再点一下就从头重播。
-        UpdateAttackTurn();
-
         bool inTransition = animator.IsInTransition(0);
 
         int attackIndex;
@@ -609,6 +607,16 @@ public sealed class PlayerCombat : MonoBehaviour
 
         bool attacking = attackIndex >= 0 || inDashAttack || inUpperAttack;
         IsAttacking = attacking;
+
+        // 出刀转向只在攻击中生效：攻击结束就停，避免收招时"顺转"朝向敌人
+        if (attacking)
+        {
+            UpdateAttackTurn();
+        }
+        else
+        {
+            _turnDuration = 0f;
+        }
 
         // 攻击期间锁移动（不做提前解锁，避免脚滑）
         player.MovementLocked = attacking;

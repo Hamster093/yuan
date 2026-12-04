@@ -98,6 +98,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("这段时间内平滑转向目标（秒）")]
     private float attackTurnDuration = 0.12f;
 
+    [SerializeField, Min(0f), Tooltip("与目标夹角超过这个值时，起手直接面向目标（顺转）；不超过就走上面的平滑转身")]
+    private float attackTurnSnapAngle = 60f;
+
+    [SerializeField, Min(0f), Tooltip("吸附窗口开始时距离 <= 这个值就跳过位移吸附（不再往目标靠）")]
+    private float snapSkipDistance = 2.5f;
+
     [SerializeField, Tooltip("允许在空中放技能")]
     private bool allowAirSkill;
 
@@ -340,6 +346,14 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _turnDuration;
 
+    /// <summary>吸附窗口判定用的段号（-1 = 还没判定）与是否跳过这一次吸附。</summary>
+    private int _snapWindowSegment = -1;
+
+    private bool _snapWindowSkipped;
+
+    /// <summary>上一次做转向判定的段号，用于连段切段时重新对准。</summary>
+    private int _lastTurnSegment = -1;
+
     private int dashComboHash;
 
     private float _dashComboTriggerAt;
@@ -552,6 +566,16 @@ public sealed class PlayerCombat : MonoBehaviour
 
         // 已经切到别的段 / 离开攻击时复位连段状态，下一段必须重新按键
         UpdateAnimatorCombo(attackIndex);
+
+        // 连段切到新的一段（>Attack1）时，按 60° 规则重新对准目标
+        if (attackIndex != _lastTurnSegment)
+        {
+            bool chained = attackIndex > 0 && _lastTurnSegment >= 0;
+
+            _lastTurnSegment = attackIndex;
+
+            if (chained) AcquireTarget(true);
+        }
 
         // 先记录按键，统一进缓冲
         if (_input != null)
@@ -1416,7 +1440,7 @@ public sealed class PlayerCombat : MonoBehaviour
         _currentAttack = index;
         _comboQueued = false;
 
-        AcquireTarget();
+        AcquireTarget(true);
         StartDashIfNeeded(index);
 
         if (debugLogs) Debug.Log($"[COMBAT] play Attack{index + 1} (fade {fade:0.00})");
@@ -1521,7 +1545,7 @@ public sealed class PlayerCombat : MonoBehaviour
     }
 
     /// <summary>出刀瞬间选目标并开始平滑转向。</summary>
-    private void AcquireTarget()
+    private void AcquireTarget(bool allowFastTurn = false)
     {
         if (!autoTarget)
         {
@@ -1535,10 +1559,24 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (_autoTarget != null)
         {
-            // 出刀瞬间开始平滑转身：限角 + attackTurnDuration 内插值，不再瞬转
-            BeginAttackTurn(_autoTarget.transform);
+            Vector3 flat = _autoTarget.transform.position - transform.position;
+            flat.y = 0f;
 
-            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}");
+            float angle = flat.sqrMagnitude < 0.0001f ? 0f : Vector3.Angle(transform.forward, flat);
+
+            // 目标在身后/侧后方（> 60°）：起手直接顺转到目标方向，之后仍走平滑追踪
+            if (allowFastTurn && angle > attackTurnSnapAngle)
+            {
+                AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+                _turnDuration = 0f;
+            }
+            else
+            {
+                // 出刀瞬间开始平滑转身：限角 + attackTurnDuration 内插值，不再瞬转
+                BeginAttackTurn(_autoTarget.transform);
+            }
+
+            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}（夹角 {angle:0}°）");
         }
     }
 
@@ -1609,8 +1647,24 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             float progress = CurrentStateProgress;
 
+            // 每段（或自过渡重开）第一次进窗口时重新结算
+            if (progress < snap.startAt) _snapWindowSegment = -1;
+
+            Vector3 toTarget = _autoTarget.transform.position - transform.position;
+            toTarget.y = 0f;
+
+            float snapDistance = toTarget.magnitude;
+
             if (progress >= snap.startAt && progress <= snap.startAt + snap.duration)
             {
+                if (_snapWindowSegment != _currentAttack)
+                {
+                    _snapWindowSegment = _currentAttack;
+
+                    // 窗口开始时已经在 2.5m 内：这一刀跳过位移吸附
+                    _snapWindowSkipped = snapDistance <= snapSkipDistance;
+                }
+
                 // 朝向平滑贴住目标；出刀转身还没结束时交给 UpdateAttackTurn，别在这里抢
                 if (_turnDuration <= 0f)
                 {
@@ -1618,17 +1672,15 @@ public sealed class PlayerCombat : MonoBehaviour
                 }
 
                 // 位移吸附：离得比 targetDistance 远就往目标方向靠，到了就停
-                Vector3 toTarget = _autoTarget.transform.position - transform.position;
-                toTarget.y = 0f;
-
-                float snapDistance = toTarget.magnitude;
-
-                if (snapDistance > snap.targetDistance && snapDistance > 0.001f)
+                if (!_snapWindowSkipped && snapDistance > snap.targetDistance && snapDistance > 0.001f)
                 {
                     float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, snapDistance - snap.targetDistance);
                     player.MoveExternal(toTarget.normalized * step);
                 }
-                else if (snap.keepDistance && snapDistance < snap.targetDistance - 0.05f && snapDistance > 0.001f)
+                else if (!_snapWindowSkipped
+                         && snap.keepDistance
+                         && snapDistance < snap.targetDistance - 0.05f
+                         && snapDistance > 0.001f)
                 {
                     // 根运动/惯性把人推得比目标距离更近时反向推开，保持间距
                     float push = Mathf.Min(snap.moveSpeed * Time.deltaTime, snap.targetDistance - snapDistance);

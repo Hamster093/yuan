@@ -115,6 +115,36 @@ public sealed class AttackTuningWindow : EditorWindow
             + "距离远就把“持续占比”拉长或把“靠近速度”加大。",
             MessageType.None);
 
+        EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("出刀转向 / 吸附跳过", EditorStyles.boldLabel);
+
+        var turnSnap = _serialized.FindProperty("attackTurnSnapAngle");
+        var turnMax = _serialized.FindProperty("attackTurnMaxAngle");
+        var turnDuration = _serialized.FindProperty("attackTurnDuration");
+        var skipDistance = _serialized.FindProperty("snapSkipDistance");
+
+        if (turnSnap != null)
+        {
+            EditorGUILayout.Slider(turnSnap, 0f, 180f, "顺转阈值(°)：超过就直接面向目标");
+        }
+
+        if (turnMax != null)
+        {
+            EditorGUILayout.Slider(turnMax, 0f, 90f, "平滑转身最大角(°)");
+        }
+
+        if (turnDuration != null)
+        {
+            EditorGUILayout.Slider(turnDuration, 0f, 0.5f, "平滑转身时长(秒)");
+        }
+
+        if (skipDistance != null)
+        {
+            EditorGUILayout.Slider(skipDistance, 0f, 8f, "吸附跳过距离(米)：窗口开始时已在范围内就不靠过去");
+        }
+
+        EditorGUILayout.Space(4);
+
         var snap = _serialized.FindProperty("attackSnap");
 
         if (snap == null)

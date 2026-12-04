@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 攻击自动锁定：起手选目标并瞬间转向，攻击前段做有限角速度的软追踪。
+/// 攻击自动锁定：起手选目标并做有限角度的平滑转向，攻击前段做有限角速度的软追踪。
 /// 纯静态工具，由 PlayerCombat 调用。
 /// </summary>
 public static class AttackTargeting

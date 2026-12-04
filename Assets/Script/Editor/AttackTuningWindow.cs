@@ -101,6 +101,19 @@ public sealed class AttackTuningWindow : EditorWindow
                 : "正在编辑预制体：退出 Play 后进入游戏才生效",
             MessageType.Info);
 
+        var debugLogs = _serialized.FindProperty("debugLogs");
+
+        if (debugLogs != null)
+        {
+            debugLogs.boolValue = EditorGUILayout.ToggleLeft(
+                "打印调试日志（[SNAP] / [COMBAT]）", debugLogs.boolValue);
+        }
+
+        EditorGUILayout.HelpBox(
+            "吸附：开始占比 + 持续占比 = 窗口（0~1 动画进度）；靠近速度 = 窗口内每秒靠多少米。\n"
+            + "两者不冲突；已经进入吸附距离、或突进补偿已经把人送到位时，就不会再移动。",
+            MessageType.None);
+
         var snap = _serialized.FindProperty("attackSnap");
 
         if (snap == null)
@@ -144,7 +157,7 @@ public sealed class AttackTuningWindow : EditorWindow
             using (new EditorGUI.DisabledScope(!enabled.boolValue))
             {
                 startAt.floatValue = EditorGUILayout.Slider("吸附开始(占比)", startAt.floatValue, 0f, 1f);
-                duration.floatValue = EditorGUILayout.Slider("持续占比", duration.floatValue, 0.01f, 1f);
+                duration.floatValue = EditorGUILayout.Slider("持续占比(窗口)", duration.floatValue, 0.01f, 1f);
                 targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
                 moveSpeed.floatValue = EditorGUILayout.FloatField("靠近速度（米/秒）", moveSpeed.floatValue);
                 keepDistance.boolValue = EditorGUILayout.Toggle("保持间距", keepDistance.boolValue);
@@ -157,61 +170,6 @@ public sealed class AttackTuningWindow : EditorWindow
 
         _serialized.ApplyModifiedProperties();
 
-        EditorGUILayout.Space();
-        EditorGUILayout.LabelField("连段节奏（代码驱动）", EditorStyles.boldLabel);
-
-        var openAt = _serialized.FindProperty("comboOpenAt");
-        var fadeAt = _serialized.FindProperty("comboFadeAt");
-
-        if (openAt != null && fadeAt != null)
-        {
-            int chainCount = Mathf.Max(0, _segments - 1);
-
-            for (int i = 0; i < chainCount; i++)
-            {
-                if (openAt.arraySize <= i) openAt.arraySize = i + 1;
-                if (fadeAt.arraySize <= i) fadeAt.arraySize = i + 1;
-
-                EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"Attack{i + 1} → Attack{i + 2}", GUILayout.Width(150f));
-
-                var open = openAt.GetArrayElementAtIndex(i);
-                var fade = fadeAt.GetArrayElementAtIndex(i);
-
-                open.floatValue = EditorGUILayout.FloatField("切换占比(0~1)", open.floatValue, GUILayout.Width(150f));
-                fade.floatValue = EditorGUILayout.FloatField("混合时长(秒)", fade.floatValue, GUILayout.Width(150f));
-
-                EditorGUILayout.EndHorizontal();
-            }
-
-            if (GUILayout.Button("按图片参数设置 Attack6 → Attack7（0.84375 / 0.25）", GUILayout.Height(26f)))
-            {
-                openAt.arraySize = Mathf.Max(openAt.arraySize, 6);
-                fadeAt.arraySize = Mathf.Max(fadeAt.arraySize, 6);
-
-                openAt.GetArrayElementAtIndex(5).floatValue = 0.84375f;
-                fadeAt.GetArrayElementAtIndex(5).floatValue = 0.25f;
-
-                _serialized.ApplyModifiedProperties();
-                AssetDatabase.SaveAssets();
-            }
-        }
-            if (GUILayout.Button("写入实测最优切换时间（0.44/0.45/0.52/0.09/0.25/0.70）", GUILayout.Height(26f)))
-            {
-                var values = new[] { 0.44f, 0.45f, 0.52f, 0.09f, 0.25f, 0.70f };
-
-                openAt.arraySize = values.Length;
-
-                for (int i = 0; i < values.Length; i++)
-                {
-                    openAt.GetArrayElementAtIndex(i).floatValue = values[i];
-                }
-
-                _serialized.ApplyModifiedProperties();
-                AssetDatabase.SaveAssets();
-
-                Debug.Log("[TUNING] 已写入实测最优连段切换时间");
-            }
         EditorGUILayout.Space();
 
         if (GUILayout.Button("写回 Player.prefab", GUILayout.Height(32f)))

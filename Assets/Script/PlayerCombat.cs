@@ -1519,7 +1519,7 @@ public sealed class PlayerCombat : MonoBehaviour
         player.MoveExternal(to.normalized * step);
     }
 
-    /// <summary>出刀瞬间选目标并立刻转向。</summary>
+    /// <summary>出刀瞬间选目标并开始平滑转向。</summary>
     private void AcquireTarget()
     {
         if (!autoTarget)
@@ -1534,8 +1534,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (_autoTarget != null)
         {
-            // 出刀瞬间直接面向目标；吸附只负责"靠过去"
-            AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+            // 出刀瞬间开始平滑转身：限角 + attackTurnDuration 内插值，不再瞬转
+            BeginAttackTurn(_autoTarget.transform);
 
             if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}");
         }
@@ -1610,8 +1610,11 @@ public sealed class PlayerCombat : MonoBehaviour
 
             if (progress >= snap.startAt && progress <= snap.startAt + snap.duration)
             {
-                // 朝向始终贴住目标
-                AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+                // 朝向平滑贴住目标；出刀转身还没结束时交给 UpdateAttackTurn，别在这里抢
+                if (_turnDuration <= 0f)
+                {
+                    AttackTargeting.FaceSoft(transform, _autoTarget.transform, softTrackSpeed, Time.deltaTime);
+                }
 
                 // 位移吸附：离得比 targetDistance 远就往目标方向靠，到了就停
                 Vector3 toTarget = _autoTarget.transform.position - transform.position;

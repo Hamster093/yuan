@@ -21,6 +21,9 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Tooltip("命中时按这个倍率乘玩家攻击力（0 = 只用基础伤害）")]
     private float attackScale = 1f;
 
+    [SerializeField, Tooltip("这些名字的碰撞体不算命中（敌人的感知圈等）")]
+    private string[] ignoredNameKeywords = { "Detection", "Sensor", "Aggro", "Sight" };
+
     private Collider _collider;
     private Rigidbody _rigidbody;
     private readonly HashSet<Collider> _hitThisSwing = new HashSet<Collider>();
@@ -81,12 +84,31 @@ public sealed class WeaponHitbox : MonoBehaviour
         if (delta.sqrMagnitude > 0.000001f) _swingDirection = delta.normalized;
     }
 
+    /// <summary>
+    /// 排除不该算命中的碰撞体：敌人的 DetectionZone 半径 10 米，
+    /// 剑一挥就进圈，会被误判成"隔空打中"。
+    /// </summary>
+    private bool IsIgnoredCollider(Collider other)
+    {
+        if (ignoredNameKeywords == null || ignoredNameKeywords.Length == 0) return false;
+
+        string name = other.name;
+
+        foreach (var keyword in ignoredNameKeywords)
+        {
+            if (string.IsNullOrEmpty(keyword)) continue;
+            if (name.IndexOf(keyword, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+
+        return false;
+    }
     private void OnTriggerEnter(Collider other)
     {
         if (!IsOpen) return;
         if (other == null) return;
         if (((1 << other.gameObject.layer) & targetMask) == 0) return;
         if (_hitThisSwing.Contains(other)) return;
+        if (IsIgnoredCollider(other)) return;
 
         var target = other.GetComponentInParent<IDamageable>();
 

@@ -4,33 +4,42 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 动画器驱动连段：接线菜单 + 共用工具（调参窗口也用这里的方法）。
+/// 动画器驱动连段接线：
+///   AttackN → AttackN+1：不设 Exit Time，条件 If ComboQueued + If ComboWindow
+///   AttackN → AttackN  ：不设 Exit Time，条件 If ComboLate
 ///
-/// 一个段需要两条过渡，都吃同一个 Bool「ComboQueued」：
-///   AttackN → AttackN+1：Exit Time = 最早连段点（有预输入就这时切）
-///   AttackN → AttackN  ：Exit Time = 最晚连段点（过了这个点再按就重开这一段）
-/// 两条都是 Has Exit Time + 条件 If ComboQueued。
+/// 为什么不用 Exit Time：Unity 的 Exit Time 只在到达那一帧判断一次，过了之后再满足条件不会触发，
+/// 所以「0.49~0.65 之间按下立刻切」用 Exit Time 表达不了。最早/最晚点改由 PlayerCombat
+/// 按动画进度开关 ComboWindow / ComboLate，状态切换与混合仍由控制器过渡完成。
 ///
-/// 关键：**重开过渡必须排在连段过渡前面**，否则过了最晚点按会错误地接下一段。
 /// 菜单：Tools/战斗/动画器连段（Attack1→Attack2）
 /// </summary>
 public static class AnimatorComboSetupMenu
 {
     public const string ControllerPath = "Assets/Animations/Shorekeeper/ShorekeeperController.controller";
 
-    /// <summary>控制器里「已预输入」的 Bool；和 PlayerCombat.comboQueueParameter 默认值一致。</summary>
+    /// <summary>已预输入（窗口前/窗口内按）。</summary>
     public const string ParameterName = "ComboQueued";
 
-    /// <summary>旧方案残留的窗口 Bool，接线时顺手清掉。</summary>
-    public const string LegacyWindowParameterName = "ComboWindow";
+    /// <summary>连段窗口开着（最早 ~ 最晚）。</summary>
+    public const string WindowParameterName = "ComboWindow";
+
+    /// <summary>过了最晚点，重开这一段。</summary>
+    public const string LateParameterName = "ComboLate";
+
+    public const string PlayerPrefab = "Assets/Perfab/Player.prefab";
 
     /// <summary>Attack1→2 ... Attack6→7。</summary>
     public const int MaxSegments = 6;
 
-    public const float DefaultComboExit = 0.49f;
     public const float DefaultComboDuration = 0.08f;
-    public const float DefaultRestartExit = 0.65f;
     public const float DefaultRestartDuration = 0.25f;
+
+    /// <summary>逐段默认最早连段点（Segment 0 = Attack1→2）。</summary>
+    public static readonly float[] DefaultOpenAt = { 0.49f, 0.45f, 0.52f, 0.13f, 0.25f, 0.70f };
+
+    /// <summary>逐段默认最晚连段点。</summary>
+    public static readonly float[] DefaultCloseAt = { 0.65f, 0.72f, 0.78f, 0.40f, 0.52f, 0.95f };
 
     public static string StateName(int segment)
     {
@@ -61,7 +70,7 @@ public static class AnimatorComboSetupMenu
         AssetDatabase.Refresh();
 
         Debug.Log($"[COMBO] {report}。\n"
-                  + "代码只负责按攻击时置 ComboQueued；0.49 前按会等到 0.49 切，0.49~0.65 按立刻切，过 0.65 按重开 Attack1。");
+                  + "连段窗口和重开点由 PlayerCombat 按进度驱动：窗口内按立刻切，过最晚点按重开，没输入走 Locomotion。");
     }
 
     [MenuItem("Tools/战斗/动画器连段：回退全部", false, 163)]
@@ -84,7 +93,10 @@ public static class AnimatorComboSetupMenu
         }
 
         RemoveUnusedParameter(controller, ParameterName);
-        RemoveUnusedParameter(controller, LegacyWindowParameterName);
+        RemoveUnusedParameter(controller, WindowParameterName);
+        RemoveUnusedParameter(controller, LateParameterName);
+
+        WritePlayerSettings(false, 0, null, null);
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
@@ -101,8 +113,8 @@ public static class AnimatorComboSetupMenu
     }
 
     /// <summary>
-    /// 给第 segment 段接好两条过渡：连段 + 重开，条件 If ComboQueued，并保证重开排在连段前面。
-    /// 已存在的过渡只补条件和顺序，不动你调好的 Exit Time / Duration。
+    /// 接好第 segment 段的两条过渡：连段（ComboQueued + ComboWindow）和重开（ComboLate）。
+    /// 已存在的过渡只改条件 / 关掉 Exit Time，不动你调好的混合时长。
     /// </summary>
     public static bool EnsureWiring(AnimatorController controller, int segment, out string report)
     {
@@ -115,6 +127,8 @@ public static class AnimatorComboSetupMenu
         }
 
         EnsureBoolParameter(controller, ParameterName);
+        EnsureBoolParameter(controller, WindowParameterName);
+        EnsureBoolParameter(controller, LateParameterName);
 
         var machine = controller.layers[0].stateMachine;
         var from = FindState(machine, StateName(segment));
@@ -132,11 +146,9 @@ public static class AnimatorComboSetupMenu
         if (chain == null)
         {
             chain = from.AddTransition(next);
-            chain.hasExitTime = true;
-            chain.exitTime = DefaultComboExit;
+            chain.hasFixedDuration = true;
             chain.duration = DefaultComboDuration;
             chain.offset = 0f;
-            chain.hasFixedDuration = true;
             chain.interruptionSource = TransitionInterruptionSource.None;
             chain.canTransitionToSelf = false;
             createdChain = true;
@@ -148,49 +160,33 @@ public static class AnimatorComboSetupMenu
         if (restart == null)
         {
             restart = from.AddTransition(from);
-            restart.hasExitTime = true;
-            restart.exitTime = DefaultRestartExit;
+            restart.hasFixedDuration = true;
             restart.duration = DefaultRestartDuration;
             restart.offset = 0f;
-            restart.hasFixedDuration = true;
             restart.interruptionSource = TransitionInterruptionSource.None;
             restart.canTransitionToSelf = true;
             createdRestart = true;
         }
 
-        bool reordered = EnsureOrderBefore(from, restart, chain);
+        chain.hasExitTime = false;
+        chain.exitTime = 0f;
+        SetConditions(chain, ParameterName, WindowParameterName);
 
-        // 重排会重建过渡对象，重新查一遍再设条件
-        chain = FindTransitionTo(from, next);
-        restart = FindTransitionTo(from, from);
-
-        if (chain == null || restart == null)
-        {
-            report = "重排后找不到连段/重开过渡";
-            return false;
-        }
-
-        SetOnlyCondition(chain, ParameterName);
-        SetOnlyCondition(restart, ParameterName);
-
-        // 重开过渡必须允许回到自己
+        restart.hasExitTime = false;
+        restart.exitTime = 0f;
         restart.canTransitionToSelf = true;
+        SetConditions(restart, LateParameterName);
 
-        // 旧窗口方案的参数没人用了就清掉
-        RemoveUnusedParameter(controller, LegacyWindowParameterName);
-
-        report = $"{from.name} → {next.name}（连段，Exit {chain.exitTime:0.00}，{chain.duration:0.00}s）、"
-                 + $"{from.name} → {from.name}（重开，Exit {restart.exitTime:0.00}，{restart.duration:0.00}s），"
-                 + $"条件 If {ParameterName}";
+        report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
+                 + $"{from.name} → {from.name}（重开：If {LateParameterName}，{restart.duration:0.00}s）";
 
         if (createdChain) report += "；新建连段过渡";
         if (createdRestart) report += "；新建重开过渡";
-        if (reordered) report += "；已把重开过渡排到连段过渡前面";
 
         return true;
     }
 
-    /// <summary>从 Attack1 起连续接好（连段 + 重开两条都在、条件都对）的段数。</summary>
+    /// <summary>从 Attack1 起连续接好的段数（两条过渡都在）。</summary>
     public static int ComputeWiredSegmentCount(AnimatorController controller)
     {
         if (controller == null) return 0;
@@ -204,12 +200,8 @@ public static class AnimatorComboSetupMenu
             var next = FindState(machine, StateName(i + 1));
 
             if (from == null || next == null) break;
-
-            var chain = FindTransitionTo(from, next);
-            var restart = FindTransitionTo(from, from);
-
-            if (chain == null || restart == null) break;
-            if (!HasCondition(chain, ParameterName) || !HasCondition(restart, ParameterName)) break;
+            if (FindTransitionTo(from, next) == null) break;
+            if (FindTransitionTo(from, from) == null) break;
 
             count++;
         }
@@ -217,11 +209,34 @@ public static class AnimatorComboSetupMenu
         return count;
     }
 
-    /// <summary>把 PlayerCombat 的开关 / 段数 / 参数名同步到预制体，避免 Inspector 里还是 0 导致连段不走动画器。</summary>
+    /// <summary>把开关 / 段数 / 参数名 / 逐段窗口同步到 prefab。</summary>
     public static void SyncPlayerSettings(AnimatorController controller)
     {
-        const string prefabPath = "Assets/Perfab/Player.prefab";
-        var contents = PrefabUtility.LoadPrefabContents(prefabPath);
+        int count = ComputeWiredSegmentCount(controller);
+        var openAt = new float[MaxSegments];
+        var closeAt = new float[MaxSegments];
+
+        ReadPrefabValues(openAt, closeAt);
+
+        for (int i = 0; i < count; i++)
+        {
+            if (openAt[i] <= 0f) openAt[i] = DefaultOpenAt[i];
+            if (closeAt[i] <= openAt[i]) closeAt[i] = DefaultCloseAt[i] > openAt[i] ? DefaultCloseAt[i] : Mathf.Clamp01(openAt[i] + 0.16f);
+        }
+
+        for (int i = count; i < MaxSegments; i++)
+        {
+            openAt[i] = 0f;
+            closeAt[i] = 0f;
+        }
+
+        WritePlayerSettings(true, count, openAt, closeAt);
+    }
+
+    /// <summary>读 prefab 里现在的逐段最早/最晚点。</summary>
+    public static void ReadPrefabValues(float[] openAt, float[] closeAt)
+    {
+        var contents = PrefabUtility.LoadPrefabContents(PlayerPrefab);
 
         if (contents == null) return;
 
@@ -233,17 +248,8 @@ public static class AnimatorComboSetupMenu
 
             var so = new SerializedObject(combat);
 
-            var driven = so.FindProperty("animatorDrivenCombo");
-            var count = so.FindProperty("animatorComboSegmentCount");
-            var queue = so.FindProperty("comboQueueParameter");
-
-            if (driven != null) driven.boolValue = true;
-            if (count != null) count.intValue = ComputeWiredSegmentCount(controller);
-            if (queue != null) queue.stringValue = ParameterName;
-
-            so.ApplyModifiedPropertiesWithoutUndo();
-
-            PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
+            ReadArray(so.FindProperty("animatorComboOpenAt"), openAt);
+            ReadArray(so.FindProperty("animatorComboCloseAt"), closeAt);
         }
         finally
         {
@@ -286,7 +292,6 @@ public static class AnimatorComboSetupMenu
         return null;
     }
 
-    /// <summary>from 指向 destination 的第一条过渡（没有就返回 null）。</summary>
     public static AnimatorStateTransition FindTransitionTo(AnimatorState from, AnimatorState destination)
     {
         if (from == null || destination == null) return null;
@@ -299,7 +304,7 @@ public static class AnimatorComboSetupMenu
         return null;
     }
 
-    /// <summary>删掉这一段的两条信号过渡（只删带 ComboQueued 条件的，不动别的）。</summary>
+    /// <summary>删掉这一段的两条信号过渡（只删带我们条件的，不动别的）。</summary>
     public static int RemoveWiredSegment(AnimatorStateMachine machine, int segment)
     {
         var from = FindState(machine, StateName(segment));
@@ -308,7 +313,66 @@ public static class AnimatorComboSetupMenu
         return RemoveConditional(from, next) + RemoveConditional(from, from);
     }
 
+    // ───────────────────────── prefab 写回 ─────────────────────────
+
+    public static void WritePlayerSettings(bool enabled, int segmentCount, float[] openAt, float[] closeAt)
+    {
+        var contents = PrefabUtility.LoadPrefabContents(PlayerPrefab);
+
+        if (contents == null)
+        {
+            Debug.LogWarning($"[COMBO] 打不开 {PlayerPrefab}");
+            return;
+        }
+
+        try
+        {
+            var combat = contents.GetComponent<PlayerCombat>();
+
+            if (combat == null)
+            {
+                Debug.LogWarning("[COMBO] Player 上没有 PlayerCombat");
+                return;
+            }
+
+            var so = new SerializedObject(combat);
+
+            var driven = so.FindProperty("animatorDrivenCombo");
+            var segments = so.FindProperty("animatorComboSegmentCount");
+            var queue = so.FindProperty("comboQueueParameter");
+            var window = so.FindProperty("comboWindowParameter");
+            var late = so.FindProperty("comboLateParameter");
+
+            if (driven != null) driven.boolValue = enabled;
+            if (segments != null) segments.intValue = enabled ? segmentCount : 0;
+            if (queue != null) queue.stringValue = ParameterName;
+            if (window != null) window.stringValue = WindowParameterName;
+            if (late != null) late.stringValue = LateParameterName;
+
+            WriteArray(so.FindProperty("animatorComboOpenAt"), openAt);
+            WriteArray(so.FindProperty("animatorComboCloseAt"), closeAt);
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(contents, PlayerPrefab);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(contents);
+        }
+    }
+
     // ───────────────────────── 内部小工具 ─────────────────────────
+
+    private static void SetConditions(AnimatorStateTransition transition, params string[] parameters)
+    {
+        transition.conditions = new AnimatorCondition[0];
+
+        foreach (var parameter in parameters)
+        {
+            transition.AddCondition(AnimatorConditionMode.If, 0f, parameter);
+        }
+    }
 
     private static int RemoveConditional(AnimatorState from, AnimatorState destination)
     {
@@ -320,52 +384,18 @@ public static class AnimatorComboSetupMenu
         foreach (var transition in transitions)
         {
             if (transition.destinationState != destination) continue;
-            if (!HasCondition(transition, ParameterName)) continue;
+
+            bool ours = HasCondition(transition, ParameterName)
+                        || HasCondition(transition, WindowParameterName)
+                        || HasCondition(transition, LateParameterName);
+
+            if (!ours) continue;
 
             from.RemoveTransition(transition);
             removed++;
         }
 
         return removed;
-    }
-
-    private static void SetOnlyCondition(AnimatorStateTransition transition, string parameterName)
-    {
-        transition.conditions = new AnimatorCondition[0];
-        transition.AddCondition(AnimatorConditionMode.If, 0f, parameterName);
-    }
-
-    /// <summary>保证 first 在 second 前面；需要时重建两条过渡并保留数值。</summary>
-    private static bool EnsureOrderBefore(
-        AnimatorState state, AnimatorStateTransition first, AnimatorStateTransition second)
-    {
-        if (IndexInState(state, first) < IndexInState(state, second)) return false;
-
-        var firstData = TransitionData.Capture(first);
-        var secondData = TransitionData.Capture(second);
-
-        state.RemoveTransition(first);
-        state.RemoveTransition(second);
-
-        var newFirst = state.AddTransition(firstData.Destination);
-        firstData.ApplyTo(newFirst);
-
-        var newSecond = state.AddTransition(secondData.Destination);
-        secondData.ApplyTo(newSecond);
-
-        return true;
-    }
-
-    private static int IndexInState(AnimatorState state, AnimatorStateTransition transition)
-    {
-        var transitions = state.transitions;
-
-        for (int i = 0; i < transitions.Length; i++)
-        {
-            if (transitions[i] == transition) return i;
-        }
-
-        return -1;
     }
 
     private static bool HasCondition(AnimatorStateTransition transition, string parameterName)
@@ -376,6 +406,33 @@ public static class AnimatorComboSetupMenu
         }
 
         return false;
+    }
+
+    private static void ReadArray(SerializedProperty property, float[] target)
+    {
+        if (property == null || target == null) return;
+        if (!property.isArray) return;
+
+        int size = Mathf.Min(property.arraySize, target.Length);
+
+        for (int i = 0; i < size; i++)
+        {
+            target[i] = property.GetArrayElementAtIndex(i).floatValue;
+        }
+    }
+
+    private static void WriteArray(SerializedProperty property, float[] values)
+    {
+        if (property == null) return;
+
+        int size = values != null ? values.Length : 0;
+
+        property.arraySize = size;
+
+        for (int i = 0; i < size; i++)
+        {
+            property.GetArrayElementAtIndex(i).floatValue = values[i];
+        }
     }
 
     private static bool IsParameterUsed(AnimatorController controller, string parameterName)
@@ -439,55 +496,16 @@ public static class AnimatorComboSetupMenu
             return;
         }
     }
-
-    private struct TransitionData
-    {
-        public AnimatorState Destination;
-        public bool HasExitTime;
-        public float ExitTime;
-        public float Duration;
-        public float Offset;
-        public bool HasFixedDuration;
-        public TransitionInterruptionSource Interruption;
-        public bool CanTransitionToSelf;
-
-        public static TransitionData Capture(AnimatorStateTransition transition)
-        {
-            return new TransitionData
-            {
-                Destination = transition.destinationState,
-                HasExitTime = transition.hasExitTime,
-                ExitTime = transition.exitTime,
-                Duration = transition.duration,
-                Offset = transition.offset,
-                HasFixedDuration = transition.hasFixedDuration,
-                Interruption = transition.interruptionSource,
-                CanTransitionToSelf = transition.canTransitionToSelf,
-            };
-        }
-
-        public void ApplyTo(AnimatorStateTransition transition)
-        {
-            transition.hasExitTime = HasExitTime;
-            transition.exitTime = ExitTime;
-            transition.duration = Duration;
-            transition.offset = Offset;
-            transition.hasFixedDuration = HasFixedDuration;
-            transition.interruptionSource = Interruption;
-            transition.canTransitionToSelf = CanTransitionToSelf;
-        }
-    }
 }
 
 /// <summary>
-/// 一次性自动接线：脚本编译后如果还没接过，就把 Attack1→Attack2 的连段/重开过渡条件和顺序设好。
-/// 只做一次（EditorPrefs 记录），之后用菜单手动重跑。
-/// 这样你在 Unity 里手调的 Exit Time / Duration 会保留（条件只补不覆盖数值）。
+/// 一次性自动接线：编译后补条件/参数/窗口配置，保留已调好的混合时长。
+/// 只跑一次（EditorPrefs），之后用菜单重跑。
 /// </summary>
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v4";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v5";
 
     static AnimatorComboBootstrap()
     {
@@ -518,15 +536,15 @@ internal static class AnimatorComboBootstrap
             return;
         }
 
+        AnimatorComboSetupMenu.SyncPlayerSettings(controller);
+
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
-
-        AnimatorComboSetupMenu.SyncPlayerSettings(controller);
 
         EditorPrefs.SetBool(PrefKey, true);
 
         Debug.Log($"[COMBO] 自动接线完成：{report}。\n"
-                  + "按攻击只置 ComboQueued：连段点前按等到点切，点位之间按立刻切，过重开点按重开这一段。");
+                  + "连段过渡改成了无 Exit Time + If ComboQueued/ComboWindow；重开过渡 = If ComboLate。");
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange change)

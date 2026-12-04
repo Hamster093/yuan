@@ -14,6 +14,12 @@ public sealed class FrameStepWindow : EditorWindow
     private double _lastRepaint;
 
     private static readonly int ComboQueuedHash = Animator.StringToHash("ComboQueued");
+    private static readonly int ComboWindowHash = Animator.StringToHash("ComboWindow");
+    private static readonly int ComboLateHash = Animator.StringToHash("ComboLate");
+
+    private readonly float[] _openCache = new float[AnimatorComboSetupMenu.MaxSegments];
+    private readonly float[] _closeCache = new float[AnimatorComboSetupMenu.MaxSegments];
+    private double _nextComboConfigRefresh;
 
     [MenuItem("Tools/3C/单帧调试")]
     public static void Open()
@@ -152,15 +158,12 @@ public sealed class FrameStepWindow : EditorWindow
                 EditorGUILayout.LabelField("下一归一化时间", next.normalizedTime.ToString("0.000"));
             }
 
-            bool? queued = ReadBool(animator, ComboQueuedHash);
-
+            EditorGUILayout.LabelField("ComboQueued", BoolText(animator, ComboQueuedHash));
+            EditorGUILayout.LabelField("ComboWindow", BoolText(animator, ComboWindowHash));
+            EditorGUILayout.LabelField("ComboLate", BoolText(animator, ComboLateHash));
             EditorGUILayout.LabelField(
-                "ComboQueued",
-                queued.HasValue
-                    ? queued.Value ? "True" : "False"
-                    : "（控制器没有这个 Bool）");
-
-            EditorGUILayout.LabelField("代码记录", combat.AnimatorComboQueued ? "True" : "False");
+                "代码记录",
+                $"Queued {(combat.AnimatorComboQueued ? "True" : "False")} / Late {(combat.AnimatorComboLate ? "True" : "False")}");
         }
 
         EditorGUILayout.Space();
@@ -177,10 +180,26 @@ public sealed class FrameStepWindow : EditorWindow
         EditorGUILayout.LabelField("判定", "选中 Player 看 Scene 视图 Gizmo");
     }
 
-    /// <summary>显示这一段的连段点 / 重开点（只在控制器是守岸人时读资产）。</summary>
+    /// <summary>显示这一段的窗口配置和过渡条件（窗口值每秒刷新一次，避免每帧读 prefab）。</summary>
     private void DrawComboPoints(int segment)
     {
         if (segment < 0) return;
+
+        if (EditorApplication.timeSinceStartup > _nextComboConfigRefresh)
+        {
+            _nextComboConfigRefresh = EditorApplication.timeSinceStartup + 1.0;
+            AnimatorComboSetupMenu.ReadPrefabValues(_openCache, _closeCache);
+        }
+
+        float openAt = _openCache[segment] > 0f
+            ? _openCache[segment]
+            : AnimatorComboSetupMenu.DefaultOpenAt[segment];
+
+        float closeAt = _closeCache[segment] > openAt
+            ? _closeCache[segment]
+            : Mathf.Clamp01(openAt + 0.16f);
+
+        EditorGUILayout.LabelField("最早连段点 / 最晚", $"{openAt:0.000} / {closeAt:0.000}");
 
         var controller = AnimatorComboSetupMenu.LoadController();
 
@@ -195,30 +214,40 @@ public sealed class FrameStepWindow : EditorWindow
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
         var restart = AnimatorComboSetupMenu.FindTransitionTo(from, from);
 
-        if (chain == null && restart == null) return;
+        EditorGUILayout.LabelField(
+            "连段 / 重开混合",
+            $"{(chain != null ? chain.duration : 0f):0.00}s / {(restart != null ? restart.duration : 0f):0.00}s");
 
-        string chainText = chain != null ? $"{chain.exitTime:0.000}（{chain.duration:0.00}s）" : "无";
-        string restartText = restart != null ? $"{restart.exitTime:0.000}（{restart.duration:0.00}s）" : "无";
-
-        EditorGUILayout.LabelField("连段点 (→下一段)", chainText);
-        EditorGUILayout.LabelField("重开点 (→自己)", restartText);
-
-        if (chain != null && !HasCondition(chain))
+        if (chain == null || !HasCondition(chain, AnimatorComboSetupMenu.ParameterName)
+                           || !HasCondition(chain, AnimatorComboSetupMenu.WindowParameterName))
         {
-            EditorGUILayout.HelpBox("连段过渡没有 If ComboQueued 条件，代码置了也不会切。", MessageType.Warning);
+            EditorGUILayout.HelpBox(
+                "连段过渡条件应为 If ComboQueued + If ComboWindow，且不要勾 Has Exit Time。",
+                MessageType.Warning);
         }
 
-        if (restart != null && !HasCondition(restart))
+        if (restart == null || !HasCondition(restart, AnimatorComboSetupMenu.LateParameterName))
         {
-            EditorGUILayout.HelpBox("重开过渡没有 If ComboQueued 条件，过了重开点按不会重开。", MessageType.Warning);
+            EditorGUILayout.HelpBox(
+                "重开过渡条件应为 If ComboLate，且不要勾 Has Exit Time。",
+                MessageType.Warning);
         }
     }
 
-    private static bool HasCondition(AnimatorStateTransition transition)
+    private static string BoolText(Animator animator, int hash)
+    {
+        bool? value = ReadBool(animator, hash);
+
+        if (!value.HasValue) return "（控制器没有这个 Bool）";
+
+        return value.Value ? "True" : "False";
+    }
+
+    private static bool HasCondition(AnimatorStateTransition transition, string parameterName)
     {
         foreach (var condition in transition.conditions)
         {
-            if (condition.parameter == AnimatorComboSetupMenu.ParameterName) return true;
+            if (condition.parameter == parameterName) return true;
         }
 
         return false;

@@ -54,10 +54,12 @@ public sealed class CombatHud : MonoBehaviour
     /// <summary>Boss 血条只在有目标时显示。</summary>
     public void SetBossVisible(bool visible)
     {
-        if (bossBarRoot != null && bossBarRoot.activeSelf != visible)
-        {
-            bossBarRoot.SetActive(visible);
-        }
+        if (bossBarRoot == null) return;
+
+        // 只在状态变化时动 SetActive，避免每帧刷新造成闪烁
+        if (bossBarRoot.activeSelf == visible) return;
+
+        bossBarRoot.SetActive(visible);
     }
 
     public void SetBoss(string displayName, float current, float max)

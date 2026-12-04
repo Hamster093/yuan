@@ -48,6 +48,9 @@ public sealed class CombatHudBinder : MonoBehaviour
         PrepareBossBar();
         PrepareSkillFill(_hud != null ? _hud.skill1Fill : null);
         PrepareSkillFill(_hud != null ? _hud.skill2Fill : null);
+
+        // 开局先藏起来：等 UpdateBoss 确认附近真的有敌人才显示，避免进场闪一下
+        if (_hud != null) _hud.SetBossVisible(false);
     }
 
     /// <summary>没有拖 BossBar 引用时按名字找。</summary>

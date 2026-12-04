@@ -17,7 +17,12 @@ public sealed class CombatHudVisibility : MonoBehaviour
     private readonly List<CanvasGroup> _groups = new List<CanvasGroup>();
     private Coroutine _fade;
 
-    private static readonly string[] AutoNames = { "BossBar", "SquadBar", "PlayerStatus", "SkillBar" };
+    // BossBar 不在列表里：它由 CombatHudBinder 按"附近有没有敌人"控制，
+    // 放进来会和它抢 SetActive，导致进战斗时闪一下
+    private static readonly string[] AutoNames = { "SquadBar", "PlayerStatus", "SkillBar" };
+
+    [SerializeField, Tooltip("这些子物体不参与战斗显隐（交给各自逻辑控制）")]
+    private string[] ignoredNames = { "BossBar" };
 
     private const string QuestName = "QuestPanel";
     private const string TopBarName = "TopBar";
@@ -56,7 +61,10 @@ public sealed class CombatHudVisibility : MonoBehaviour
         for (int i = 0; i < root.childCount; i++)
         {
             var child = root.GetChild(i);
-            if (System.Array.IndexOf(AutoNames, child.name) >= 0) found.Add(child.gameObject);
+            if (System.Array.IndexOf(AutoNames, child.name) < 0) continue;
+            if (ignoredNames != null && System.Array.IndexOf(ignoredNames, child.name) >= 0) continue;
+
+            found.Add(child.gameObject);
         }
 
         combatOnly = found.ToArray();
@@ -70,6 +78,7 @@ public sealed class CombatHudVisibility : MonoBehaviour
         foreach (var item in combatOnly)
         {
             if (item == null) continue;
+            if (ignoredNames != null && System.Array.IndexOf(ignoredNames, item.name) >= 0) continue;
 
             var group = item.GetComponent<CanvasGroup>();
             if (group == null) group = item.AddComponent<CanvasGroup>();

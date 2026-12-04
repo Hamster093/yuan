@@ -91,6 +91,13 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("按段配置吸附：Attack1..Attack7；留空则用默认值")]
     private AttackSnapConfig[] attackSnap = new AttackSnapConfig[7];
 
+    [Header("出刀转向")]
+    [SerializeField, Min(0f), Tooltip("出刀瞬间最多朝目标修正多少度（超过就只转这么多）")]
+    private float attackTurnMaxAngle = 40f;
+
+    [SerializeField, Min(0f), Tooltip("这段时间内平滑转向目标（秒）")]
+    private float attackTurnDuration = 0.12f;
+
     [SerializeField, Tooltip("允许在空中放技能")]
     private bool allowAirSkill;
 
@@ -259,6 +266,14 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _nextSnapLog;
 
+    private Quaternion _turnFrom;
+
+    private Quaternion _turnTo;
+
+    private float _turnStart;
+
+    private float _turnDuration;
+
     private int dashComboHash;
 
     private float _dashComboTriggerAt;
@@ -409,6 +424,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
         // 过渡期间 Animator 报的还是旧状态，不能拿来判断连段：
         // 否则会把"正在切 Attack1"误判成"没在攻击"，再点一下就从头重播。
+        UpdateAttackTurn();
+
         bool inTransition = animator.IsInTransition(0);
 
         int attackIndex;
@@ -977,6 +994,42 @@ public sealed class PlayerCombat : MonoBehaviour
         }
     }
 
+    /// <summary>朝目标转向，但最多修正 attackTurnMaxAngle 度，并在 attackTurnDuration 内插值。</summary>
+    private void BeginAttackTurn(Transform target)
+    {
+        Vector3 flat = target.position - transform.position;
+        flat.y = 0f;
+
+        if (flat.sqrMagnitude < 0.0001f) return;
+
+        Quaternion desired = Quaternion.LookRotation(flat.normalized, Vector3.up);
+
+        float delta = Quaternion.Angle(transform.rotation, desired);
+        float clamped = Mathf.Min(delta, attackTurnMaxAngle);
+
+        _turnFrom = transform.rotation;
+        _turnTo = Quaternion.RotateTowards(transform.rotation, desired, clamped);
+        _turnStart = Time.time;
+        _turnDuration = Mathf.Max(0.01f, attackTurnDuration);
+    }
+
+    /// <summary>每帧把出刀转向插值应用到角色。</summary>
+    private void UpdateAttackTurn()
+    {
+        if (_turnDuration <= 0f) return;
+
+        float t = (Time.time - _turnStart) / _turnDuration;
+
+        if (t >= 1f)
+        {
+            transform.rotation = _turnTo;
+            _turnDuration = 0f;
+            return;
+        }
+
+        float k = Mathf.SmoothStep(0f, 1f, t);
+        transform.rotation = Quaternion.Slerp(_turnFrom, _turnTo, k);
+    }
     /// <summary>攻击前段朝目标微调，超过门槛就锁死朝向。</summary>
     private void UpdateTargetTracking()
     {

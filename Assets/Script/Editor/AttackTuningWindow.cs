@@ -111,6 +111,7 @@ public sealed class AttackTuningWindow : EditorWindow
 
         EditorGUILayout.HelpBox(
             "吸附：开始占比 + 持续占比 = 窗口（0~1 动画进度）；靠近速度 = 窗口内每秒靠多少米。\n"
+            + "速度曲线模式：X = 窗口进度 0~1，Y = 速度倍率，实际速度 = 基准速度 × 曲线值。\n"
             + "两者不冲突。突进补偿已关时，吸附会从当前距离一直靠到吸附距离；\n"
             + "距离远就把“持续占比”拉长或把“靠近速度”加大。",
             MessageType.None);
@@ -181,6 +182,8 @@ public sealed class AttackTuningWindow : EditorWindow
             var startAt = element.FindPropertyRelative("startAt");
             var duration = element.FindPropertyRelative("duration");
             var targetDistance = element.FindPropertyRelative("targetDistance");
+            var speedMode = element.FindPropertyRelative("speedMode");
+            var speedCurve = element.FindPropertyRelative("speedCurve");
             var moveSpeed = element.FindPropertyRelative("moveSpeed");
             var keepDistance = element.FindPropertyRelative("keepDistance");
 
@@ -206,7 +209,28 @@ public sealed class AttackTuningWindow : EditorWindow
                 startAt.floatValue = EditorGUILayout.Slider("吸附开始(占比)", startAt.floatValue, 0f, 1f);
                 duration.floatValue = EditorGUILayout.Slider("持续占比(窗口)", duration.floatValue, 0.01f, 1f);
                 targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
-                moveSpeed.floatValue = EditorGUILayout.FloatField("靠近速度（米/秒）", moveSpeed.floatValue);
+
+                speedMode.enumValueIndex = EditorGUILayout.Popup(
+                    "速度模式", speedMode.enumValueIndex, new[] { "固定速度", "速度曲线" });
+
+                bool useCurve = speedMode.enumValueIndex == 1;
+
+                moveSpeed.floatValue = EditorGUILayout.FloatField(
+                    useCurve ? "基准速度（米/秒）" : "靠近速度（米/秒）", moveSpeed.floatValue);
+
+                if (useCurve)
+                {
+                    var curve = speedCurve.animationCurveValue;
+
+                    if (curve == null || curve.length == 0)
+                    {
+                        curve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+                    }
+
+                    speedCurve.animationCurveValue = EditorGUILayout.CurveField(
+                        "速度曲线（X=窗口进度, Y=倍率）", curve);
+                }
+
                 keepDistance.boolValue = EditorGUILayout.Toggle("保持间距", keepDistance.boolValue);
             }
 

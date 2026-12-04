@@ -68,6 +68,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [System.Serializable]
     public sealed class AttackSnapConfig
     {
+        public enum SpeedMode
+        {
+            Fixed = 0,
+            Curve = 1,
+        }
+
         [Tooltip("这一段是否启用自定义吸附")]
         public bool enabled = true;
 
@@ -80,7 +86,13 @@ public sealed class PlayerCombat : MonoBehaviour
         [Min(0f), Tooltip("吸附到离目标多近停下（米）")]
         public float targetDistance = 1.8f;
 
-        [Min(0f), Tooltip("靠向目标的速度（米/秒）")]
+        [Tooltip("速度模式：固定速度 / 速度曲线")]
+        public SpeedMode speedMode = SpeedMode.Fixed;
+
+        [Tooltip("曲线模式：X = 吸附窗口进度 0~1，Y = 速度倍率（乘以下面的基准速度）")]
+        public AnimationCurve speedCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+
+        [Min(0f), Tooltip("固定速度，或曲线模式的基准速度（米/秒）")]
         public float moveSpeed = 6f;
 
         [Tooltip("保持间距：根运动把人推得比 targetDistance 更近时反向推开，避免贴脸")]
@@ -486,6 +498,11 @@ public sealed class PlayerCombat : MonoBehaviour
         for (int i = 0; i < attackSnap.Length; i++)
         {
             if (attackSnap[i] == null) attackSnap[i] = new AttackSnapConfig();
+
+            if (attackSnap[i].speedCurve == null || attackSnap[i].speedCurve.length == 0)
+            {
+                attackSnap[i].speedCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+            }
         }
     }
 
@@ -1770,10 +1787,24 @@ public sealed class PlayerCombat : MonoBehaviour
                     AttackTargeting.FaceSoft(transform, _autoTarget.transform, softTrackSpeed, Time.deltaTime);
                 }
 
+                // 速度：固定值，或按窗口进度采样曲线（基准速度 × 倍率）
+                float snapSpeed = snap.moveSpeed;
+
+                if (snap.speedMode == AttackSnapConfig.SpeedMode.Curve)
+                {
+                    float windowEnd = snap.startAt + snap.duration;
+                    float t = windowEnd > snap.startAt
+                        ? Mathf.InverseLerp(snap.startAt, windowEnd, progress)
+                        : 1f;
+
+                    float multiplier = snap.speedCurve != null ? snap.speedCurve.Evaluate(t) : 1f;
+                    snapSpeed *= Mathf.Max(0f, multiplier);
+                }
+
                 // 位移吸附：离得比 targetDistance 远就往目标方向靠，到了就停
                 if (!_snapWindowSkipped && snapDistance > snap.targetDistance && snapDistance > 0.001f)
                 {
-                    float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, snapDistance - snap.targetDistance);
+                    float step = Mathf.Min(snapSpeed * Time.deltaTime, snapDistance - snap.targetDistance);
                     player.MoveExternal(toTarget.normalized * step);
                 }
                 else if (!_snapWindowSkipped
@@ -1782,7 +1813,7 @@ public sealed class PlayerCombat : MonoBehaviour
                          && snapDistance > 0.001f)
                 {
                     // 根运动/惯性把人推得比目标距离更近时反向推开，保持间距
-                    float push = Mathf.Min(snap.moveSpeed * Time.deltaTime, snap.targetDistance - snapDistance);
+                    float push = Mathf.Min(snapSpeed * Time.deltaTime, snap.targetDistance - snapDistance);
                     player.MoveExternal(-toTarget.normalized * push);
                 }
             }

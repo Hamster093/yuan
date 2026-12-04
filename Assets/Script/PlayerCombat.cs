@@ -103,7 +103,6 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("技能之间互切的默认门槛")]
     private float skillFromSkillAt = 0.5f;
 
-    [SerializeField, Tooltip("每段攻击接下一段所需进度；填 0 或留空 = 自动用伤害结算时机")]
     [SerializeField, Tooltip("逐段连段切换进度（对应控制器里的退出时间）；0 = 跟随伤害结算点")]
     private float[] comboOpenAt = new float[0];
 

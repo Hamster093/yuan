@@ -3,9 +3,13 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 动画器连段调参窗口：逐段调 AttackN → AttackN+1 过渡的 Exit Time / 过渡时长 / 偏移。
-/// 「应用」会写控制器，并同步 PlayerCombat 的逐段输入截止（默认 Exit Time - 余量），不用手算。
-/// 只有从 Attack1 起连续接好的段才会被代码使用。
+/// 动画器连段调参窗口：逐段调 AttackN → AttackN+1 的
+///   最早连段点（到这里有预输入就立刻切）
+///   最晚连段点（过了不再接段；窗口内按下立刻切）
+///   过渡时长 / 偏移（控制器过渡的混合）
+///
+/// 过渡本身不设 Exit Time：条件 = If ComboQueued + If ComboWindow，
+/// ComboWindow 由代码按最早/最晚点开关。这样两个时间点都能表达，切段仍由控制器做。
 ///
 /// 菜单：Tools/战斗/动画器连段调参
 /// </summary>
@@ -13,12 +17,10 @@ public sealed class ComboTransitionWindow : EditorWindow
 {
     private AnimatorController _controller;
     private int _segment;
-    private bool _autoInputEnd = true;
-    private float _inputMargin = AnimatorComboSetupMenu.DefaultInputEndMargin;
-    private float _exitTime = 0.44f;
+    private float _openAt = 0.44f;
+    private float _closeAt = 0.74f;
     private float _duration = AnimatorComboSetupMenu.DefaultTransitionDuration;
     private float _offset;
-    private float _inputEnd = 0.4f;
     private Vector2 _scroll;
 
     [MenuItem("Tools/战斗/动画器连段调参", false, 164)]
@@ -44,21 +46,39 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         var machine = _controller != null ? _controller.layers[0].stateMachine : null;
         var transition = GetTransition(machine, _segment);
+        var opens = new float[AnimatorComboSetupMenu.MaxSegments];
+        var closes = new float[AnimatorComboSetupMenu.MaxSegments];
+
+        AnimatorComboSetupMenu.ReadPrefabValues(opens, closes);
+
+        if (opens[_segment] > 0f)
+        {
+            _openAt = opens[_segment];
+        }
+        else
+        {
+            _openAt = AnimatorComboSetupMenu.DefaultOpenAt[_segment];
+        }
+
+        if (closes[_segment] > _openAt)
+        {
+            _closeAt = closes[_segment];
+        }
+        else
+        {
+            _closeAt = Mathf.Clamp01(_openAt + AnimatorComboSetupMenu.DefaultCloseOffset);
+        }
 
         if (transition != null)
         {
-            _exitTime = transition.exitTime;
             _duration = transition.duration;
             _offset = transition.offset;
         }
         else
         {
-            _exitTime = AnimatorComboSetupMenu.DefaultExitTimes[_segment];
             _duration = AnimatorComboSetupMenu.DefaultTransitionDuration;
             _offset = 0f;
         }
-
-        _inputEnd = Mathf.Max(0.05f, _exitTime - _inputMargin);
 
         Repaint();
     }
@@ -92,7 +112,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         if (Application.isPlaying)
         {
-            EditorGUILayout.HelpBox("Play 模式下只读。先退出运行，再改 Exit Time / 时长，然后点「应用」。", MessageType.Warning);
+            EditorGUILayout.HelpBox("Play 模式下只读。先退出运行，再改最早/最晚连段点，然后点「应用」。", MessageType.Warning);
         }
 
         EditorGUILayout.Space(6);
@@ -144,31 +164,20 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         using (new EditorGUI.DisabledScope(Application.isPlaying))
         {
-            _exitTime = EditorGUILayout.Slider("Exit Time", _exitTime, 0f, 1f);
-            EditorGUILayout.LabelField(" ", $"≈ {_exitTime * totalSeconds:0.00}s（整段 {totalSeconds:0.00}s，已按状态速度换算）");
+            _openAt = EditorGUILayout.Slider("最早连段点", _openAt, 0f, 1f);
+            EditorGUILayout.LabelField(" ", $"≈ {_openAt * totalSeconds:0.00}s（到这里已有预输入就立刻切）");
+
+            _closeAt = EditorGUILayout.Slider("最晚连段点", _closeAt, 0f, 1f);
+            EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（窗口内按立刻切，过了不再接段）");
 
             _duration = EditorGUILayout.Slider("过渡时长（秒）", _duration, 0f, 0.5f);
             _offset = EditorGUILayout.Slider("过渡偏移", _offset, 0f, 1f);
 
-            EditorGUILayout.Space(4);
-            _autoInputEnd = EditorGUILayout.Toggle("输入截止自动跟随", _autoInputEnd);
-
-            if (_autoInputEnd)
-            {
-                _inputMargin = EditorGUILayout.Slider("自动余量", _inputMargin, 0.01f, 0.2f);
-                _inputEnd = Mathf.Max(0.05f, _exitTime - _inputMargin);
-                EditorGUILayout.LabelField("输入截止", $"{_inputEnd:0.00}（= Exit Time - {_inputMargin:0.00}）");
-            }
-            else
-            {
-                _inputEnd = EditorGUILayout.Slider("输入截止（进度）", _inputEnd, 0.05f, 1f);
-            }
-
-            if (_inputEnd >= _exitTime)
+            if (_closeAt <= _openAt)
             {
                 EditorGUILayout.HelpBox(
-                    "输入截止 >= Exit Time：晚按会立刻切段，动作会被截断。把输入截止调小。",
-                    MessageType.Warning);
+                    "最晚连段点必须大于最早连段点，否则窗口是空的、永远接不上。",
+                    MessageType.Error);
             }
         }
 
@@ -176,57 +185,64 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         EditorGUILayout.Space(6);
 
-        using (new EditorGUI.DisabledScope(Application.isPlaying))
+        using (new EditorGUI.DisabledScope(Application.isPlaying || _closeAt <= _openAt))
         {
             string applyLabel = wiredNow ? "应用（写控制器 + prefab）" : "接线并应用（写控制器 + prefab）";
 
-            if (GUILayout.Button(applyLabel, GUILayout.Height(30f))) Apply(totalSeconds);
+            if (GUILayout.Button(applyLabel, GUILayout.Height(30f))) Apply();
 
             if (wiredNow && GUILayout.Button("移除这一段过渡", GUILayout.Height(22f))) RemoveThis();
         }
 
         EditorGUILayout.Space(4);
         EditorGUILayout.HelpBox(
-            "只有从 Attack1 起连续接好的段才会生效（PlayerCombat 的 Animator Combo Segment Count）。"
-            + "后面几段可以先接线，但前一段没接就不会被代码使用。",
+            "过渡不设 Exit Time：条件 = If ComboQueued + If ComboWindow。"
+            + "最早点前按会等到最早点切；窗口内按立刻切；过了最晚点不再接段。\n"
+            + "只有从 Attack1 起连续接好的段才会被代码使用。",
             MessageType.None);
     }
 
-    /// <summary>时间轴：绿 = 接受输入的区间，橙 = 过渡混合，白线 = Exit Time。</summary>
+    /// <summary>时间轴：灰 = 预输入缓冲，绿 = 连段窗口，深色 = 已关闭。</summary>
     private void DrawTimeline(float totalSeconds)
     {
         Rect rect = GUILayoutUtility.GetRect(0f, 22f, GUILayout.ExpandWidth(true));
         EditorGUI.DrawRect(rect, new Color(0.16f, 0.16f, 0.16f, 1f));
 
-        float inputEnd = Mathf.Clamp01(_inputEnd);
+        float openAt = Mathf.Clamp01(_openAt);
+        float closeAt = Mathf.Clamp01(Mathf.Max(_closeAt, openAt));
 
+        float openX = rect.x + rect.width * openAt;
+        float closeX = rect.x + rect.width * closeAt;
+
+        // 预输入缓冲
         EditorGUI.DrawRect(
-            new Rect(rect.x, rect.y, rect.width * inputEnd, rect.height),
-            new Color(0.20f, 0.55f, 0.28f, 0.85f));
+            new Rect(rect.x, rect.y, Mathf.Max(0f, openX - rect.x), rect.height),
+            new Color(0.35f, 0.35f, 0.42f, 0.9f));
 
-        float exitX = rect.x + rect.width * Mathf.Clamp01(_exitTime);
-        float blendWidth = totalSeconds > 0.01f ? rect.width * Mathf.Max(0f, _duration) / totalSeconds : 0f;
-        blendWidth = Mathf.Min(blendWidth, rect.xMax - exitX);
+        // 连段窗口
+        EditorGUI.DrawRect(
+            new Rect(openX, rect.y, Mathf.Max(0f, closeX - openX), rect.height),
+            new Color(0.20f, 0.60f, 0.30f, 0.9f));
 
-        if (blendWidth > 0f)
-        {
-            EditorGUI.DrawRect(
-                new Rect(exitX, rect.y, blendWidth, rect.height),
-                new Color(0.92f, 0.48f, 0.12f, 0.9f));
-        }
+        // 已关闭
+        EditorGUI.DrawRect(
+            new Rect(closeX, rect.y, Mathf.Max(0f, rect.xMax - closeX), rect.height),
+            new Color(0.30f, 0.16f, 0.16f, 0.9f));
 
-        EditorGUI.DrawRect(new Rect(exitX - 1f, rect.y, 2f, rect.height), Color.white);
+        EditorGUI.DrawRect(new Rect(openX - 1f, rect.y, 2f, rect.height), Color.white);
+        EditorGUI.DrawRect(new Rect(closeX - 1f, rect.y, 2f, rect.height), Color.white);
 
         var style = new GUIStyle(EditorStyles.miniLabel);
         style.normal.textColor = Color.white;
 
         GUI.Label(
             new Rect(rect.x + 4f, rect.y + 2f, rect.width - 8f, 18f),
-            $"输入 0~{inputEnd:0.00}      Exit {_exitTime:0.00}      混合 {_duration:0.00}s",
+            $"最早 {openAt:0.00}（{openAt * totalSeconds:0.00}s）    "
+            + $"最晚 {closeAt:0.00}（{closeAt * totalSeconds:0.00}s）    混合 {_duration:0.00}s",
             style);
     }
 
-    private void Apply(float totalSeconds)
+    private void Apply()
     {
         var machine = _controller.layers[0].stateMachine;
         var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment));
@@ -234,29 +250,35 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         if (from == null || to == null) return;
 
-        AnimatorComboSetupMenu.EnsureBoolParameter(_controller);
+        float openAt = Mathf.Clamp01(_openAt);
+        float closeAt = Mathf.Clamp(Mathf.Max(_closeAt, openAt + 0.02f), 0f, 1f);
+
+        AnimatorComboSetupMenu.EnsureBoolParameter(_controller, AnimatorComboSetupMenu.ParameterName);
+        AnimatorComboSetupMenu.EnsureBoolParameter(_controller, AnimatorComboSetupMenu.WindowParameterName);
 
         var transition = AnimatorComboSetupMenu.FindChainTransition(from, to);
 
         if (transition == null)
         {
-            transition = AnimatorComboSetupMenu.WireSegment(from, to, _exitTime, _duration, _offset);
+            transition = AnimatorComboSetupMenu.WireSegment(from, to, _duration, _offset);
             Debug.Log($"[COMBO] 新接线 {from.name} → {to.name}");
         }
         else
         {
-            AnimatorComboSetupMenu.ApplyValues(transition, _exitTime, _duration, _offset);
+            AnimatorComboSetupMenu.ApplyValues(transition, _duration, _offset);
         }
 
         EditorUtility.SetDirty(_controller);
         AssetDatabase.SaveAssets();
 
-        WritePrefabSettings();
+        WritePrefabSettings(openAt, closeAt);
 
         AssetDatabase.Refresh();
 
-        Debug.Log($"[COMBO] {from.name} → {to.name}：Exit Time {_exitTime:0.00}（{_exitTime * totalSeconds:0.00}s），"
-                  + $"过渡 {_duration:0.00}s，输入截止 {_inputEnd:0.00}；已写回 prefab。");
+        float totalSeconds = GetTotalSeconds(machine, _segment);
+
+        Debug.Log($"[COMBO] {from.name} → {to.name}：最早 {openAt:0.00}（{openAt * totalSeconds:0.00}s），"
+                  + $"最晚 {closeAt:0.00}（{closeAt * totalSeconds:0.00}s），混合 {_duration:0.00}s；已写回 prefab。");
     }
 
     private void RemoveThis()
@@ -270,34 +292,32 @@ public sealed class ComboTransitionWindow : EditorWindow
         EditorUtility.SetDirty(_controller);
         AssetDatabase.SaveAssets();
 
-        WritePrefabSettings();
+        AnimatorComboSetupMenu.SaveSettingsForWiredSegments(_controller);
 
         Debug.Log($"[COMBO] 已移除 {from?.name} → {to?.name} 过渡 {removed} 条");
 
         Reload();
     }
 
-    /// <summary>写 prefab：当前段的输入截止用窗口值，其它已接线段按 Exit Time - 余量。</summary>
-    private void WritePrefabSettings()
+    /// <summary>写 prefab：当前段用窗口值，其它已接线段保留原值/补默认。</summary>
+    private void WritePrefabSettings(float openAt, float closeAt)
     {
         int count = AnimatorComboSetupMenu.ComputeWiredSegmentCount(_controller);
-        var machine = _controller.layers[0].stateMachine;
-        var inputEnds = new float[AnimatorComboSetupMenu.MaxSegments];
+        var opens = new float[AnimatorComboSetupMenu.MaxSegments];
+        var closes = new float[AnimatorComboSetupMenu.MaxSegments];
+
+        AnimatorComboSetupMenu.ReadPrefabValues(opens, closes);
 
         for (int i = 0; i < count; i++)
         {
-            var transition = AnimatorComboSetupMenu.FindChainTransition(
-                AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i)),
-                AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i + 1)));
-
-            if (transition == null) continue;
-
-            inputEnds[i] = i == _segment
-                ? Mathf.Clamp(_inputEnd, 0.05f, 0.99f)
-                : Mathf.Max(0.05f, transition.exitTime - _inputMargin);
+            if (opens[i] <= 0f) opens[i] = AnimatorComboSetupMenu.DefaultOpenAt[i];
+            if (closes[i] <= opens[i]) closes[i] = Mathf.Clamp01(opens[i] + AnimatorComboSetupMenu.DefaultCloseOffset);
         }
 
-        AnimatorComboSetupMenu.WritePlayerSettings(true, count, inputEnds);
+        opens[_segment] = openAt;
+        closes[_segment] = closeAt;
+
+        AnimatorComboSetupMenu.WritePlayerSettings(true, count, opens, closes);
     }
 
     private static AnimatorStateTransition GetTransition(AnimatorStateMachine machine, int segment)

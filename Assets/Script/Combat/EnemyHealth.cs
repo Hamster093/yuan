@@ -67,6 +67,9 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     private float _staggerUntil;
     private float _flashUntil;
 
+    private Vector3 _knockbackVelocity;
+    private float _knockbackDecay = 16f;
+
     private Renderer[] _renderers;
     private MaterialPropertyBlock _block;
     private Color[] _baseColors;
@@ -110,13 +113,6 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
         HealthChanged?.Invoke(_current, Max);
 
-        // 轻微击退
-        var controller = GetComponent<CharacterController>();
-        if (controller != null && controller.enabled)
-        {
-            controller.Move(hitDirection.normalized * 0.25f);
-        }
-
         if (debugLogs) Debug.Log($"[ENEMY] 受到 {finalDamage} 伤害，剩余 {_current:0}/{Max:0}");
 
         if (_current <= 0f) Die();
@@ -139,15 +135,43 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     /// <summary>受击击退：沿方向推一段距离（走 CharacterController，不会穿墙）。</summary>
     public void ApplyKnockback(Vector3 direction, float distance)
     {
-        if (IsDead || distance <= 0f) return;
+        ApplyKnockback(direction, distance, 0.18f);
+    }
 
-        var controller = GetComponent<CharacterController>();
-        if (controller == null || !controller.enabled) return;
+    /// <summary>
+    /// 受击击退：速度按指数衰减，总位移约等于 distance，duration 内基本走完。
+    /// 比一次性 Move(distance) 更像"被击退"，也不会瞬移。
+    /// </summary>
+    public void ApplyKnockback(Vector3 direction, float distance, float duration)
+    {
+        if (IsDead || distance <= 0f) return;
 
         direction.y = 0f;
         if (direction.sqrMagnitude < 0.0001f) return;
 
-        controller.Move(direction.normalized * distance);
+        // v0 / decay = 总位移；decay = 3 / duration 时约 95% 在 duration 内走完
+        _knockbackDecay = 3f / Mathf.Max(0.05f, duration);
+        _knockbackVelocity = direction.normalized * (distance * _knockbackDecay);
+    }
+
+    private void Update()
+    {
+        if (_knockbackVelocity.sqrMagnitude <= 0.0004f)
+        {
+            _knockbackVelocity = Vector3.zero;
+            return;
+        }
+
+        var controller = GetComponent<CharacterController>();
+
+        if (controller == null || !controller.enabled)
+        {
+            _knockbackVelocity = Vector3.zero;
+            return;
+        }
+
+        controller.Move(_knockbackVelocity * Time.deltaTime);
+        _knockbackVelocity *= Mathf.Exp(-_knockbackDecay * Time.deltaTime);
     }
 
     private void LateUpdate()

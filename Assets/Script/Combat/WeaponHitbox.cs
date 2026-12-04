@@ -27,7 +27,30 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Min(0.02f), Tooltip("命中窗口最长开启时间：漏了 HitboxOff 也会自动关（5 帧约 0.08~0.17 秒，留余量取 0.2）")]
     private float maxOpenTime = 0.2f;
 
+    [Header("Hit Feedback")]
+    [SerializeField, Min(0f), Tooltip("顿帧真实时长（秒）：只冻结攻击者与受击者的 Animator，不冻相机/粒子/UI")]
+    private float hitStopDuration = 0.07f;
+
+    [SerializeField, Min(0f), Tooltip("屏幕震动强度 0~1")]
+    private float shakeAmount = 0.3f;
+
+    [SerializeField, Min(0f), Tooltip("击退距离（米）")]
+    private float knockbackDistance = 0.4f;
+
+    [SerializeField, Min(0.02f), Tooltip("击退衰减时长（秒）")]
+    private float knockbackDuration = 0.2f;
+
+    [SerializeField, Tooltip("命中飘字")]
+    private bool showDamagePopup = true;
+
+    [SerializeField, Tooltip("调试日志：每次命中打印")]
+    private bool debugLogs;
+
     private float _openedAt;
+
+    private bool _feedbackPlayed;
+
+    private Animator _ownerAnimator;
 
     private Collider _collider;
     private Rigidbody _rigidbody;
@@ -58,6 +81,7 @@ public sealed class WeaponHitbox : MonoBehaviour
         _collider.enabled = false;
 
         _owner = transform.root;
+        _ownerAnimator = _owner != null ? _owner.GetComponentInChildren<Animator>(true) : null;
         _lastPosition = transform.position;
     }
 
@@ -69,6 +93,7 @@ public sealed class WeaponHitbox : MonoBehaviour
         IsOpen = true;
         _openedAt = Time.time;
         _hitThisSwing.Clear();
+        _feedbackPlayed = false;
         _collider.enabled = true;
         _lastPosition = transform.position;
     }
@@ -146,6 +171,31 @@ public sealed class WeaponHitbox : MonoBehaviour
 
         target.TakeDamage(amount, transform.position, direction);
 
-        Debug.Log($"[WEAPON] 命中 {other.name}，伤害 {amount}", other);
+        if (target is EnemyHealth enemy)
+        {
+            enemy.ApplyKnockback(direction, knockbackDistance, knockbackDuration);
+
+            if (showDamagePopup)
+            {
+                Vector3 popupPoint = other.bounds.ClosestPoint(transform.position) + Vector3.up * 0.2f;
+                DamagePopup.Spawn(popupPoint, amount);
+            }
+        }
+
+        // 一次挥砍只顿一次帧、震一次屏
+        if (!_feedbackPlayed)
+        {
+            _feedbackPlayed = true;
+
+            if (_ownerAnimator == null && _owner != null)
+            {
+                _ownerAnimator = _owner.GetComponentInChildren<Animator>(true);
+            }
+
+            HitStop.Freeze(hitStopDuration, _ownerAnimator, other.GetComponentInParent<Animator>());
+            CameraShake.ShakeMain(shakeAmount);
+        }
+
+        if (debugLogs) Debug.Log($"[WEAPON] 命中 {other.name}，伤害 {amount}", other);
     }
 }

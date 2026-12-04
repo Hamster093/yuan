@@ -58,10 +58,6 @@ public static class GameBootstrap
 
         // 统一刷新所有金币文本（读档/切场景后一次性推给 UI，避免各自轮询）
         WalletLabel.RefreshAll();
-
-        Debug.Log($"[BOOT] 场景就绪：金币 {PlayerProgress.Gold}，等级 {PlayerProgress.Level}，"
-                  + $"背包 {(_backpack != null ? _backpack.Stacks.Count : 0)} 格，"
-                  + $"仓库 {(_warehouse != null ? _warehouse.Stacks.Count : 0)} 格");
     }
 
     // ---------------------------------------------------------------- 绑定
@@ -110,8 +106,6 @@ public static class GameBootstrap
         // 同步到内存缓存，之后切场景靠它们保持
         PlayerProgress.Restore(data.gold, data.level, data.equipped);
         WorldState.Restore(data.inventory, data.warehouse, data.quests, data.unlockedAnchors);
-
-        Debug.Log("[BOOT] 已自动读取存档");
 
         // 读档时 Player 的 Start（出生点逻辑）还没执行，会覆盖我们设的位置。
         // 等两帧再写一次位置，保证"退出时站哪，读档就在哪"。

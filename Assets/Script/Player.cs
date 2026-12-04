@@ -471,8 +471,6 @@ public sealed class Player : NetworkBehaviour
         ResolveDodgeParameter();
 
         _animatorRetryUntil = Time.time + 3f;
-
-        Debug.Log($"[ANIM] Player 已切换动画器到 {next.transform.name}（参数 {next.parameterCount}）", this);
     }
 
     private void ResolveAnimator()
@@ -499,11 +497,6 @@ public sealed class Player : NetworkBehaviour
         }
 
         var controller = animator.runtimeAnimatorController;
-
-        Debug.Log($"[ANIM] 使用 Animator @ {animator.transform.name}："
-                  + $"controller={(controller != null ? controller.name : "空")}，"
-                  + $"参数数={animator.parameterCount}，"
-                  + $"avatar={(animator.avatar != null ? animator.avatar.name : "空")}", this);
 
         // 参数为 0：说明挂的不是千晓/守岸人那两个控制器（常见于空控制器或损坏的资产）
         if (animator.parameterCount == 0)

@@ -36,12 +36,10 @@ public sealed class QuestTracker : MonoBehaviour
         if (panel != null && panel.gameObject.activeInHierarchy)
         {
             BuildOnPanel(panel);
-            Debug.Log("[QUEST] 追踪条已绑定 HUD 的 QuestPanel");
         }
         else
         {
             BuildFallback();
-            Debug.Log("[QUEST] HUD 里没有可用的 QuestPanel，已自建追踪条");
         }
 
         QuestSystem.Changed += Refresh;

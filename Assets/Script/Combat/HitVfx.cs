@@ -86,11 +86,15 @@ public sealed class HitVfx : MonoBehaviour
         var anchor = ResolveAnchor(entry);
         if (anchor == null)
         {
-            // 挂点缺失时只提示一次：之前每次攻击都刷警告，实际只是配置残留
+            // 挂点缺失时只提示一次（默认不刷屏；需要排查时打开 Debug Logs）
             if (!_warnedMissing)
             {
                 _warnedMissing = true;
-                Debug.LogWarning($"[HITVFX] 找不到挂点「{entry.anchorName}」，已跳过该条特效（只提示一次）");
+
+                if (debugLogs)
+                {
+                    Debug.LogWarning($"[HITVFX] 找不到挂点「{entry.anchorName}」，已跳过该条特效（只提示一次）");
+                }
             }
 
             return;

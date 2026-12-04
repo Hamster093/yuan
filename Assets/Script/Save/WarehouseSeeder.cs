@@ -41,7 +41,6 @@ public sealed class WarehouseSeeder : MonoBehaviour
 
         if (onlyIfEmpty && target.SlotCount > 0)
         {
-            if (debugLogs) Debug.Log($"[SEED] {target.name} 已有 {target.SlotCount} 格，跳过播种", this);
             return;
         }
 

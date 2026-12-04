@@ -75,8 +75,6 @@ public static class CharacterRoster
             Owned.Add(first.CharacterId);
             _currentId = first.CharacterId;
         }
-
-        Debug.Log($"[ROSTER] 已加载 {ById.Count} 个角色，默认出战：{(_currentId ?? "无")}");
     }
 
     public static bool IsOwned(string characterId)

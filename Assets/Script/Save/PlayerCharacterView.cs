@@ -141,11 +141,6 @@ public sealed class PlayerCharacterView : MonoBehaviour
         }
 
         melee.enabled = !useWeaponHitbox;
-
-        if (useWeaponHitbox)
-        {
-            Debug.Log($"[CHARACTER] {character.DisplayName} 使用武器碰撞体伤害（扇形判定已关闭）");
-        }
     }
     /// <summary>套用角色：属性 + 控制器 + 模型。</summary>
     public void Apply(PlayableCharacter character, bool useFade)
@@ -178,8 +173,6 @@ public sealed class PlayerCharacterView : MonoBehaviour
                     defaultAnimator.runtimeAnimatorController = character.Controller;
                 }
             }
-
-            Debug.Log($"[CHARACTER] 切回默认角色 {character.DisplayName}（复用 Player 自带模型）");
 
             NotifyAnimatorChanged(defaultAnimator);
             return;

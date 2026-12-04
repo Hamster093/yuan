@@ -7,8 +7,6 @@ using UnityEngine;
 /// 它不负责"收集"（每个 TeleportAnchor 会自己注册），
 /// 负责解决复制多个锚点后 **anchorId 撞车** 的问题：
 /// 重名的、空 id 的，在这里自动改成唯一编号。
-///
-/// 勾上 Log Anchors 可以在 Console 里看到最终有哪些锚点。
 /// </summary>
 public sealed class AnchorRoot : MonoBehaviour
 {
@@ -18,25 +16,9 @@ public sealed class AnchorRoot : MonoBehaviour
     [SerializeField, Min(1), Tooltip("自动编号的起始数字")]
     private int startIndex = 1;
 
-    [SerializeField, Tooltip("在 Console 打印收集到的锚点")]
-    private bool logAnchors = true;
-
     private void Awake()
     {
         if (ensureUniqueIds) EnsureUniqueIds();
-
-        if (!logAnchors) return;
-
-        var anchors = GetComponentsInChildren<TeleportAnchor>(true);
-        string list = string.Empty;
-
-        foreach (var anchor in anchors)
-        {
-            if (anchor == null) continue;
-            list += $"\n  - {anchor.AnchorId}（{anchor.DisplayName}）";
-        }
-
-        Debug.Log($"[ANCHOR] 根节点 {name} 下共 {anchors.Length} 个锚点：{list}", this);
     }
 
     private void EnsureUniqueIds()

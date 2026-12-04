@@ -425,7 +425,10 @@ public sealed class PlayerCombat : MonoBehaviour
             ? next.runtimeAnimatorController.name
             : "空";
 
-        Debug.Log($"[COMBAT] 切换控制器 → {controllerName}（参数 {next.parameterCount}）", this);
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBAT] 切换控制器 → {controllerName}（参数 {next.parameterCount}）", this);
+        }
 
         // 参数是按控制器缓存的，换控制器后必须重新解析
         _comboQueueResolved = false;
@@ -491,8 +494,6 @@ public sealed class PlayerCombat : MonoBehaviour
         DetectAttackStateCount();
 
         _meleeAttack = GetComponent<MeleeAttack>();
-
-        DetectAttackStateCount();
 
         RebuildAttackStateHashes();
     }
@@ -1006,8 +1007,12 @@ public sealed class PlayerCombat : MonoBehaviour
             }
             else if (!windowOpen && progress >= GetAnimatorComboCloseAt(attackIndex))
             {
-                Debug.LogWarning($"[COMBAT] Attack{attackIndex + 1} 连段窗口已过，预输入没被过渡消费，已清除。"
-                                 + $"检查 Attack{attackIndex + 1}→Attack{attackIndex + 2} 的条件是否为 If {comboQueueParameter} + If {comboWindowParameter}", this);
+                if (debugLogs)
+                {
+                    Debug.LogWarning($"[COMBAT] Attack{attackIndex + 1} 连段窗口已过，预输入没被过渡消费，已清除。"
+                                     + $"检查 Attack{attackIndex + 1}→Attack{attackIndex + 2} 的条件是否为 If {comboQueueParameter} + If {comboWindowParameter}", this);
+                }
+
                 ClearAnimatorComboSignals();
             }
             else if (timeout)
@@ -1174,7 +1179,7 @@ public sealed class PlayerCombat : MonoBehaviour
             break;
         }
 
-        if (_comboQueueHash == 0)
+        if (_comboQueueHash == 0 && debugLogs)
         {
             Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Bool「{comboQueueParameter}」，"
                       + "动画器驱动连段不生效，继续用 comboOpenAt 进度判断", this);
@@ -1205,7 +1210,7 @@ public sealed class PlayerCombat : MonoBehaviour
             break;
         }
 
-        if (_comboWindowHash == 0)
+        if (_comboWindowHash == 0 && debugLogs)
         {
             Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Bool「{comboWindowParameter}」，"
                       + "动画器驱动连段不生效，继续用 comboOpenAt 进度判断", this);
@@ -1236,7 +1241,7 @@ public sealed class PlayerCombat : MonoBehaviour
             break;
         }
 
-        if (_comboLateHash == 0)
+        if (_comboLateHash == 0 && debugLogs)
         {
             Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Bool「{comboLateParameter}」，"
                       + "过最晚点回 Attack1 不生效（连段本身仍可用）", this);
@@ -1901,7 +1906,10 @@ public sealed class PlayerCombat : MonoBehaviour
             attackStateCount = i;
         }
 
-        Debug.Log($"[COMBO] 控制器「{animator.runtimeAnimatorController.name}」可用连击段数：{attackStateCount}/{limit}", this);
+        if (debugLogs)
+        {
+            Debug.Log($"[COMBO] 控制器「{animator.runtimeAnimatorController.name}」可用连击段数：{attackStateCount}/{limit}", this);
+        }
     }
     private int FindAttackIndex()
     {

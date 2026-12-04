@@ -94,8 +94,6 @@ public static class QuestSystem
 
             ById[quest.QuestId] = quest;
         }
-
-        Debug.Log($"[QUEST] 任务目录已加载：{ById.Count} 条");
     }
 
     /// <summary>运行时补注册（调试窗口/测试用）。</summary>

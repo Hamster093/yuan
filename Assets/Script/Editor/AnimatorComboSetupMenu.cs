@@ -27,6 +27,9 @@ public static class AnimatorComboSetupMenu
     /// <summary>过了最晚点，重开这一段。</summary>
     public const string LateParameterName = "ComboLate";
 
+    /// <summary>目标段起始偏移参数前缀：AttackN+1 → ComboOffsetN+1（Float）。</summary>
+    public const string OffsetParameterPrefix = "ComboOffset";
+
     public const string PlayerPrefab = "Assets/Perfab/Player.prefab";
 
     /// <summary>Attack1→2 ... Attack6→7。</summary>
@@ -44,6 +47,12 @@ public static class AnimatorComboSetupMenu
     public static string StateName(int segment)
     {
         return "Attack" + (segment + 1);
+    }
+
+    /// <summary>AttackN+1 的起始偏移参数名，例如 segment 0 → ComboOffset2。</summary>
+    public static string OffsetParameterName(int segment)
+    {
+        return OffsetParameterPrefix + (segment + 2);
     }
 
     [MenuItem("Tools/战斗/动画器连段（Attack1→Attack2）", false, 162)]
@@ -129,6 +138,7 @@ public static class AnimatorComboSetupMenu
         EnsureBoolParameter(controller, ParameterName);
         EnsureBoolParameter(controller, WindowParameterName);
         EnsureBoolParameter(controller, LateParameterName);
+        EnsureFloatParameter(controller, OffsetParameterName(segment));
 
         var machine = controller.layers[0].stateMachine;
         var from = FindState(machine, StateName(segment));
@@ -177,7 +187,13 @@ public static class AnimatorComboSetupMenu
         restart.canTransitionToSelf = true;
         SetConditions(restart, LateParameterName);
 
-        report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
+        // 目标段从 ComboOffsetN 指定的归一化位置开始播：晚按多少就偏移多少，保持节奏
+        next.cycleOffsetParameterActive = true;
+        next.cycleOffsetParameter = OffsetParameterName(segment);
+        next.cycleOffset = 0f;
+
+        report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，"
+                 + $"起始 {OffsetParameterName(segment)}，{chain.duration:0.00}s）、"
                  + $"{from.name} → {from.name}（重开：If {LateParameterName}，{restart.duration:0.00}s）";
 
         if (createdChain) report += "；新建连段过渡";
@@ -275,6 +291,24 @@ public static class AnimatorComboSetupMenu
         Debug.Log($"[COMBO] 已加 Bool 参数「{parameterName}」");
     }
 
+    public static void EnsureFloatParameter(AnimatorController controller, string parameterName)
+    {
+        foreach (var parameter in controller.parameters)
+        {
+            if (parameter.name != parameterName) continue;
+
+            if (parameter.type != AnimatorControllerParameterType.Float)
+            {
+                Debug.LogError($"[COMBO] 参数「{parameterName}」已存在但不是 Float，请先手动改名/删除");
+            }
+
+            return;
+        }
+
+        controller.AddParameter(parameterName, AnimatorControllerParameterType.Float);
+        Debug.Log($"[COMBO] 已加 Float 参数「{parameterName}」");
+    }
+
     public static AnimatorState FindState(AnimatorStateMachine machine, string name)
     {
         foreach (var child in machine.states)
@@ -342,12 +376,14 @@ public static class AnimatorComboSetupMenu
             var queue = so.FindProperty("comboQueueParameter");
             var window = so.FindProperty("comboWindowParameter");
             var late = so.FindProperty("comboLateParameter");
+            var offset = so.FindProperty("comboOffsetParameterPrefix");
 
             if (driven != null) driven.boolValue = enabled;
             if (segments != null) segments.intValue = enabled ? segmentCount : 0;
             if (queue != null) queue.stringValue = ParameterName;
             if (window != null) window.stringValue = WindowParameterName;
             if (late != null) late.stringValue = LateParameterName;
+            if (offset != null) offset.stringValue = OffsetParameterPrefix;
 
             WriteArray(so.FindProperty("animatorComboOpenAt"), openAt);
             WriteArray(so.FindProperty("animatorComboCloseAt"), closeAt);
@@ -505,7 +541,7 @@ public static class AnimatorComboSetupMenu
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v5";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v6";
 
     static AnimatorComboBootstrap()
     {

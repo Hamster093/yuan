@@ -65,6 +65,26 @@ public sealed class PlayerCombat : MonoBehaviour
 
     [SerializeField] private KeyCode skill2Key = KeyCode.E;
 
+    [System.Serializable]
+    public sealed class AttackSnapConfig
+    {
+        [Tooltip("这一段是否启用自定义吸附")]
+        public bool enabled = true;
+
+        [Range(0f, 1f), Tooltip("从这一段动画的多少进度开始吸附")]
+        public float startAt = 0.25f;
+
+        [Range(0.01f, 1f), Tooltip("吸附持续多少进度（相对片段长度）")]
+        public float duration = 0.2f;
+
+        [Min(0f), Tooltip("吸附转速（度/秒），越大越硬")]
+        public float turnSpeed = 900f;
+    }
+
+    [Header("Attack Snap（逐段吸附）")]
+    [SerializeField, Tooltip("按段配置吸附：Attack1..Attack7；留空则用默认值")]
+    private AttackSnapConfig[] attackSnap = new AttackSnapConfig[7];
+
     [SerializeField, Tooltip("允许在空中放技能")]
     private bool allowAirSkill;
 
@@ -296,8 +316,39 @@ public sealed class PlayerCombat : MonoBehaviour
         DetectAttackStateCount();
     }
 
+    private void OnValidate()
+    {
+        EnsureSnapConfigs();
+    }
+
+    /// <summary>保证每段都有吸附配置对象，避免数组里出现 null。</summary>
+    private void EnsureSnapConfigs()
+    {
+        int size = Mathf.Max(1, maxAttackStates);
+
+        if (attackSnap == null || attackSnap.Length < size)
+        {
+            var old = attackSnap;
+            attackSnap = new AttackSnapConfig[size];
+
+            for (int i = 0; i < attackSnap.Length; i++)
+            {
+                attackSnap[i] = old != null && i < old.Length && old[i] != null
+                    ? old[i]
+                    : new AttackSnapConfig();
+            }
+        }
+
+        for (int i = 0; i < attackSnap.Length; i++)
+        {
+            if (attackSnap[i] == null) attackSnap[i] = new AttackSnapConfig();
+        }
+    }
+
     private void Awake()
     {
+        EnsureSnapConfigs();
+
         if (player == null) player = GetComponent<Player>();
         if (animator == null) animator = GetComponentInChildren<Animator>(true);
 
@@ -916,6 +967,20 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (CurrentStateProgress > softTrackUntil) return;
 
+        var snap = GetSnapConfig(_currentAttack);
+
+        if (snap != null && snap.enabled)
+        {
+            float progress = CurrentStateProgress;
+
+            if (progress >= snap.startAt && progress <= snap.startAt + snap.duration)
+            {
+                AttackTargeting.FaceSoft(transform, _autoTarget.transform, snap.turnSpeed, Time.deltaTime);
+            }
+
+            return;
+        }
+
         float distance = Vector3.Distance(transform.position, _autoTarget.transform.position);
         if (distance > targetSearchRadius * 1.5f)
         {
@@ -926,6 +991,25 @@ public sealed class PlayerCombat : MonoBehaviour
         AttackTargeting.FaceSoft(transform, _autoTarget.transform, softTrackSpeed, Time.deltaTime);
     }
 
+    /// <summary>取某一段的吸附配置（越界返回 null）。</summary>
+    public AttackSnapConfig GetSnapConfig(int segment)
+    {
+        if (attackSnap == null || segment < 0 || segment >= attackSnap.Length) return null;
+
+        return attackSnap[segment];
+    }
+
+    /// <summary>编辑器调试用：直接播放指定段（1 开始）。</summary>
+    public void DebugPlayAttack(int segment)
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+
+        int index = Mathf.Clamp(segment - 1, 0, Mathf.Max(0, attackStateCount - 1));
+
+        PlayAttack(index);
+
+        Debug.Log($"[COMBAT][DEBUG] 手动播放 Attack{index + 1}", this);
+    }
     /// <summary>按配置把这一段攻击的位移喂给 Player。多段位移按顺序接力。</summary>
     private void ApplyAttackMotion(int attackIndex)
     {

@@ -24,6 +24,11 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Tooltip("这些名字的碰撞体不算命中（敌人的感知圈等）")]
     private string[] ignoredNameKeywords = { "Detection", "Sensor", "Aggro", "Sight" };
 
+    [SerializeField, Min(0.02f), Tooltip("命中窗口最长开启时间：漏了 HitboxOff 也会自动关（5 帧约 0.08~0.17 秒，留余量取 0.2）")]
+    private float maxOpenTime = 0.2f;
+
+    private float _openedAt;
+
     private Collider _collider;
     private Rigidbody _rigidbody;
     private readonly HashSet<Collider> _hitThisSwing = new HashSet<Collider>();
@@ -62,6 +67,7 @@ public sealed class WeaponHitbox : MonoBehaviour
         if (eventDamage >= 0f) damage = Mathf.RoundToInt(eventDamage);
 
         IsOpen = true;
+        _openedAt = Time.time;
         _hitThisSwing.Clear();
         _collider.enabled = true;
         _lastPosition = transform.position;
@@ -71,6 +77,15 @@ public sealed class WeaponHitbox : MonoBehaviour
     {
         IsOpen = false;
         _collider.enabled = false;
+    }
+
+    private void Update()
+    {
+        // 兜底：动画事件漏了 HitboxOff（或被别的动作打断）时自动关闭
+        if (IsOpen && Time.time - _openedAt > maxOpenTime)
+        {
+            DisableHitbox();
+        }
     }
 
     private void FixedUpdate()

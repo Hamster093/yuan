@@ -313,6 +313,9 @@ public sealed class PlayerCombat : MonoBehaviour
     /// <summary>动画器连段：过了最晚点，等重开过渡消费。</summary>
     private bool _animatorComboLate;
 
+    /// <summary>窗口内按下了，等最晚点再切 Attack1（不再立即接下一段）。</summary>
+    private bool _animatorComboLatePending;
+
     private int _animatorComboQueuedSegment = -1;
 
     private float _animatorComboQueuedAt;
@@ -396,6 +399,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     public bool AnimatorComboLate => _animatorComboLate;
 
+    public bool AnimatorComboLatePending => _animatorComboLatePending;
+
     /// <summary>当前攻击片段已经播到的进度（0~1），供特效层做时间窗判断。</summary>
     public float AttackProgress =>
         animator != null ? Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) : 0f;
@@ -443,6 +448,7 @@ public sealed class PlayerCombat : MonoBehaviour
         // 旧控制器上的连段预输入不要带到新控制器
         _animatorComboQueued = false;
         _animatorComboLate = false;
+        _animatorComboLatePending = false;
         _animatorComboQueuedSegment = -1;
         _animatorComboQueuedAt = 0f;
         _lastAnimatorComboProgress = 0f;
@@ -914,53 +920,77 @@ public sealed class PlayerCombat : MonoBehaviour
         if (!ResolveComboQueueParameter() || !ResolveComboWindowParameter() || !ResolveComboLateParameter()) return false;
 
         float progress = GetAttackStateProgress(attackIndex);
+        float openAt = GetAnimatorComboOpenAt(attackIndex);
         float closeAt = GetAnimatorComboCloseAt(attackIndex);
 
-        // 过了最晚点：回 Attack1（最后一段也走这里）
+        // 过了最晚点：立刻回 Attack1（最后一段也走这里）
         if (progress >= closeAt)
         {
             _input.TryConsume(InputAction.Attack, out _);
+            BeginLateSwitch(attackIndex, progress, closeAt);
+            return true;
+        }
 
-            if (_animatorComboLate) return true;
+        // 最早点之前：预输入，到最早点切下一段
+        if (!isTail && progress < openAt)
+        {
+            _input.TryConsume(InputAction.Attack, out _);
 
-            _animatorComboLate = true;
+            if (_animatorComboQueued) return true;
+
+            _animatorComboQueued = true;
             _animatorComboQueuedSegment = attackIndex;
             _animatorComboQueuedAt = Time.time;
             _animatorComboQueueTimeout = ComputeComboQueueTimeout(attackIndex, progress);
 
-            SetComboLate(true);
+            SetComboQueued(true);
             CombatState.NotifyAction();
 
             if (debugLogs)
             {
-                Debug.Log($"[COMBAT] Attack{attackIndex + 1} 过了最晚点（{progress:0.00} >= {closeAt:0.00}），回 Attack1", this);
+                Debug.Log($"[COMBAT] Attack{attackIndex + 1} 预输入（{progress:0.00}），到 {openAt:0.00} 切下一段", this);
             }
 
             return true;
         }
 
-        // 最后一段没有下一段，窗口内按不接段
-        if (isTail) return false;
-
-        // 窗口前 / 窗口内：预输入
+        // 最早 ~ 最晚之间（最后一段则是窗口内）：不接下一段，记下来到最晚点回 Attack1
         _input.TryConsume(InputAction.Attack, out _);
 
-        if (_animatorComboQueued) return true;
+        if (!_animatorComboLate && !_animatorComboLatePending)
+        {
+            _animatorComboLatePending = true;
+            _animatorComboQueuedSegment = attackIndex;
+            _animatorComboQueuedAt = Time.time;
+            _animatorComboQueueTimeout = ComputeComboQueueTimeout(attackIndex, progress);
 
-        _animatorComboQueued = true;
+            if (debugLogs)
+            {
+                Debug.Log($"[COMBAT] Attack{attackIndex + 1} 在窗口内按下（{progress:0.00}），到最晚点 {closeAt:0.00} 回 Attack1", this);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>立刻发过最晚点信号（进度已经过了最晚点）。</summary>
+    private void BeginLateSwitch(int attackIndex, float progress, float closeAt)
+    {
+        if (_animatorComboLate) return;
+
+        _animatorComboLate = true;
+        _animatorComboLatePending = false;
         _animatorComboQueuedSegment = attackIndex;
         _animatorComboQueuedAt = Time.time;
         _animatorComboQueueTimeout = ComputeComboQueueTimeout(attackIndex, progress);
 
-        SetComboQueued(true);
+        SetComboLate(true);
         CombatState.NotifyAction();
 
         if (debugLogs)
         {
-            Debug.Log($"[COMBAT] Attack{attackIndex + 1} 已预输入（{progress:0.00}，窗口 {GetAnimatorComboOpenAt(attackIndex):0.00}~{closeAt:0.00}）", this);
+            Debug.Log($"[COMBAT] Attack{attackIndex + 1} 过了最晚点（{progress:0.00} >= {closeAt:0.00}），回 Attack1", this);
         }
-
-        return true;
     }
 
     /// <summary>
@@ -989,6 +1019,41 @@ public sealed class PlayerCombat : MonoBehaviour
         }
 
         SetComboWindow(windowOpen);
+
+        // 窗口内按下了：等最晚点再回 Attack1
+        if (_animatorComboLatePending)
+        {
+            if (attackIndex != _animatorComboQueuedSegment)
+            {
+                ClearAnimatorComboSignals();
+                _lastAnimatorComboProgress = attackIndex >= 0 ? GetAttackStateProgress(attackIndex) : 0f;
+                return;
+            }
+
+            float pendingProgress = GetAttackStateProgress(attackIndex);
+
+            if (pendingProgress >= GetAnimatorComboCloseAt(attackIndex))
+            {
+                _animatorComboLatePending = false;
+                _animatorComboLate = true;
+                _animatorComboQueuedAt = Time.time;
+                _animatorComboQueueTimeout = ComputeComboQueueTimeout(attackIndex, pendingProgress);
+
+                SetComboLate(true);
+
+                if (debugLogs)
+                {
+                    Debug.Log($"[COMBAT] Attack{attackIndex + 1} 到最晚点，回 Attack1", this);
+                }
+            }
+            else if (Time.time - _animatorComboQueuedAt > _animatorComboQueueTimeout)
+            {
+                ClearAnimatorComboSignals();
+            }
+
+            _lastAnimatorComboProgress = pendingProgress;
+            return;
+        }
 
         if (!_animatorComboQueued && !_animatorComboLate)
         {
@@ -1069,6 +1134,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         _animatorComboQueued = false;
         _animatorComboLate = false;
+        _animatorComboLatePending = false;
         _animatorComboQueuedSegment = -1;
         _animatorComboQueuedAt = 0f;
     }

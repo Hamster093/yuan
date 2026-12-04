@@ -113,6 +113,15 @@ public sealed class HitFeelWindow : EditorWindow
 
         _serialized.ApplyModifiedProperties();
 
+        var hitStop = _serialized.FindProperty("hitStopDuration");
+
+        if (hitStop != null && hitStop.floatValue > 0.3f)
+        {
+            EditorGUILayout.HelpBox(
+                $"顿帧 {hitStop.floatValue:0.00}s 太长：100 会把角色冻住 100 秒。一般 0.05~0.15s 就够了。",
+                MessageType.Warning);
+        }
+
         EditorGUILayout.Space(4);
 
         if (!Application.isPlaying)

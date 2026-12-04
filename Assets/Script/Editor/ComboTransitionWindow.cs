@@ -179,7 +179,7 @@ public sealed class ComboTransitionWindow : EditorWindow
                                              + (isTail ? "（最后一段没有下一段，只用于过最晚点判定）" : "（到这里已有预输入就立刻切）"));
 
             _closeAt = EditorGUILayout.Slider("最晚连段点", _closeAt, 0f, 1f);
-            EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（窗口内按立刻切，过了按回 Attack1）");
+            EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（区间内按不接段，到最晚点回 Attack1；过了立刻回）");
 
             if (_closeAt <= _openAt)
             {
@@ -217,8 +217,10 @@ public sealed class ComboTransitionWindow : EditorWindow
         EditorGUILayout.HelpBox(
             "Unity 的 Exit Time 只在到达那一帧判断一次，过了再满足条件不会触发，"
             + "所以这里不用 Exit Time：最早/最晚点变成 ComboWindow 开关。\n"
-            + "· Attack1 的过最晚点 = Attack1 → Attack1 自过渡\n"
-            + "· Attack7 没有下一段，只有过最晚点 → Attack1",
+            + "· 最早点前按 → 到最早点切下一段\n"
+            + "· 最早~最晚之间按 → 不接段，到最晚点回 Attack1\n"
+            + "· 过了最晚点按 → 立刻回 Attack1\n"
+            + "· Attack1 的过最晚点 = Attack1 → Attack1 自过渡；Attack7 只有过最晚点 → Attack1",
             MessageType.None);
     }
 

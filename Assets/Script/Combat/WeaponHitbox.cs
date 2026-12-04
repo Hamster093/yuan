@@ -81,7 +81,7 @@ public sealed class WeaponHitbox : MonoBehaviour
         _collider.enabled = false;
 
         _owner = transform.root;
-        _ownerAnimator = _owner != null ? _owner.GetComponentInChildren<Animator>(true) : null;
+        _ownerAnimator = ResolveOwnerAnimator();
         _lastPosition = transform.position;
     }
 
@@ -187,18 +187,17 @@ public sealed class WeaponHitbox : MonoBehaviour
         {
             _feedbackPlayed = true;
 
-            if (_ownerAnimator == null && _owner != null)
-            {
-                _ownerAnimator = _owner.GetComponentInChildren<Animator>(true);
-            }
+            if (_ownerAnimator == null) _ownerAnimator = ResolveOwnerAnimator();
 
-            HitStop.Freeze(hitStopDuration, _ownerAnimator, other.GetComponentInParent<Animator>());
+            var victimAnimator = ResolveVictimAnimator(other);
+
+            HitStop.Freeze(hitStopDuration, _ownerAnimator, victimAnimator);
             CameraShake.ShakeMain(shakeAmount);
         }
 
         if (debugLogs)
         {
-            var victimAnimator = other.GetComponentInParent<Animator>();
+            var victimAnimator = ResolveVictimAnimator(other);
             string ownerName = _ownerAnimator != null ? _ownerAnimator.name : "NULL";
             string victimName = victimAnimator != null ? victimAnimator.name : "NULL";
 
@@ -206,5 +205,41 @@ public sealed class WeaponHitbox : MonoBehaviour
                       + $"顿帧 {hitStopDuration:0.00}s（{ownerName} / {victimName}），"
                       + $"击退 {knockbackDistance:0.00}m / {knockbackDuration:0.00}s", other);
         }
+    }
+
+    /// <summary>优先用 PlayerCombat 记录的当前 Animator（换角色后仍指向活动的模型）。</summary>
+    private Animator ResolveOwnerAnimator()
+    {
+        if (_owner == null) return null;
+
+        var combat = _owner.GetComponent<PlayerCombat>();
+
+        if (combat != null && combat.Animator != null) return combat.Animator;
+
+        foreach (var animator in _owner.GetComponentsInChildren<Animator>(true))
+        {
+            if (animator != null && animator.isActiveAndEnabled) return animator;
+        }
+
+        return _owner.GetComponentInChildren<Animator>(true);
+    }
+
+    /// <summary>受击者 Animator 可能在模型子物体上，GetComponentInParent 找不到，需要往下找。</summary>
+    private static Animator ResolveVictimAnimator(Collider other)
+    {
+        if (other == null) return null;
+
+        var health = other.GetComponentInParent<EnemyHealth>();
+
+        if (health != null)
+        {
+            var animator = health.GetComponentInChildren<Animator>(true);
+            if (animator != null) return animator;
+        }
+
+        var parent = other.GetComponentInParent<Animator>();
+        if (parent != null) return parent;
+
+        return other.transform.root.GetComponentInChildren<Animator>(true);
     }
 }

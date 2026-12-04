@@ -163,7 +163,9 @@ public sealed class FrameStepWindow : EditorWindow
             EditorGUILayout.LabelField("ComboLate", BoolText(animator, ComboLateHash));
             EditorGUILayout.LabelField(
                 "代码记录",
-                $"Queued {(combat.AnimatorComboQueued ? "True" : "False")} / Late {(combat.AnimatorComboLate ? "True" : "False")}");
+                $"Queued {(combat.AnimatorComboQueued ? "True" : "False")}"
+                + $" / Pending {(combat.AnimatorComboLatePending ? "True" : "False")}"
+                + $" / Late {(combat.AnimatorComboLate ? "True" : "False")}");
         }
 
         EditorGUILayout.Space();

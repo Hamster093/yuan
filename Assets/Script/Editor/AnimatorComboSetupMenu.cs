@@ -32,14 +32,17 @@ public static class AnimatorComboSetupMenu
     /// <summary>Attack1→2 ... Attack6→7。</summary>
     public const int MaxSegments = 6;
 
+    /// <summary>Attack1 ... Attack7（最后一段只接过最晚点回 Attack1）。</summary>
+    public const int MaxAttackStates = 7;
+
     public const float DefaultComboDuration = 0.08f;
     public const float DefaultRestartDuration = 0.25f;
 
-    /// <summary>逐段默认最早连段点（Segment 0 = Attack1→2）。</summary>
-    public static readonly float[] DefaultOpenAt = { 0.49f, 0.45f, 0.52f, 0.13f, 0.25f, 0.70f };
+    /// <summary>逐段默认最早连段点（Segment 0 = Attack1→2，最后一项是 Attack7 的过最晚点）。</summary>
+    public static readonly float[] DefaultOpenAt = { 0.49f, 0.45f, 0.52f, 0.13f, 0.25f, 0.70f, 0.70f };
 
     /// <summary>逐段默认最晚连段点。</summary>
-    public static readonly float[] DefaultCloseAt = { 0.65f, 0.72f, 0.78f, 0.40f, 0.52f, 0.95f };
+    public static readonly float[] DefaultCloseAt = { 0.65f, 0.72f, 0.78f, 0.40f, 0.52f, 0.95f, 0.95f };
 
     public static string StateName(int segment)
     {
@@ -114,7 +117,7 @@ public static class AnimatorComboSetupMenu
         var machine = controller.layers[0].stateMachine;
         int removed = 0;
 
-        for (int i = 0; i < MaxSegments; i++)
+        for (int i = 0; i < MaxAttackStates; i++)
         {
             removed += RemoveWiredSegment(machine, i);
         }
@@ -158,28 +161,36 @@ public static class AnimatorComboSetupMenu
         EnsureBoolParameter(controller, LateParameterName);
 
         var machine = controller.layers[0].stateMachine;
+        bool isTail = segment >= MaxSegments;
+
         var from = FindState(machine, StateName(segment));
-        var next = FindState(machine, StateName(segment + 1));
+        var next = isTail ? null : FindState(machine, StateName(segment + 1));
         var start = FindState(machine, StateName(0));
 
-        if (from == null || next == null || start == null)
+        if (from == null || start == null || (!isTail && next == null))
         {
-            report = $"控制器里找不到 {StateName(segment)} / {StateName(segment + 1)} / Attack1";
+            report = $"控制器里找不到 {StateName(segment)} / Attack1"
+                     + (isTail ? string.Empty : $" / {StateName(segment + 1)}");
             return false;
         }
 
-        var chain = FindTransitionTo(from, next);
+        AnimatorStateTransition chain = null;
         bool createdChain = false;
 
-        if (chain == null)
+        if (!isTail)
         {
-            chain = from.AddTransition(next);
-            chain.hasFixedDuration = true;
-            chain.duration = DefaultComboDuration;
-            chain.offset = 0f;
-            chain.interruptionSource = TransitionInterruptionSource.None;
-            chain.canTransitionToSelf = false;
-            createdChain = true;
+            chain = FindTransitionTo(from, next);
+
+            if (chain == null)
+            {
+                chain = from.AddTransition(next);
+                chain.hasFixedDuration = true;
+                chain.duration = DefaultComboDuration;
+                chain.offset = 0f;
+                chain.interruptionSource = TransitionInterruptionSource.None;
+                chain.canTransitionToSelf = false;
+                createdChain = true;
+            }
         }
 
         // 过了最晚点按 → Attack1（第 1 段自己就是自过渡）
@@ -197,9 +208,12 @@ public static class AnimatorComboSetupMenu
             createdRestart = true;
         }
 
-        chain.hasExitTime = false;
-        chain.exitTime = 0f;
-        SetConditions(chain, ParameterName, WindowParameterName);
+        if (chain != null)
+        {
+            chain.hasExitTime = false;
+            chain.exitTime = 0f;
+            SetConditions(chain, ParameterName, WindowParameterName);
+        }
 
         restart.hasExitTime = false;
         restart.exitTime = 0f;
@@ -207,14 +221,16 @@ public static class AnimatorComboSetupMenu
         SetConditions(restart, LateParameterName);
 
         // 同一目标只留这一条过渡，避免旧的自动过渡（Exit Time 0.9）抢切
-        RemoveOtherTransitions(from, next, chain);
+        if (chain != null) RemoveOtherTransitions(from, next, chain);
         RemoveOtherTransitions(from, start, restart);
 
         // 清掉以前接成「AttackN→AttackN」的过最晚点过渡（现在统一回 Attack1）
         RemoveLateSelfTransition(from, start);
 
-        report = $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
-                 + $"{from.name} → {start.name}（过最晚点：If {LateParameterName}，{restart.duration:0.00}s）";
+        report = isTail
+            ? $"{from.name} → {start.name}（过最晚点：If {LateParameterName}，{restart.duration:0.00}s）"
+            : $"{from.name} → {next.name}（连段：If {ParameterName} + If {WindowParameterName}，{chain.duration:0.00}s）、"
+              + $"{from.name} → {start.name}（过最晚点：If {LateParameterName}，{restart.duration:0.00}s）";
 
         if (createdChain) report += "；新建连段过渡";
         if (createdRestart) report += "；新建回 Attack1 过渡";
@@ -227,7 +243,7 @@ public static class AnimatorComboSetupMenu
     {
         var parts = new List<string>();
 
-        for (int i = 0; i < MaxSegments; i++)
+        for (int i = 0; i < MaxAttackStates; i++)
         {
             if (!EnsureWiring(controller, i, out string part))
             {
@@ -266,25 +282,39 @@ public static class AnimatorComboSetupMenu
         return count;
     }
 
-    /// <summary>把开关 / 段数 / 参数名 / 逐段窗口同步到 prefab。</summary>
+    /// <summary>把开关 / 段数 / 参数名 / 逐段窗口（含 Attack7 的过最晚点）同步到 prefab。</summary>
     public static void SyncPlayerSettings(AnimatorController controller)
     {
         int count = ComputeWiredSegmentCount(controller);
-        var openAt = new float[MaxSegments];
-        var closeAt = new float[MaxSegments];
+
+        var machine = controller.layers[0].stateMachine;
+        var start = FindState(machine, StateName(0));
+        var tailFrom = FindState(machine, StateName(MaxAttackStates - 1));
+        bool tailWired = FindTransitionTo(tailFrom, start) != null;
+        int tailIndex = MaxAttackStates - 1;
+
+        var openAt = new float[MaxAttackStates];
+        var closeAt = new float[MaxAttackStates];
 
         ReadPrefabValues(openAt, closeAt);
 
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < MaxAttackStates; i++)
         {
-            if (openAt[i] <= 0f) openAt[i] = DefaultOpenAt[i];
-            if (closeAt[i] <= openAt[i]) closeAt[i] = DefaultCloseAt[i] > openAt[i] ? DefaultCloseAt[i] : Mathf.Clamp01(openAt[i] + 0.16f);
-        }
+            bool wired = i < count || (i == tailIndex && tailWired);
 
-        for (int i = count; i < MaxSegments; i++)
-        {
-            openAt[i] = 0f;
-            closeAt[i] = 0f;
+            if (!wired)
+            {
+                openAt[i] = 0f;
+                closeAt[i] = 0f;
+                continue;
+            }
+
+            if (openAt[i] <= 0f) openAt[i] = DefaultOpenAt[i];
+
+            if (closeAt[i] <= openAt[i])
+            {
+                closeAt[i] = DefaultCloseAt[i] > openAt[i] ? DefaultCloseAt[i] : Mathf.Clamp01(openAt[i] + 0.16f);
+            }
         }
 
         WritePlayerSettings(true, count, openAt, closeAt);
@@ -599,7 +629,7 @@ public static class AnimatorComboSetupMenu
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v8";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v9";
 
     static AnimatorComboBootstrap()
     {

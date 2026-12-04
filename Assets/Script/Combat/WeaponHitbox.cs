@@ -196,6 +196,15 @@ public sealed class WeaponHitbox : MonoBehaviour
             CameraShake.ShakeMain(shakeAmount);
         }
 
-        if (debugLogs) Debug.Log($"[WEAPON] 命中 {other.name}，伤害 {amount}", other);
+        if (debugLogs)
+        {
+            var victimAnimator = other.GetComponentInParent<Animator>();
+            string ownerName = _ownerAnimator != null ? _ownerAnimator.name : "NULL";
+            string victimName = victimAnimator != null ? victimAnimator.name : "NULL";
+
+            Debug.Log($"[WEAPON] 命中 {other.name} 伤害 {amount}；"
+                      + $"顿帧 {hitStopDuration:0.00}s（{ownerName} / {victimName}），"
+                      + $"击退 {knockbackDistance:0.00}m / {knockbackDuration:0.00}s", other);
+        }
     }
 }

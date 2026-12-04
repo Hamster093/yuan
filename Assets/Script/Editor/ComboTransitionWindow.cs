@@ -5,11 +5,12 @@ using UnityEngine;
 /// <summary>
 /// 动画器连段调参窗口：一屏调好一段的
 ///   最早连段点 / 最晚连段点（决定 ComboWindow 的开关区间）
-///   连段混合时长 / 回 Attack1 混合时长（控制器过渡的 Duration）
+///   连段混合时长 / 回 Attack1 混合时长
 ///
-/// 过渡本身不设 Exit Time：连段 = If ComboQueued + If ComboWindow，过最晚点回 Attack1 = If ComboLate，
-/// 两个时间点由 PlayerCombat 按动画进度驱动，切换和混合仍由控制器过渡完成。
+/// Attack1 的「过最晚点」就是 Attack1 → Attack1 自过渡；
+/// Attack7 没有下一段，只保留「过最晚点 → Attack1」。
 ///
+/// 过渡本身不设 Exit Time：连段 = If ComboQueued + If ComboWindow，过最晚点回 Attack1 = If ComboLate。
 /// 菜单：Tools/战斗/动画器连段调参
 /// </summary>
 public sealed class ComboTransitionWindow : EditorWindow
@@ -19,7 +20,7 @@ public sealed class ComboTransitionWindow : EditorWindow
     private float _openAt = 0.49f;
     private float _closeAt = 0.65f;
     private float _chainDuration = AnimatorComboSetupMenu.DefaultComboDuration;
-    private float _restartDuration = AnimatorComboSetupMenu.DefaultRestartDuration;
+    private float _lateDuration = AnimatorComboSetupMenu.DefaultRestartDuration;
     private Vector2 _scroll;
 
     [MenuItem("Tools/战斗/动画器连段调参", false, 164)]
@@ -41,13 +42,13 @@ public sealed class ComboTransitionWindow : EditorWindow
 
     private void Reload()
     {
-        _segment = Mathf.Clamp(_segment, 0, AnimatorComboSetupMenu.MaxSegments - 1);
+        _segment = Mathf.Clamp(_segment, 0, AnimatorComboSetupMenu.MaxAttackStates - 1);
 
         var machine = _controller != null ? _controller.layers[0].stateMachine : null;
         var from = machine != null
             ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment))
             : null;
-        var next = machine != null
+        var next = machine != null && _segment < AnimatorComboSetupMenu.MaxSegments
             ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1))
             : null;
         var start = machine != null
@@ -55,20 +56,20 @@ public sealed class ComboTransitionWindow : EditorWindow
             : null;
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
-        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
+        var late = AnimatorComboSetupMenu.FindTransitionTo(from, start);
 
-        var opens = new float[AnimatorComboSetupMenu.MaxSegments];
-        var closes = new float[AnimatorComboSetupMenu.MaxSegments];
+        var opens = new float[AnimatorComboSetupMenu.MaxAttackStates];
+        var closes = new float[AnimatorComboSetupMenu.MaxAttackStates];
 
         AnimatorComboSetupMenu.ReadPrefabValues(opens, closes);
 
         _openAt = opens[_segment] > 0f ? opens[_segment] : AnimatorComboSetupMenu.DefaultOpenAt[_segment];
         _closeAt = closes[_segment] > _openAt
             ? closes[_segment]
-            : Mathf.Clamp01(_openAt + 0.16f);
+            : AnimatorComboSetupMenu.DefaultCloseAt[_segment];
 
         _chainDuration = chain != null ? chain.duration : AnimatorComboSetupMenu.DefaultComboDuration;
-        _restartDuration = restart != null ? restart.duration : AnimatorComboSetupMenu.DefaultRestartDuration;
+        _lateDuration = late != null ? late.duration : AnimatorComboSetupMenu.DefaultRestartDuration;
 
         Repaint();
     }
@@ -89,6 +90,8 @@ public sealed class ComboTransitionWindow : EditorWindow
             return;
         }
 
+        var machine = _controller.layers[0].stateMachine;
+
         using (new EditorGUILayout.HorizontalScope())
         {
             if (GUILayout.Button("重新读取资产", GUILayout.Width(100f))) Reload();
@@ -96,8 +99,10 @@ public sealed class ComboTransitionWindow : EditorWindow
             GUILayout.FlexibleSpace();
 
             EditorGUILayout.LabelField(
-                $"已接线 {AnimatorComboSetupMenu.ComputeWiredSegmentCount(_controller)} / "
-                + $"{AnimatorComboSetupMenu.MaxSegments} 段", GUILayout.Width(130f));
+                $"连段 {AnimatorComboSetupMenu.ComputeWiredSegmentCount(_controller)} / "
+                + $"{AnimatorComboSetupMenu.MaxSegments} 段"
+                + (HasTail(machine) ? "，Attack7→1 已接" : "，Attack7→1 未接"),
+                GUILayout.Width(260f));
         }
 
         if (Application.isPlaying)
@@ -105,25 +110,28 @@ public sealed class ComboTransitionWindow : EditorWindow
             EditorGUILayout.HelpBox("Play 模式下只读。先退出运行再改，改完点「应用」。", MessageType.Warning);
         }
 
-        var machine = _controller.layers[0].stateMachine;
-
         EditorGUILayout.Space(6);
         EditorGUILayout.LabelField("选择段", EditorStyles.boldLabel);
 
-        using (var scroll = new EditorGUILayout.ScrollViewScope(_scroll, GUILayout.Height(132f)))
+        using (var scroll = new EditorGUILayout.ScrollViewScope(_scroll, GUILayout.Height(160f)))
         {
             _scroll = scroll.scrollPosition;
 
-            for (int i = 0; i < AnimatorComboSetupMenu.MaxSegments; i++)
+            for (int i = 0; i < AnimatorComboSetupMenu.MaxAttackStates; i++)
             {
                 var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i));
-                var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i + 1));
+                var next = i < AnimatorComboSetupMenu.MaxSegments
+                    ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(i + 1))
+                    : null;
                 var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
-                bool wired = AnimatorComboSetupMenu.FindTransitionTo(from, next) != null
-                             && AnimatorComboSetupMenu.FindTransitionTo(from, start) != null;
+
+                bool chainWired = next == null || AnimatorComboSetupMenu.FindTransitionTo(from, next) != null;
+                bool wired = chainWired && AnimatorComboSetupMenu.FindTransitionTo(from, start) != null;
                 bool selected = _segment == i;
 
-                string label = $"Attack{i + 1} → Attack{i + 2}      {(wired ? "已接线" : "未接线")}";
+                string label = next == null
+                    ? $"Attack{i + 1} → Attack1（过最晚点）      {(wired ? "已接线" : "未接线")}"
+                    : $"Attack{i + 1} → Attack{i + 2}      {(wired ? "已接线" : "未接线")}";
 
                 if (GUILayout.Toggle(selected, label, EditorStyles.miniButton) != selected)
                 {
@@ -135,49 +143,64 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         EditorGUILayout.Space(6);
 
+        bool isTail = _segment >= AnimatorComboSetupMenu.MaxSegments;
+
         var fromState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment));
-        var nextState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
+        var nextState = isTail
+            ? null
+            : AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
         var startState = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
-        if (fromState == null || nextState == null)
+        if (fromState == null || (!isTail && nextState == null))
         {
             EditorGUILayout.HelpBox(
-                $"控制器里没有 Attack{_segment + 1} 或 Attack{_segment + 2} 状态，先跑「七连与冲刺攻击上挑接线」。",
+                $"控制器里没有 Attack{_segment + 1} 状态，先跑「七连与冲刺攻击上挑接线」。",
                 MessageType.Info);
             return;
         }
 
-        bool wiredNow = AnimatorComboSetupMenu.FindTransitionTo(fromState, nextState) != null
-                        && AnimatorComboSetupMenu.FindTransitionTo(fromState, startState) != null;
+        var chain = AnimatorComboSetupMenu.FindTransitionTo(fromState, nextState);
+        var late = AnimatorComboSetupMenu.FindTransitionTo(fromState, startState);
+        bool wiredNow = (isTail || chain != null) && late != null;
         float totalSeconds = GetTotalSeconds(machine, _segment);
 
-        EditorGUILayout.LabelField($"Attack{_segment + 1} → Attack{_segment + 2}"
-                                   + (wiredNow ? "（已接线）" : "（未接线）"), EditorStyles.boldLabel);
+        EditorGUILayout.LabelField(
+            isTail ? $"Attack{_segment + 1} → Attack1（过最晚点）" : $"Attack{_segment + 1} → Attack{_segment + 2}"
+                    + (wiredNow ? "（已接线）" : "（未接线）"),
+            EditorStyles.boldLabel);
         EditorGUILayout.LabelField("源", DescribeState(fromState));
-        EditorGUILayout.LabelField("目标", DescribeState(nextState));
+        EditorGUILayout.LabelField("目标", DescribeState(isTail ? startState : nextState));
 
         using (new EditorGUI.DisabledScope(Application.isPlaying))
         {
             EditorGUILayout.Space(4);
             _openAt = EditorGUILayout.Slider("最早连段点", _openAt, 0f, 1f);
-            EditorGUILayout.LabelField(" ", $"≈ {_openAt * totalSeconds:0.00}s（到这里已有预输入就立刻切）");
+            EditorGUILayout.LabelField(" ", $"≈ {_openAt * totalSeconds:0.00}s"
+                                             + (isTail ? "（最后一段没有下一段，只用于过最晚点判定）" : "（到这里已有预输入就立刻切）"));
 
             _closeAt = EditorGUILayout.Slider("最晚连段点", _closeAt, 0f, 1f);
             EditorGUILayout.LabelField(" ", $"≈ {_closeAt * totalSeconds:0.00}s（窗口内按立刻切，过了按回 Attack1）");
 
             if (_closeAt <= _openAt)
             {
-                EditorGUILayout.HelpBox(
-                    "最晚点必须大于最早点，否则窗口是空的、永远接不上。",
-                    MessageType.Error);
+                EditorGUILayout.HelpBox("最晚点必须大于最早点，否则窗口是空的。", MessageType.Error);
             }
 
             EditorGUILayout.Space(6);
-            _chainDuration = EditorGUILayout.Slider("连段混合（秒）", _chainDuration, 0f, 0.5f);
-            _restartDuration = EditorGUILayout.Slider("回 Attack1 混合（秒）", _restartDuration, 0f, 0.5f);
+
+            if (!isTail)
+            {
+                _chainDuration = EditorGUILayout.Slider("连段混合（秒）", _chainDuration, 0f, 0.5f);
+            }
+
+            _lateDuration = EditorGUILayout.Slider(
+                _segment == 0 ? "Attack1 → Attack1 混合（秒）" : "回 Attack1 混合（秒）",
+                _lateDuration,
+                0f,
+                0.5f);
         }
 
-        DrawTimeline(totalSeconds);
+        DrawTimeline(totalSeconds, isTail);
 
         EditorGUILayout.Space(6);
 
@@ -193,16 +216,14 @@ public sealed class ComboTransitionWindow : EditorWindow
         EditorGUILayout.Space(4);
         EditorGUILayout.HelpBox(
             "Unity 的 Exit Time 只在到达那一帧判断一次，过了再满足条件不会触发，"
-            + "所以这里不用 Exit Time：最早/最晚点变成 ComboWindow 开关，\n"
-            + "· 最早点前按 → 等窗口打开立刻切\n"
-            + "· 最早~最晚之间按 → 立刻切\n"
-            + "· 过了最晚点按 → 回 Attack1（ComboLate）\n"
-            + "· 没输入 → AttackN→Locomotion",
+            + "所以这里不用 Exit Time：最早/最晚点变成 ComboWindow 开关。\n"
+            + "· Attack1 的过最晚点 = Attack1 → Attack1 自过渡\n"
+            + "· Attack7 没有下一段，只有过最晚点 → Attack1",
             MessageType.None);
     }
 
     /// <summary>时间轴：灰 = 预输入缓冲，绿 = 连段窗口，橙 = 回 Attack1。</summary>
-    private void DrawTimeline(float totalSeconds)
+    private void DrawTimeline(float totalSeconds, bool isTail)
     {
         Rect rect = GUILayoutUtility.GetRect(0f, 22f, GUILayout.ExpandWidth(true));
         EditorGUI.DrawRect(rect, new Color(0.16f, 0.16f, 0.16f, 1f));
@@ -219,7 +240,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         EditorGUI.DrawRect(
             new Rect(openX, rect.y, Mathf.Max(0f, closeX - openX), rect.height),
-            new Color(0.20f, 0.60f, 0.30f, 0.9f));
+            isTail ? new Color(0.30f, 0.30f, 0.30f, 0.9f) : new Color(0.20f, 0.60f, 0.30f, 0.9f));
 
         EditorGUI.DrawRect(
             new Rect(closeX, rect.y, Mathf.Max(0f, rect.xMax - closeX), rect.height),
@@ -235,7 +256,7 @@ public sealed class ComboTransitionWindow : EditorWindow
             new Rect(rect.x + 4f, rect.y + 2f, rect.width - 8f, 18f),
             $"最早 {openAt:0.00}（{openAt * totalSeconds:0.00}s）    "
             + $"最晚 {closeAt:0.00}（{closeAt * totalSeconds:0.00}s）    "
-            + $"连段 {_chainDuration:0.00}s / 回1 {_restartDuration:0.00}s",
+            + (isTail ? $"回1 {_lateDuration:0.00}s" : $"连段 {_chainDuration:0.00}s / 回1 {_lateDuration:0.00}s"),
             style);
     }
 
@@ -247,22 +268,26 @@ public sealed class ComboTransitionWindow : EditorWindow
             return;
         }
 
+        bool isTail = _segment >= AnimatorComboSetupMenu.MaxSegments;
         var machine = _controller.layers[0].stateMachine;
         var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment));
-        var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
+        var next = isTail
+            ? null
+            : AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(_segment + 1));
         var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
-        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
+        var late = AnimatorComboSetupMenu.FindTransitionTo(from, start);
 
-        if (chain == null || restart == null)
+        if (late == null || (!isTail && chain == null))
         {
             Debug.LogError("[COMBO] 接线后找不到连段 / 回 Attack1 过渡");
             return;
         }
 
-        chain.duration = Mathf.Max(0f, _chainDuration);
-        restart.duration = Mathf.Max(0f, _restartDuration);
+        if (chain != null) chain.duration = Mathf.Max(0f, _chainDuration);
+
+        late.duration = Mathf.Max(0f, _lateDuration);
 
         EditorUtility.SetDirty(_controller);
         AssetDatabase.SaveAssets();
@@ -275,7 +300,7 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         Debug.Log($"[COMBO] {report}；已写入最早 {_openAt:0.00}（{_openAt * totalSeconds:0.00}s）、"
                   + $"最晚 {_closeAt:0.00}（{_closeAt * totalSeconds:0.00}s）、"
-                  + $"混合 {_chainDuration:0.00}s / 回 Attack1 {_restartDuration:0.00}s");
+                  + $"混合 {(isTail ? 0f : _chainDuration):0.00}s / 回 Attack1 {_lateDuration:0.00}s");
 
         Reload();
     }
@@ -299,26 +324,40 @@ public sealed class ComboTransitionWindow : EditorWindow
     private void WritePrefabSettings(float openAt, float closeAt)
     {
         int count = AnimatorComboSetupMenu.ComputeWiredSegmentCount(_controller);
-        var opens = new float[AnimatorComboSetupMenu.MaxSegments];
-        var closes = new float[AnimatorComboSetupMenu.MaxSegments];
+        var machine = _controller.layers[0].stateMachine;
+        var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
+        var tailFrom = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(AnimatorComboSetupMenu.MaxAttackStates - 1));
+        bool tailWired = AnimatorComboSetupMenu.FindTransitionTo(tailFrom, start) != null;
+        int tailIndex = AnimatorComboSetupMenu.MaxAttackStates - 1;
+
+        var opens = new float[AnimatorComboSetupMenu.MaxAttackStates];
+        var closes = new float[AnimatorComboSetupMenu.MaxAttackStates];
 
         AnimatorComboSetupMenu.ReadPrefabValues(opens, closes);
 
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < AnimatorComboSetupMenu.MaxAttackStates; i++)
         {
+            bool wired = i < count || (i == tailIndex && tailWired);
+
+            if (!wired) continue;
+
             if (opens[i] <= 0f) opens[i] = AnimatorComboSetupMenu.DefaultOpenAt[i];
-            if (closes[i] <= opens[i])
-            {
-                closes[i] = AnimatorComboSetupMenu.DefaultCloseAt[i] > opens[i]
-                    ? AnimatorComboSetupMenu.DefaultCloseAt[i]
-                    : Mathf.Clamp01(opens[i] + 0.16f);
-            }
+            if (closes[i] <= opens[i]) closes[i] = AnimatorComboSetupMenu.DefaultCloseAt[i];
         }
 
         opens[_segment] = openAt;
         closes[_segment] = closeAt;
 
         AnimatorComboSetupMenu.WritePlayerSettings(true, count, opens, closes);
+    }
+
+    private static bool HasTail(AnimatorStateMachine machine)
+    {
+        var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
+        var tail = AnimatorComboSetupMenu.FindState(
+            machine, AnimatorComboSetupMenu.StateName(AnimatorComboSetupMenu.MaxAttackStates - 1));
+
+        return AnimatorComboSetupMenu.FindTransitionTo(tail, start) != null;
     }
 
     private static float GetTotalSeconds(AnimatorStateMachine machine, int segment)

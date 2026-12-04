@@ -851,10 +851,11 @@ public sealed class PlayerCombat : MonoBehaviour
             return;
         }
 
-        if (attackIndex >= attackStateCount - 1) return;
-
         // 动画器驱动：只记预输入 + 翻 Bool，切段交给控制器过渡
+        // 最后一段也要走这里：过最晚点回 Attack1
         if (TryQueueAnimatorCombo(attackIndex)) return;
+
+        if (attackIndex >= attackStateCount - 1) return;
 
         float closeAt = GetComboCloseAt(attackIndex);
         float progress = CurrentStateProgress;
@@ -890,7 +891,13 @@ public sealed class PlayerCombat : MonoBehaviour
         if (!animatorDrivenCombo) return false;
         if (attackIndex < 0) return false;
 
-        if (animatorComboSegmentCount <= attackIndex)
+        bool isTail = attackIndex >= attackStateCount - 1;
+
+        // 最后一段只接过最晚点回 Attack1；要求前面的连段段都接好
+        bool wired = attackIndex < animatorComboSegmentCount
+                     || (isTail && animatorComboSegmentCount >= attackStateCount - 1);
+
+        if (!wired)
         {
             if (animatorComboSegmentCount <= 0 && !_warnedZeroComboSegments)
             {
@@ -904,17 +911,16 @@ public sealed class PlayerCombat : MonoBehaviour
             return false;
         }
 
-        if (attackIndex >= attackStateCount - 1) return false;
         if (!ResolveComboQueueParameter() || !ResolveComboWindowParameter() || !ResolveComboLateParameter()) return false;
 
         float progress = GetAttackStateProgress(attackIndex);
         float closeAt = GetAnimatorComboCloseAt(attackIndex);
 
-        _input.TryConsume(InputAction.Attack, out _);
-
-        // 过了最晚点：回 Attack1
+        // 过了最晚点：回 Attack1（最后一段也走这里）
         if (progress >= closeAt)
         {
+            _input.TryConsume(InputAction.Attack, out _);
+
             if (_animatorComboLate) return true;
 
             _animatorComboLate = true;
@@ -933,7 +939,12 @@ public sealed class PlayerCombat : MonoBehaviour
             return true;
         }
 
+        // 最后一段没有下一段，窗口内按不接段
+        if (isTail) return false;
+
         // 窗口前 / 窗口内：预输入
+        _input.TryConsume(InputAction.Attack, out _);
+
         if (_animatorComboQueued) return true;
 
         _animatorComboQueued = true;
@@ -960,9 +971,12 @@ public sealed class PlayerCombat : MonoBehaviour
     /// </summary>
     private void UpdateAnimatorCombo(int attackIndex)
     {
+        bool isTail = attackIndex >= 0 && attackIndex >= attackStateCount - 1
+                      && animatorComboSegmentCount >= attackStateCount - 1;
+
         bool inWiredSegment = animatorDrivenCombo
                               && attackIndex >= 0
-                              && attackIndex < animatorComboSegmentCount;
+                              && (attackIndex < animatorComboSegmentCount || isTail);
 
         bool windowOpen = false;
 
@@ -1073,6 +1087,11 @@ public sealed class PlayerCombat : MonoBehaviour
         return Mathf.Max(comboTriggerTimeout, remain + 0.5f);
     }
 
+    /// <summary>没配窗口时的逐段默认值（最后一项给 Attack7 的过最晚点）。</summary>
+    private static readonly float[] FallbackComboOpenAt = { 0.49f, 0.45f, 0.52f, 0.13f, 0.25f, 0.70f, 0.70f };
+
+    private static readonly float[] FallbackComboCloseAt = { 0.65f, 0.72f, 0.78f, 0.40f, 0.52f, 0.95f, 0.95f };
+
     /// <summary>逐段最早连段点：0/越界时回退 comboOpenAt。</summary>
     private float GetAnimatorComboOpenAt(int attackIndex)
     {
@@ -1091,6 +1110,8 @@ public sealed class PlayerCombat : MonoBehaviour
         {
             return Mathf.Clamp01(comboOpenAt[attackIndex]);
         }
+
+        if (attackIndex >= 0 && attackIndex < FallbackComboOpenAt.Length) return FallbackComboOpenAt[attackIndex];
 
         return 0.49f;
     }
@@ -1114,6 +1135,13 @@ public sealed class PlayerCombat : MonoBehaviour
             && comboCloseAt[attackIndex] > openAt)
         {
             return Mathf.Clamp01(comboCloseAt[attackIndex]);
+        }
+
+        if (attackIndex >= 0
+            && attackIndex < FallbackComboCloseAt.Length
+            && FallbackComboCloseAt[attackIndex] > openAt)
+        {
+            return Mathf.Clamp01(FallbackComboCloseAt[attackIndex]);
         }
 
         return Mathf.Clamp01(openAt + 0.16f);

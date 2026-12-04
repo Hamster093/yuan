@@ -17,8 +17,8 @@ public sealed class FrameStepWindow : EditorWindow
     private static readonly int ComboWindowHash = Animator.StringToHash("ComboWindow");
     private static readonly int ComboLateHash = Animator.StringToHash("ComboLate");
 
-    private readonly float[] _openCache = new float[AnimatorComboSetupMenu.MaxSegments];
-    private readonly float[] _closeCache = new float[AnimatorComboSetupMenu.MaxSegments];
+    private readonly float[] _openCache = new float[AnimatorComboSetupMenu.MaxAttackStates];
+    private readonly float[] _closeCache = new float[AnimatorComboSetupMenu.MaxAttackStates];
     private double _nextComboConfigRefresh;
 
     [MenuItem("Tools/3C/单帧调试")]
@@ -184,6 +184,7 @@ public sealed class FrameStepWindow : EditorWindow
     private void DrawComboPoints(int segment)
     {
         if (segment < 0) return;
+        if (segment >= _openCache.Length) return;
 
         if (EditorApplication.timeSinceStartup > _nextComboConfigRefresh)
         {
@@ -191,9 +192,11 @@ public sealed class FrameStepWindow : EditorWindow
             AnimatorComboSetupMenu.ReadPrefabValues(_openCache, _closeCache);
         }
 
+        int defaultIndex = Mathf.Min(segment, AnimatorComboSetupMenu.DefaultOpenAt.Length - 1);
+
         float openAt = _openCache[segment] > 0f
             ? _openCache[segment]
-            : AnimatorComboSetupMenu.DefaultOpenAt[segment];
+            : AnimatorComboSetupMenu.DefaultOpenAt[defaultIndex];
 
         float closeAt = _closeCache[segment] > openAt
             ? _closeCache[segment]
@@ -207,10 +210,12 @@ public sealed class FrameStepWindow : EditorWindow
 
         var machine = controller.layers[0].stateMachine;
         var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment));
-        var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment + 1));
+        var next = segment < AnimatorComboSetupMenu.MaxSegments
+            ? AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment + 1))
+            : null;
         var start = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(0));
 
-        if (from == null || next == null) return;
+        if (from == null) return;
 
         var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
         var restart = AnimatorComboSetupMenu.FindTransitionTo(from, start);
@@ -219,8 +224,10 @@ public sealed class FrameStepWindow : EditorWindow
             "连段 / 回 Attack1 混合",
             $"{(chain != null ? chain.duration : 0f):0.00}s / {(restart != null ? restart.duration : 0f):0.00}s");
 
-        if (chain == null || !HasCondition(chain, AnimatorComboSetupMenu.ParameterName)
-                           || !HasCondition(chain, AnimatorComboSetupMenu.WindowParameterName))
+        if (next != null
+            && (chain == null
+                || !HasCondition(chain, AnimatorComboSetupMenu.ParameterName)
+                || !HasCondition(chain, AnimatorComboSetupMenu.WindowParameterName)))
         {
             EditorGUILayout.HelpBox(
                 "连段过渡条件应为 If ComboQueued + If ComboWindow，且不要勾 Has Exit Time。",

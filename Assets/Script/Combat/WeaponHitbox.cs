@@ -63,6 +63,9 @@ public sealed class WeaponHitbox : MonoBehaviour
     [SerializeField, Tooltip("弱点关键字：碰撞体名包含这些词时按弱点处理（暴击表现）")]
     private string[] weakPointKeywords = { "Weak", "Head" };
 
+    [SerializeField, Tooltip("金属音关键字：碰撞体名包含这些词时用金属命中音")]
+    private string[] metalKeywords = { "Metal", "Armor", "Shield", "Helmet", "Sword", "Iron" };
+
     [Header("Per-Segment Feedback")]
     [SerializeField, Tooltip("逐段覆盖总设置的顿帧/震屏/击退；useCustom = false 时用上面的全局值")]
     private SegmentFeedback[] segmentFeedback = new SegmentFeedback[7];
@@ -221,6 +224,8 @@ public sealed class WeaponHitbox : MonoBehaviour
         float shake = feedback.shakeAmount + (special ? critShakeBonus : 0f);
         float knockback = feedback.knockbackDistance * (special ? critKnockbackMultiplier : 1f);
 
+        Vector3 hitPoint = other.bounds.ClosestPoint(transform.position) + Vector3.up * 0.2f;
+
         target.TakeDamage(amount, transform.position, direction);
 
         if (target is EnemyHealth enemy)
@@ -234,10 +239,11 @@ public sealed class WeaponHitbox : MonoBehaviour
 
             if (showDamagePopup)
             {
-                Vector3 popupPoint = other.bounds.ClosestPoint(transform.position) + Vector3.up * 0.2f;
-                DamagePopup.Spawn(popupPoint, amount, special);
+                DamagePopup.Spawn(hitPoint, amount, special);
             }
         }
+
+        CombatAudio.PlayHit(hitPoint, special, IsMetal(other), segment);
 
         // 一次挥砍只顿一次帧、震一次屏
         if (!_feedbackPlayed)
@@ -301,6 +307,21 @@ public sealed class WeaponHitbox : MonoBehaviour
         string targetName = other.name;
 
         foreach (var keyword in weakPointKeywords)
+        {
+            if (string.IsNullOrEmpty(keyword)) continue;
+            if (targetName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+
+        return false;
+    }
+
+    private bool IsMetal(Collider other)
+    {
+        if (other == null || metalKeywords == null) return false;
+
+        string targetName = other.name;
+
+        foreach (var keyword in metalKeywords)
         {
             if (string.IsNullOrEmpty(keyword)) continue;
             if (targetName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0) return true;

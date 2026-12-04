@@ -581,6 +581,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
             _lastTurnSegment = attackIndex;
 
+            if (attackIndex >= 0) CombatAudio.PlaySwing(transform.position, attackIndex);
+
             if (chained) AcquireTarget(true);
         }
 

@@ -122,6 +122,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Min(0.05f), Tooltip("连段预输入窗口（秒）：连段开始前按下也会被记住")]
     private float comboInputWindow = 0.6f;
 
+    [SerializeField, Tooltip("动画器里表示「当前可连段」的 Bool 参数名；存在时优先于 comboOpenAt 判断")]
+    private string comboWindowParameter = "OnAttack";
+
     [Header("Dodge → Attack")]
     [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
     private float dodgeToAttackAt = 0.7f;
@@ -275,6 +278,10 @@ public sealed class PlayerCombat : MonoBehaviour
     private float _attackRequestedAt;
 
     private bool _comboQueued;
+
+    private int _comboWindowHash;
+
+    private bool _comboWindowResolved;
 
     private Quaternion _turnFrom;
 
@@ -733,6 +740,22 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (attackIndex >= attackStateCount - 1) return;
 
+        // 动画器驱动：控制器里 OnAttack 为真表示"现在可连段"
+        if (TryGetAnimatorComboWindow(out bool windowOpen))
+        {
+            if (!_comboQueued)
+            {
+                _comboQueued = true;
+            }
+
+            if (!windowOpen) return;
+
+            _comboQueued = false;
+            _input.TryConsume(InputAction.Attack, out _);
+            PlayAttack(attackIndex + 1);
+            return;
+        }
+
         float closeAt = GetComboCloseAt(attackIndex);
         float progress = CurrentStateProgress;
 
@@ -754,6 +777,46 @@ public sealed class PlayerCombat : MonoBehaviour
         _comboQueued = false;
         _input.TryConsume(InputAction.Attack, out _);
         PlayAttack(attackIndex + 1);
+    }
+
+    /// <summary>
+    /// 读动画器里的可连段 Bool（默认 OnAttack）。
+    /// 返回 false 表示控制器里没有这个参数，调用方应回退到 comboOpenAt 的进度判断。
+    /// </summary>
+    private bool TryGetAnimatorComboWindow(out bool open)
+    {
+        open = false;
+
+        if (animator == null || animator.runtimeAnimatorController == null) return false;
+        if (string.IsNullOrEmpty(comboWindowParameter)) return false;
+
+        if (!_comboWindowResolved)
+        {
+            _comboWindowResolved = true;
+            _comboWindowHash = 0;
+
+            int hash = Animator.StringToHash(comboWindowParameter);
+
+            foreach (var parameter in animator.parameters)
+            {
+                if (parameter.nameHash != hash) continue;
+                if (parameter.type != AnimatorControllerParameterType.Bool) break;
+
+                _comboWindowHash = hash;
+                break;
+            }
+
+            if (_comboWindowHash == 0)
+            {
+                Debug.Log($"[COMBAT] 控制器里没有 Bool「{comboWindowParameter}」，连段继续用 comboOpenAt 进度判断", this);
+            }
+        }
+
+        if (_comboWindowHash == 0) return false;
+
+        open = animator.GetBool(_comboWindowHash);
+
+        return true;
     }
 
     /// <summary>取某一段的连段切换时间（进度占比）。</summary>

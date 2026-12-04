@@ -104,7 +104,11 @@ public sealed class PlayerCombat : MonoBehaviour
     private float skillFromSkillAt = 0.5f;
 
     [SerializeField, Tooltip("每段攻击接下一段所需进度；填 0 或留空 = 自动用伤害结算时机")]
+    [SerializeField, Tooltip("逐段连段切换进度（对应控制器里的退出时间）；0 = 跟随伤害结算点")]
     private float[] comboOpenAt = new float[0];
+
+    [SerializeField, Tooltip("逐段连段混合时长（秒）；0 或越界时用 Cross Fade Duration")]
+    private float[] comboFadeAt = new float[0];
 
     [Header("Dodge → Attack")]
     [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
@@ -826,7 +830,18 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private void PlayAttack(int index)
     {
-        PlayAttack(index, crossFadeDuration);
+        PlayAttack(index, GetComboFade(index));
+    }
+
+    /// <summary>取某一段的连段混合时长（越界或为 0 时回退全局值）。</summary>
+    private float GetComboFade(int index)
+    {
+        if (comboFadeAt != null && index >= 0 && index < comboFadeAt.Length && comboFadeAt[index] > 0f)
+        {
+            return comboFadeAt[index];
+        }
+
+        return crossFadeDuration;
     }
 
     private void PlayAttack(int index, float fade)

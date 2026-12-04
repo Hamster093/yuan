@@ -158,6 +158,45 @@ public sealed class AttackTuningWindow : EditorWindow
         _serialized.ApplyModifiedProperties();
 
         EditorGUILayout.Space();
+        EditorGUILayout.LabelField("连段节奏（代码驱动）", EditorStyles.boldLabel);
+
+        var openAt = _serialized.FindProperty("comboOpenAt");
+        var fadeAt = _serialized.FindProperty("comboFadeAt");
+
+        if (openAt != null && fadeAt != null)
+        {
+            int chainCount = Mathf.Max(0, _segments - 1);
+
+            for (int i = 0; i < chainCount; i++)
+            {
+                if (openAt.arraySize <= i) openAt.arraySize = i + 1;
+                if (fadeAt.arraySize <= i) fadeAt.arraySize = i + 1;
+
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField($"Attack{i + 1} → Attack{i + 2}", GUILayout.Width(150f));
+
+                var open = openAt.GetArrayElementAtIndex(i);
+                var fade = fadeAt.GetArrayElementAtIndex(i);
+
+                open.floatValue = EditorGUILayout.FloatField("切换进度", open.floatValue, GUILayout.Width(150f));
+                fade.floatValue = EditorGUILayout.FloatField("混合时长", fade.floatValue, GUILayout.Width(150f));
+
+                EditorGUILayout.EndHorizontal();
+            }
+
+            if (GUILayout.Button("按图片参数设置 Attack6 → Attack7（0.84375 / 0.25）", GUILayout.Height(26f)))
+            {
+                openAt.arraySize = Mathf.Max(openAt.arraySize, 6);
+                fadeAt.arraySize = Mathf.Max(fadeAt.arraySize, 6);
+
+                openAt.GetArrayElementAtIndex(5).floatValue = 0.84375f;
+                fadeAt.GetArrayElementAtIndex(5).floatValue = 0.25f;
+
+                _serialized.ApplyModifiedProperties();
+                AssetDatabase.SaveAssets();
+            }
+        }
+        EditorGUILayout.Space();
 
         if (GUILayout.Button("写回 Player.prefab", GUILayout.Height(32f)))
         {

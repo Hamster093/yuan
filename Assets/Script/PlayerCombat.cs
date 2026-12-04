@@ -116,6 +116,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("逐段连段混合时长（秒）；0 或越界时用 Cross Fade Duration")]
     private float[] comboFadeAt = new float[0];
 
+    [SerializeField, Tooltip("逐段连段输入截止进度：超过这个进度再按攻击就不再接下一段；0 = 自动用 开始+0.3")]
+    private float[] comboCloseAt = new float[0];
+
+    [SerializeField, Min(0.05f), Tooltip("连段预输入窗口（秒）：连段开始前按下也会被记住")]
+    private float comboInputWindow = 0.6f;
+
     [Header("Dodge → Attack")]
     [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
     private float dodgeToAttackAt = 0.7f;
@@ -265,6 +271,8 @@ public sealed class PlayerCombat : MonoBehaviour
     private float _comboLockedUntil;
 
     private float _nextSnapLog;
+
+    private float _attackRequestedAt = float.NegativeInfinity;
 
     private Quaternion _turnFrom;
 
@@ -454,7 +462,11 @@ public sealed class PlayerCombat : MonoBehaviour
             // 鼠标在 UI 上 / 对话中时不响应攻击/技能
             if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen && !GachaCinematic.IsPlaying)
             {
-                if (Input.GetKeyDown(attackKey)) _input.Push(InputAction.Attack);
+                if (Input.GetKeyDown(attackKey))
+                {
+                    _input.Push(InputAction.Attack);
+                    _attackRequestedAt = Time.time;
+                }
                 if (Input.GetKeyDown(skill1Key)) _input.Push(InputAction.Skill1);
                 if (Input.GetKeyDown(skill2Key)) _input.Push(InputAction.Skill2);
                 if (Input.GetKeyDown(upperAttackKey)) TryUpperAttack();
@@ -717,11 +729,54 @@ public sealed class PlayerCombat : MonoBehaviour
             return;
         }
 
-        if (attackIndex < attackStateCount - 1 && CanChain(attackIndex))
+        if (attackIndex >= attackStateCount - 1) return;
+
+        float chainProgress = CurrentStateProgress;
+        float closeAt = GetComboCloseAt(attackIndex);
+
+        // 超过截止进度：不再接段，让这一段收招回 Idle
+        if (chainProgress > closeAt)
+        {
+            _input.Clear();
+            _attackRequestedAt = float.NegativeInfinity;
+            return;
+        }
+
+        // 预输入过期（按太早，已经超过窗口）
+        if (Time.time - _attackRequestedAt > comboInputWindow)
+        {
+            _input.Clear();
+            return;
+        }
+
+        if (CanChain(attackIndex))
         {
             _input.TryConsume(InputAction.Attack, out _);
+            _attackRequestedAt = float.NegativeInfinity;
             PlayAttack(attackIndex + 1);
         }
+    }
+
+    /// <summary>取某一段的连段输入截止进度（0 或越界时用 开始+0.3）。</summary>
+    private float GetComboCloseAt(int attackIndex)
+    {
+        if (comboCloseAt != null && attackIndex >= 0 && attackIndex < comboCloseAt.Length && comboCloseAt[attackIndex] > 0f)
+        {
+            return comboCloseAt[attackIndex];
+        }
+
+        float openAt = minComboProgress;
+
+        if (comboOpenAt != null && attackIndex >= 0 && attackIndex < comboOpenAt.Length && comboOpenAt[attackIndex] > 0f)
+        {
+            openAt = comboOpenAt[attackIndex];
+        }
+        else if (_meleeAttack != null)
+        {
+            openAt = Mathf.Max(openAt, _meleeAttack.HitProgress);
+        }
+
+        return Mathf.Clamp01(openAt + 0.3f);
     }
 
     /// <summary>鼠标右键：上挑。</summary>

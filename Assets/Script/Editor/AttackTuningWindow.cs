@@ -196,6 +196,22 @@ public sealed class AttackTuningWindow : EditorWindow
                 AssetDatabase.SaveAssets();
             }
         }
+            if (GUILayout.Button("写入实测最优切换时间（0.44/0.45/0.52/0.09/0.25/0.70）", GUILayout.Height(26f)))
+            {
+                var values = new[] { 0.44f, 0.45f, 0.52f, 0.09f, 0.25f, 0.70f };
+
+                openAt.arraySize = values.Length;
+
+                for (int i = 0; i < values.Length; i++)
+                {
+                    openAt.GetArrayElementAtIndex(i).floatValue = values[i];
+                }
+
+                _serialized.ApplyModifiedProperties();
+                AssetDatabase.SaveAssets();
+
+                Debug.Log("[TUNING] 已写入实测最优连段切换时间");
+            }
         EditorGUILayout.Space();
 
         if (GUILayout.Button("写回 Player.prefab", GUILayout.Height(32f)))

@@ -54,6 +54,8 @@ public static class AnimatorComboSetupMenu
             return;
         }
 
+        SyncPlayerSettings(controller);
+
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -186,6 +188,67 @@ public static class AnimatorComboSetupMenu
         if (reordered) report += "；已把重开过渡排到连段过渡前面";
 
         return true;
+    }
+
+    /// <summary>从 Attack1 起连续接好（连段 + 重开两条都在、条件都对）的段数。</summary>
+    public static int ComputeWiredSegmentCount(AnimatorController controller)
+    {
+        if (controller == null) return 0;
+
+        var machine = controller.layers[0].stateMachine;
+        int count = 0;
+
+        for (int i = 0; i < MaxSegments; i++)
+        {
+            var from = FindState(machine, StateName(i));
+            var next = FindState(machine, StateName(i + 1));
+
+            if (from == null || next == null) break;
+
+            var chain = FindTransitionTo(from, next);
+            var restart = FindTransitionTo(from, from);
+
+            if (chain == null || restart == null) break;
+            if (!HasCondition(chain, ParameterName) || !HasCondition(restart, ParameterName)) break;
+
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>把 PlayerCombat 的开关 / 段数 / 参数名同步到预制体，避免 Inspector 里还是 0 导致连段不走动画器。</summary>
+    public static void SyncPlayerSettings(AnimatorController controller)
+    {
+        const string prefabPath = "Assets/Perfab/Player.prefab";
+        var contents = PrefabUtility.LoadPrefabContents(prefabPath);
+
+        if (contents == null) return;
+
+        try
+        {
+            var combat = contents.GetComponent<PlayerCombat>();
+
+            if (combat == null) return;
+
+            var so = new SerializedObject(combat);
+
+            var driven = so.FindProperty("animatorDrivenCombo");
+            var count = so.FindProperty("animatorComboSegmentCount");
+            var queue = so.FindProperty("comboQueueParameter");
+
+            if (driven != null) driven.boolValue = true;
+            if (count != null) count.intValue = ComputeWiredSegmentCount(controller);
+            if (queue != null) queue.stringValue = ParameterName;
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(contents);
+        }
     }
 
     public static void EnsureBoolParameter(AnimatorController controller, string parameterName)
@@ -424,7 +487,7 @@ public static class AnimatorComboSetupMenu
 [InitializeOnLoad]
 internal static class AnimatorComboBootstrap
 {
-    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v3";
+    private const string PrefKey = "Yuan.ComboWiring.Attack1To2.v4";
 
     static AnimatorComboBootstrap()
     {
@@ -457,6 +520,8 @@ internal static class AnimatorComboBootstrap
 
         EditorUtility.SetDirty(controller);
         AssetDatabase.SaveAssets();
+
+        AnimatorComboSetupMenu.SyncPlayerSettings(controller);
 
         EditorPrefs.SetBool(PrefKey, true);
 

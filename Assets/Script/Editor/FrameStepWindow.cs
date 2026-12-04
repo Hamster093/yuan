@@ -1,21 +1,25 @@
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 /// <summary>
-/// 逐帧调试：暂停 / 单帧 / 慢放，并实时显示当前攻击段与进度，
-/// 方便确定拖尾、刀光这类"按动画进度触发"的参数。
+/// 逐帧调试：暂停 / 单帧 / 慢放，并实时显示当前攻击段、动画进度、
+/// ComboQueued 与过渡状态，方便确定连段点和排错。
 /// 菜单 Tools/3C/单帧调试。
 /// </summary>
 public sealed class FrameStepWindow : EditorWindow
 {
     [SerializeField] private PlayerCombat combat;
+
     private double _lastRepaint;
+
+    private static readonly int ComboQueuedHash = Animator.StringToHash("ComboQueued");
 
     [MenuItem("Tools/3C/单帧调试")]
     public static void Open()
     {
         var window = GetWindow<FrameStepWindow>("单帧调试");
-        window.minSize = new Vector2(320f, 240f);
+        window.minSize = new Vector2(340f, 300f);
     }
 
     private void OnEnable()
@@ -93,6 +97,8 @@ public sealed class FrameStepWindow : EditorWindow
             return;
         }
 
+        var animator = combat.Animator != null ? combat.Animator : combat.GetComponentInChildren<Animator>();
+
         int segment = combat.CurrentSegment;
         int skill = combat.CurrentSkill;
 
@@ -101,7 +107,64 @@ public sealed class FrameStepWindow : EditorWindow
             : segment >= 0 ? $"攻击第 {segment + 1} 段" : "待机";
 
         EditorGUILayout.LabelField("状态", state);
-        EditorGUILayout.LabelField("进度", combat.CurrentStateProgress.ToString("0.000"));
+        EditorGUILayout.LabelField("进度 (combat)", combat.CurrentStateProgress.ToString("0.000"));
+
+        EditorGUILayout.Space();
+
+        // ── 动画器 ──
+        EditorGUILayout.LabelField("动画器", EditorStyles.boldLabel);
+
+        EditorGUILayout.LabelField(
+            "控制器",
+            animator == null
+                ? "无"
+                : animator.runtimeAnimatorController != null
+                    ? animator.runtimeAnimatorController.name
+                    : "无控制器");
+
+        EditorGUILayout.LabelField(
+            "动画器连段",
+            combat.AnimatorDrivenCombo
+                ? $"开（段数 {combat.AnimatorComboSegmentCount}）"
+                : "关");
+
+        if (combat.AnimatorDrivenCombo && combat.AnimatorComboSegmentCount <= 0)
+        {
+            EditorGUILayout.HelpBox(
+                "Animator Combo Segment Count = 0：代码不会置 ComboQueued，连段仍走旧的代码进度。"
+                + "改成 1，或跑 Tools/战斗/动画器连段 同步。",
+                MessageType.Error);
+        }
+
+        if (animator != null)
+        {
+            var current = animator.GetCurrentAnimatorStateInfo(0);
+            var next = animator.GetNextAnimatorStateInfo(0);
+            bool inTransition = animator.IsInTransition(0);
+
+            EditorGUILayout.LabelField("当前 clip", ClipName(animator, false));
+            EditorGUILayout.LabelField("归一化时间", current.normalizedTime.ToString("0.000"));
+            EditorGUILayout.LabelField("是否过渡中", inTransition ? $"是（{current.normalizedTime:0.000} → {next.normalizedTime:0.000}）" : "否");
+
+            if (inTransition)
+            {
+                EditorGUILayout.LabelField("下一 clip", ClipName(animator, true));
+                EditorGUILayout.LabelField("下一归一化时间", next.normalizedTime.ToString("0.000"));
+            }
+
+            bool? queued = ReadBool(animator, ComboQueuedHash);
+
+            EditorGUILayout.LabelField(
+                "ComboQueued",
+                queued.HasValue
+                    ? queued.Value ? "True" : "False"
+                    : "（控制器没有这个 Bool）");
+
+            EditorGUILayout.LabelField("代码记录", combat.AnimatorComboQueued ? "True" : "False");
+        }
+
+        EditorGUILayout.Space();
+        DrawComboPoints(segment);
 
         EditorGUILayout.Space();
 
@@ -112,6 +175,77 @@ public sealed class FrameStepWindow : EditorWindow
         }
 
         EditorGUILayout.LabelField("判定", "选中 Player 看 Scene 视图 Gizmo");
+    }
+
+    /// <summary>显示这一段的连段点 / 重开点（只在控制器是守岸人时读资产）。</summary>
+    private void DrawComboPoints(int segment)
+    {
+        if (segment < 0) return;
+
+        var controller = AnimatorComboSetupMenu.LoadController();
+
+        if (controller == null) return;
+
+        var machine = controller.layers[0].stateMachine;
+        var from = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment));
+        var next = AnimatorComboSetupMenu.FindState(machine, AnimatorComboSetupMenu.StateName(segment + 1));
+
+        if (from == null || next == null) return;
+
+        var chain = AnimatorComboSetupMenu.FindTransitionTo(from, next);
+        var restart = AnimatorComboSetupMenu.FindTransitionTo(from, from);
+
+        if (chain == null && restart == null) return;
+
+        string chainText = chain != null ? $"{chain.exitTime:0.000}（{chain.duration:0.00}s）" : "无";
+        string restartText = restart != null ? $"{restart.exitTime:0.000}（{restart.duration:0.00}s）" : "无";
+
+        EditorGUILayout.LabelField("连段点 (→下一段)", chainText);
+        EditorGUILayout.LabelField("重开点 (→自己)", restartText);
+
+        if (chain != null && !HasCondition(chain))
+        {
+            EditorGUILayout.HelpBox("连段过渡没有 If ComboQueued 条件，代码置了也不会切。", MessageType.Warning);
+        }
+
+        if (restart != null && !HasCondition(restart))
+        {
+            EditorGUILayout.HelpBox("重开过渡没有 If ComboQueued 条件，过了重开点按不会重开。", MessageType.Warning);
+        }
+    }
+
+    private static bool HasCondition(AnimatorStateTransition transition)
+    {
+        foreach (var condition in transition.conditions)
+        {
+            if (condition.parameter == AnimatorComboSetupMenu.ParameterName) return true;
+        }
+
+        return false;
+    }
+
+    private static string ClipName(Animator animator, bool next)
+    {
+        var clips = next ? animator.GetNextAnimatorClipInfo(0) : animator.GetCurrentAnimatorClipInfo(0);
+
+        if (clips == null || clips.Length == 0) return "（无）";
+
+        var clip = clips[0].clip;
+
+        return clip != null ? clip.name : "（无）";
+    }
+
+    private static bool? ReadBool(Animator animator, int hash)
+    {
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.nameHash != hash) continue;
+            if (parameter.type != AnimatorControllerParameterType.Bool) return null;
+
+            return animator.GetBool(hash);
+        }
+
+        return null;
     }
 
     private void OnDestroy()

@@ -286,6 +286,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private bool _comboQueued;
 
+    /// <summary>动画器连段段数为 0 时只警告一次，避免每刀刷屏。</summary>
+    private bool _warnedZeroComboSegments;
+
     /// <summary>动画器连段：预输入已记录，等控制器过渡消费。</summary>
     private bool _animatorComboQueued;
 
@@ -340,6 +343,15 @@ public sealed class PlayerCombat : MonoBehaviour
 
     /// <summary>当前是否处于任意一段攻击中，供特效层读取。</summary>
     public bool IsAttacking { get; private set; }
+
+    /// <summary>调试用：当前动画器 / 动画器连段的开关与段数。</summary>
+    public Animator Animator => animator;
+
+    public bool AnimatorDrivenCombo => animatorDrivenCombo;
+
+    public int AnimatorComboSegmentCount => animatorComboSegmentCount;
+
+    public bool AnimatorComboQueued => _animatorComboQueued;
 
     /// <summary>当前攻击片段已经播到的进度（0~1），供特效层做时间窗判断。</summary>
     public float AttackProgress =>
@@ -815,7 +827,22 @@ public sealed class PlayerCombat : MonoBehaviour
     private bool TryQueueAnimatorCombo(int attackIndex)
     {
         if (!animatorDrivenCombo) return false;
-        if (attackIndex < 0 || attackIndex >= animatorComboSegmentCount) return false;
+        if (attackIndex < 0) return false;
+
+        if (animatorComboSegmentCount <= attackIndex)
+        {
+            if (animatorComboSegmentCount <= 0 && !_warnedZeroComboSegments)
+            {
+                _warnedZeroComboSegments = true;
+
+                Debug.LogWarning("[COMBAT] 动画器连段已开，但 Animator Combo Segment Count = 0："
+                                 + "攻击仍走代码进度切段，ComboQueued 永远不会置真。"
+                                 + "把它改成 1（或跑 Tools/战斗/动画器连段 重新同步）", this);
+            }
+
+            return false;
+        }
+
         if (attackIndex >= attackStateCount - 1) return false;
         if (!ResolveComboQueueParameter()) return false;
 

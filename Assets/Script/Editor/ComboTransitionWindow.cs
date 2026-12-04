@@ -253,6 +253,9 @@ public sealed class ComboTransitionWindow : EditorWindow
 
         EditorUtility.SetDirty(_controller);
         AssetDatabase.SaveAssets();
+
+        AnimatorComboSetupMenu.SyncPlayerSettings(_controller);
+
         AssetDatabase.Refresh();
 
         float totalSeconds = GetTotalSeconds(machine, _segment);

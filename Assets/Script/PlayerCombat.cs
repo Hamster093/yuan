@@ -251,6 +251,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private float _comboLockedUntil;
 
+    private float _nextSnapLog;
+
     private int dashComboHash;
 
     private float _dashComboTriggerAt;
@@ -961,16 +963,29 @@ public sealed class PlayerCombat : MonoBehaviour
     /// <summary>攻击前段朝目标微调，超过门槛就锁死朝向。</summary>
     private void UpdateTargetTracking()
     {
-        if (!autoTarget || _autoTarget == null) return;
+        var snap = GetSnapConfig(_currentAttack);
+
+        if (debugLogs && Time.time >= _nextSnapLog)
+        {
+            _nextSnapLog = Time.time + 0.25f;
+
+            Debug.Log($"[SNAP] seg={_currentAttack} progress={CurrentStateProgress:0.00} "
+                      + $"enabled={(snap != null && snap.enabled)} start={(snap != null ? snap.startAt : -1f):0.00} "
+                      + $"dur={(snap != null ? snap.duration : -1f):0.00} "
+                      + $"target={(_autoTarget != null ? _autoTarget.name : "NULL")} "
+                      + $"dist={(_autoTarget != null ? Vector3.Distance(transform.position, _autoTarget.transform.position) : -1f):0.0}",
+                      this);
+        }
+
+        // 吸附开启但没锁到目标时补一次选敌，避免"因为一开始没选到人，整段都不吸附"
+        if (_autoTarget == null && snap != null && snap.enabled) AcquireTarget();
+        if (_autoTarget == null) return;
 
         if (_autoTarget.IsDead)
         {
             _autoTarget = null;
             return;
         }
-
-        // 自定义吸附优先，且不受 softTrackUntil 限制
-        var snap = GetSnapConfig(_currentAttack);
 
         if (snap != null && snap.enabled)
         {

@@ -97,6 +97,18 @@ public static class CharacterRoster
         Debug.Log($"[ROSTER] 获得角色：{ById[characterId].DisplayName}");
     }
 
+    /// <summary>把名册里所有角色都设为已拥有（旧存档迁移 / 调试用）。</summary>
+    public static void GrantAll()
+    {
+        EnsureInitialized();
+
+        foreach (var id in ById.Keys)
+        {
+            if (!Owned.Contains(id)) Owned.Add(id);
+        }
+
+        Debug.Log($"[ROSTER] 已解锁全部角色（{Owned.Count} 个）");
+    }
     public static List<string> SnapshotOwned()
     {
         EnsureInitialized();

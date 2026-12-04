@@ -234,6 +234,13 @@ public static class SaveSystem
         QuestSystem.LoadFrom(data.quests);
         WorldFlags.LoadChests(data.openedChests);
         WorldFlags.LoadGather(data.gathers);
+        // 旧档没有 ownedCharacters：补全已拥有角色，否则会卡在"只有第一个角色"
+        if (data.ownedCharacters == null || data.ownedCharacters.Count == 0)
+        {
+            CharacterRoster.GrantAll();
+            data.ownedCharacters = CharacterRoster.SnapshotOwned();
+        }
+
         CharacterRoster.LoadOwned(data.ownedCharacters, data.currentCharacter);
 
         AnchorRegistry.LoadUnlocked(data.unlockedAnchors);

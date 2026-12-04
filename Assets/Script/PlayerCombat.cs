@@ -138,6 +138,9 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("只在这个进度之前接受连段预输入；必须小于控制器里的 Exit Time，否则退出时间已过会立刻切段、看起来像动作被截断")]
     private float animatorComboInputEnd = 0.4f;
 
+    [SerializeField, Tooltip("逐段覆盖上面的输入截止（0 = 用默认值）；连段调参窗口会按 Exit Time 自动写这里")]
+    private float[] animatorComboInputEndAt = new float[0];
+
     [Header("Dodge → Attack")]
     [SerializeField, Range(0f, 1f), Tooltip("翻滚播到多少进度后允许接攻击")]
     private float dodgeToAttackAt = 0.7f;
@@ -892,9 +895,10 @@ public sealed class PlayerCombat : MonoBehaviour
         }
 
         float progress = GetAttackStateProgress(attackIndex);
+        float inputEnd = GetAnimatorComboInputEnd(attackIndex);
 
         // 退出时间之后再按，过渡会立刻触发（动作被截断）；这里直接丢弃这次输入
-        if (progress > animatorComboInputEnd)
+        if (progress > inputEnd)
         {
             _input.Clear();
             return true;
@@ -975,6 +979,21 @@ public sealed class PlayerCombat : MonoBehaviour
         if (!TryGetAttackStateInfo(attackIndex, out var info)) return CurrentStateProgress;
 
         return Mathf.Repeat(info.normalizedTime, 1f);
+    }
+
+    /// <summary>取某一段的连段输入截止：逐段配置优先，0/越界时用默认值。</summary>
+    private float GetAnimatorComboInputEnd(int attackIndex)
+    {
+        if (animatorComboInputEndAt != null
+            && attackIndex >= 0
+            && attackIndex < animatorComboInputEndAt.Length)
+        {
+            float value = animatorComboInputEndAt[attackIndex];
+
+            if (value > 0f) return Mathf.Clamp01(value);
+        }
+
+        return Mathf.Clamp01(animatorComboInputEnd);
     }
 
     /// <summary>按段号找当前/目标状态信息；过渡期间先后查 current 与 next。</summary>

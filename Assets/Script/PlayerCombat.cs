@@ -192,8 +192,8 @@ public sealed class PlayerCombat : MonoBehaviour
     private EnemyHealth _autoTarget;
 
     [Header("Distance Compensation")]
-    [SerializeField, Tooltip("锁定目标后距离超过这个值，就突进到攻击范围")]
-    private bool enableDashCompensation = true;
+    [SerializeField, Tooltip("突进总开关：关掉后所有逐段突进都不生效，靠近完全交给吸附")]
+    private bool enableDashCompensation;
 
     [SerializeField, Min(0f), Tooltip("突进到的目标距离")]
     private float dashStopDistance = 2f;
@@ -1432,7 +1432,8 @@ public sealed class PlayerCombat : MonoBehaviour
         // 优先用该段的独立配置，没有就回退到全局值
         var segment = ResolveDashConfig(attackIndex);
 
-        bool enabled = segment != null ? segment.enabled : enableDashCompensation;
+        // 总开关优先：关掉后逐段配置也不生效，靠近只由吸附负责
+        bool enabled = enableDashCompensation && (segment == null || segment.enabled);
         if (!enabled) return;
 
         _dashSpeed = segment != null ? segment.speed : dashSpeed;

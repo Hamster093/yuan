@@ -985,11 +985,11 @@ public sealed class PlayerCombat : MonoBehaviour
                 Vector3 toTarget = _autoTarget.transform.position - transform.position;
                 toTarget.y = 0f;
 
-                float distance = toTarget.magnitude;
+                float snapDistance = toTarget.magnitude;
 
-                if (distance > snap.targetDistance && distance > 0.001f)
+                if (snapDistance > snap.targetDistance && snapDistance > 0.001f)
                 {
-                    float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, distance - snap.targetDistance);
+                    float step = Mathf.Min(snap.moveSpeed * Time.deltaTime, snapDistance - snap.targetDistance);
                     player.MoveExternal(toTarget.normalized * step);
                 }
             }

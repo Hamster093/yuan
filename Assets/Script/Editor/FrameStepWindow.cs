@@ -161,12 +161,6 @@ public sealed class FrameStepWindow : EditorWindow
             EditorGUILayout.LabelField("ComboQueued", BoolText(animator, ComboQueuedHash));
             EditorGUILayout.LabelField("ComboWindow", BoolText(animator, ComboWindowHash));
             EditorGUILayout.LabelField("ComboLate", BoolText(animator, ComboLateHash));
-
-            string offsetName = AnimatorComboSetupMenu.OffsetParameterName(Mathf.Max(0, segment));
-            EditorGUILayout.LabelField(
-                $"起始偏移 {offsetName}",
-                segment >= 0 ? FloatText(animator, Animator.StringToHash(offsetName)) : "—");
-
             EditorGUILayout.LabelField(
                 "代码记录",
                 $"Queued {(combat.AnimatorComboQueued ? "True" : "False")} / Late {(combat.AnimatorComboLate ? "True" : "False")}");
@@ -247,21 +241,6 @@ public sealed class FrameStepWindow : EditorWindow
         if (!value.HasValue) return "（控制器没有这个 Bool）";
 
         return value.Value ? "True" : "False";
-    }
-
-    private static string FloatText(Animator animator, int hash)
-    {
-        if (animator == null) return "—";
-
-        foreach (var parameter in animator.parameters)
-        {
-            if (parameter.nameHash != hash) continue;
-            if (parameter.type != AnimatorControllerParameterType.Float) return "（不是 Float）";
-
-            return animator.GetFloat(hash).ToString("0.000");
-        }
-
-        return "（控制器没有这个 Float）";
     }
 
     private static bool HasCondition(AnimatorStateTransition transition, string parameterName)

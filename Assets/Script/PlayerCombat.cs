@@ -135,9 +135,6 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("控制器里「过了最晚点要重开」的 Bool；重开过渡条件 = If ComboLate")]
     private string comboLateParameter = "ComboLate";
 
-    [SerializeField, Tooltip("逐段起始偏移参数前缀：AttackN+1 用 ComboOffsetN+1（Float），由目标状态的 Cycle Offset 读取")]
-    private string comboOffsetParameterPrefix = "ComboOffset";
-
     [SerializeField, Min(0), Tooltip("控制器里已经接好过渡的连续段数（从 Attack1 起算）：只有前 N 段走动画器，其余仍用 comboOpenAt 进度")]
     private int animatorComboSegmentCount = 1;
 
@@ -335,11 +332,6 @@ public sealed class PlayerCombat : MonoBehaviour
 
     private bool _comboLateOpen;
 
-    /// <summary>逐段起始偏移的 Float 参数哈希（按目标段索引）。</summary>
-    private int[] _comboOffsetHashes;
-
-    private bool[] _comboOffsetResolved;
-
     private Quaternion _turnFrom;
 
     private Quaternion _turnTo;
@@ -438,8 +430,6 @@ public sealed class PlayerCombat : MonoBehaviour
         _animatorComboQueuedAt = 0f;
         _lastAnimatorComboProgress = 0f;
 
-        ResetComboOffsetParameters();
-
         ResolveDashComboTrigger();
         ResolveSkillComboTrigger();
         ResolveUpperComboTrigger();
@@ -491,16 +481,6 @@ public sealed class PlayerCombat : MonoBehaviour
         DetectAttackStateCount();
 
         RebuildAttackStateHashes();
-        ResetComboOffsetParameters();
-    }
-
-    /// <summary>按段数重建起始偏移参数的缓存。</summary>
-    private void ResetComboOffsetParameters()
-    {
-        int slots = Mathf.Max(2, maxAttackStates + 2);
-
-        _comboOffsetHashes = new int[slots];
-        _comboOffsetResolved = new bool[slots];
     }
 
     /// <summary>按真实段数重建 AttackN 状态哈希（换角色后段数会变）。</summary>
@@ -936,21 +916,12 @@ public sealed class PlayerCombat : MonoBehaviour
         _animatorComboQueuedAt = Time.time;
         _animatorComboQueueTimeout = ComputeComboQueueTimeout(attackIndex, progress);
 
-        // 目标段从「晚按了多少」的位置开始播，保持节奏（按进度差，和目标片段同速）
-        float offset = Mathf.Clamp01(progress - GetAnimatorComboOpenAt(attackIndex));
-
-        if (ResolveComboOffsetParameter(attackIndex))
-        {
-            animator.SetFloat(_comboOffsetHashes[attackIndex + 1], offset);
-        }
-
         SetComboQueued(true);
         CombatState.NotifyAction();
 
         if (debugLogs)
         {
-            Debug.Log($"[COMBAT] Attack{attackIndex + 1} 已预输入（{progress:0.00}，窗口 {GetAnimatorComboOpenAt(attackIndex):0.00}~{closeAt:0.00}，"
-                      + $"目标起始 {Mathf.Clamp01(progress - GetAnimatorComboOpenAt(attackIndex)):0.00}）", this);
+            Debug.Log($"[COMBAT] Attack{attackIndex + 1} 已预输入（{progress:0.00}，窗口 {GetAnimatorComboOpenAt(attackIndex):0.00}~{closeAt:0.00}）", this);
         }
 
         return true;
@@ -1248,49 +1219,6 @@ public sealed class PlayerCombat : MonoBehaviour
         }
 
         return _comboLateHash != 0;
-    }
-
-    /// <summary>
-    /// 解析目标段的起始偏移 Float 参数：AttackN+1 用「前缀 + (N+1)」，例如 Attack2 → ComboOffset2。
-    /// 目标状态的 Cycle Offset 绑这个参数，过渡触发时从该归一化位置开始播。
-    /// </summary>
-    private bool ResolveComboOffsetParameter(int attackIndex)
-    {
-        int slot = attackIndex + 1;
-
-        if (_comboOffsetHashes == null
-            || _comboOffsetResolved == null
-            || slot < 0
-            || slot >= _comboOffsetHashes.Length)
-        {
-            return false;
-        }
-
-        if (_comboOffsetResolved[slot]) return _comboOffsetHashes[slot] != 0;
-
-        _comboOffsetResolved[slot] = true;
-        _comboOffsetHashes[slot] = 0;
-
-        if (animator == null || animator.runtimeAnimatorController == null) return false;
-        if (string.IsNullOrEmpty(comboOffsetParameterPrefix)) return false;
-
-        string name = comboOffsetParameterPrefix + (slot + 1);
-        int hash = Animator.StringToHash(name);
-
-        foreach (var parameter in animator.parameters)
-        {
-            if (parameter.nameHash != hash) continue;
-            if (parameter.type == AnimatorControllerParameterType.Float) _comboOffsetHashes[slot] = hash;
-            break;
-        }
-
-        if (_comboOffsetHashes[slot] == 0)
-        {
-            Debug.Log($"[COMBAT] 控制器「{animator.runtimeAnimatorController.name}」没有 Float「{name}」，"
-                      + "连段起始偏移不生效（目标段仍从头播）", this);
-        }
-
-        return _comboOffsetHashes[slot] != 0;
     }
 
     /// <summary>取某一段的连段切换时间（进度占比）。</summary>

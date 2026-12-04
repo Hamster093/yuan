@@ -948,9 +948,17 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (_autoTarget != null)
         {
-            AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+            // 这一段配了自定义吸附时，不要在出刀瞬间转向，
+            // 否则吸附窗口里已经没有可转的角度，看起来"没生效"。
+            var snap = GetSnapConfig(_currentAttack);
+            bool customSnap = snap != null && snap.enabled;
 
-            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}");
+            if (!customSnap)
+            {
+                AttackTargeting.FaceInstant(transform, _autoTarget.transform);
+            }
+
+            if (debugLogs) Debug.Log($"[COMBAT] 锁定目标 {_autoTarget.name}（自定义吸附={customSnap}）");
         }
     }
 
@@ -965,8 +973,7 @@ public sealed class PlayerCombat : MonoBehaviour
             return;
         }
 
-        if (CurrentStateProgress > softTrackUntil) return;
-
+        // 自定义吸附优先，且不受 softTrackUntil 限制
         var snap = GetSnapConfig(_currentAttack);
 
         if (snap != null && snap.enabled)
@@ -980,6 +987,8 @@ public sealed class PlayerCombat : MonoBehaviour
 
             return;
         }
+
+        if (CurrentStateProgress > softTrackUntil) return;
 
         float distance = Vector3.Distance(transform.position, _autoTarget.transform.position);
         if (distance > targetSearchRadius * 1.5f)

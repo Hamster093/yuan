@@ -126,6 +126,12 @@ public sealed class WeaponHitbox : MonoBehaviour
         _owner = transform.root;
         _ownerAnimator = ResolveOwnerAnimator();
         _lastPosition = transform.position;
+
+        // 守岸人的剑没有手摆 TrailPoint：按武器碰撞盒自动生成一版刀光拖尾
+        if (GetComponent<ShorekeeperSwordTrail>() == null)
+        {
+            gameObject.AddComponent<ShorekeeperSwordTrail>();
+        }
     }
 
     /// <summary>动画事件调用：开命中窗口。clearTargets 为 true 时清空本次已命中列表。</summary>

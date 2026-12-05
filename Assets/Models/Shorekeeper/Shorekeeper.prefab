@@ -197,6 +197,12 @@ MonoBehaviour:
   color: {r: 0.55, g: 0.8, b: 1, a: 1}
   tailColor: {r: 0.15, g: 0.35, b: 0.85, a: 1}
   strength: 2.2
+  mainTexture: {fileID: 0}
+  noiseTexture: {fileID: 0}
+  edgeSoftness: 0.18
+  noiseScale: 1.5
+  noiseStrength: 0.45
+  scrollSpeed: 0.6
   emitDuringAttacks: 1
   emitDuringSkills: 1
   emitStart: 0.08

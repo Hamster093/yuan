@@ -29,6 +29,21 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
     [SerializeField, Min(0f)] private float strength = 2.2f;
 
+    [Header("Look")]
+    [SerializeField, Tooltip("主贴图；留空用 Resources/VFX/SwordTrailDetail")]
+    private Texture2D mainTexture;
+
+    [SerializeField, Tooltip("噪声贴图；留空用 Resources/VFX/SwordTrailNoise")]
+    private Texture2D noiseTexture;
+
+    [SerializeField, Range(0.01f, 0.5f)] private float edgeSoftness = 0.18f;
+
+    [SerializeField, Min(0f)] private float noiseScale = 1.5f;
+
+    [SerializeField, Range(0f, 1f)] private float noiseStrength = 0.45f;
+
+    [SerializeField, Min(0f)] private float scrollSpeed = 0.6f;
+
     [Header("Emit")]
     [SerializeField] private bool emitDuringAttacks = true;
 
@@ -90,12 +105,30 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         _instance.SetColor("_Color", color);
         _instance.SetColor("_ColorEnd", tailColor);
         _instance.SetFloat("_Strength", strength);
+        _instance.SetFloat("_EdgeSoftness", edgeSoftness);
+        _instance.SetFloat("_NoiseScale", noiseScale);
+        _instance.SetFloat("_NoiseStrength", noiseStrength);
+        _instance.SetFloat("_ScrollSpeed", scrollSpeed);
 
-        var detail = Resources.Load<Texture2D>("VFX/SwordTrailDetail");
-        if (detail != null) _instance.SetTexture("_MainTex", detail);
+        if (mainTexture != null)
+        {
+            _instance.SetTexture("_MainTex", mainTexture);
+        }
+        else
+        {
+            var detail = Resources.Load<Texture2D>("VFX/SwordTrailDetail");
+            if (detail != null) _instance.SetTexture("_MainTex", detail);
+        }
 
-        var noise = Resources.Load<Texture2D>("VFX/SwordTrailNoise");
-        if (noise != null) _instance.SetTexture("_NoiseTex", noise);
+        if (noiseTexture != null)
+        {
+            _instance.SetTexture("_NoiseTex", noiseTexture);
+        }
+        else
+        {
+            var noise = Resources.Load<Texture2D>("VFX/SwordTrailNoise");
+            if (noise != null) _instance.SetTexture("_NoiseTex", noise);
+        }
 
         _renderer.sharedMaterial = _instance;
         _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

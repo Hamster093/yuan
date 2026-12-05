@@ -103,6 +103,12 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("按段配置吸附：Attack1..Attack7；留空则用默认值")]
     private AttackSnapConfig[] attackSnap = new AttackSnapConfig[7];
 
+    [Header("特殊动作吸附")]
+    [SerializeField] private AttackSnapConfig dashAttackSnap;
+    [SerializeField] private AttackSnapConfig skill1Snap;
+    [SerializeField] private AttackSnapConfig skill2Snap;
+    [SerializeField] private AttackSnapConfig upperAttackSnap;
+
     [Header("出刀转向")]
     [SerializeField, Min(0f), Tooltip("出刀瞬间最多朝目标修正多少度（超过就只转这么多）")]
     private float attackTurnMaxAngle = 40f;
@@ -516,6 +522,23 @@ public sealed class PlayerCombat : MonoBehaviour
                 attackSnap[i].speedCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
             }
         }
+
+        dashAttackSnap = EnsureSpecialSnap(dashAttackSnap);
+        skill1Snap = EnsureSpecialSnap(skill1Snap);
+        skill2Snap = EnsureSpecialSnap(skill2Snap);
+        upperAttackSnap = EnsureSpecialSnap(upperAttackSnap);
+    }
+
+    private static AttackSnapConfig EnsureSpecialSnap(AttackSnapConfig config)
+    {
+        if (config == null) config = new AttackSnapConfig { enabled = false };
+
+        if (config.speedCurve == null || config.speedCurve.length == 0)
+        {
+            config.speedCurve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+        }
+
+        return config;
     }
 
     private void Awake()
@@ -792,7 +815,7 @@ public sealed class PlayerCombat : MonoBehaviour
 
         ApplyAttackMotion(attackIndex);
 
-        if (attacking) UpdateTargetTracking();
+        if (attacking || inSkill) UpdateTargetTracking();
         if (attacking) UpdateDash();
     }
 
@@ -1744,16 +1767,47 @@ public sealed class PlayerCombat : MonoBehaviour
         float k = Mathf.SmoothStep(0f, 1f, t);
         transform.rotation = Quaternion.Slerp(_turnFrom, _turnTo, k);
     }
+    /// <summary>当前动作对应的吸附配置；key 用来区分特殊动作，避免窗口状态串段。</summary>
+    private AttackSnapConfig ResolveCurrentSnap(out int key)
+    {
+        if (IsInDashAttack)
+        {
+            key = 100;
+            return dashAttackSnap;
+        }
+
+        if (IsInUpperAttack)
+        {
+            key = 101;
+            return upperAttackSnap;
+        }
+
+        if (CurrentSkill == 1)
+        {
+            key = 201;
+            return skill1Snap;
+        }
+
+        if (CurrentSkill == 2)
+        {
+            key = 202;
+            return skill2Snap;
+        }
+
+        key = _currentAttack;
+        return GetSnapConfig(_currentAttack);
+    }
+
     /// <summary>攻击前段朝目标微调，超过门槛就锁死朝向。</summary>
     private void UpdateTargetTracking()
     {
-        var snap = GetSnapConfig(_currentAttack);
+        var snap = ResolveCurrentSnap(out int snapKey);
 
         if (debugLogs && Time.time >= _nextSnapLog)
         {
             _nextSnapLog = Time.time + 0.25f;
 
-            Debug.Log($"[SNAP] seg={_currentAttack}(Attack{_currentAttack + 1}) progress={CurrentStateProgress:0.00} "
+            Debug.Log($"[SNAP] key={snapKey} progress={CurrentStateProgress:0.00} "
                       + $"enabled={(snap != null && snap.enabled)} start={(snap != null ? snap.startAt : -1f):0.00} "
                       + $"dur={(snap != null ? snap.duration : -1f):0.00} "
                       + $"target={(_autoTarget != null ? _autoTarget.name : "NULL")} "
@@ -1785,9 +1839,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
             if (progress >= snap.startAt && progress <= snap.startAt + snap.duration)
             {
-                if (_snapWindowSegment != _currentAttack)
+                if (_snapWindowSegment != snapKey)
                 {
-                    _snapWindowSegment = _currentAttack;
+                    _snapWindowSegment = snapKey;
 
                     // 窗口开始时已经在 2.5m 内：这一刀跳过位移吸附
                     _snapWindowSkipped = snapDistance <= snapSkipDistance;

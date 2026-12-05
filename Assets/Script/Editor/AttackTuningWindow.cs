@@ -240,6 +240,14 @@ public sealed class AttackTuningWindow : EditorWindow
 
         EditorGUILayout.EndScrollView();
 
+        EditorGUILayout.Space(8);
+        EditorGUILayout.LabelField("特殊动作吸附", EditorStyles.boldLabel);
+
+        DrawSpecialSnap("dashAttackSnap", "DashAttack", c => c.DebugPlayDashAttack());
+        DrawSpecialSnap("skill1Snap", "Skill1", c => c.DebugPlaySkill(1));
+        DrawSpecialSnap("skill2Snap", "Skill2", c => c.DebugPlaySkill(2));
+        DrawSpecialSnap("upperAttackSnap", "UpperAttack", c => c.DebugPlayUpperAttack());
+
         _serialized.ApplyModifiedProperties();
 
         EditorGUILayout.Space();
@@ -248,6 +256,80 @@ public sealed class AttackTuningWindow : EditorWindow
         {
             CopyRuntimeToPrefab();
         }
+    }
+
+    private void DrawSpecialSnap(string propertyName, string label, System.Action<PlayerCombat> play)
+    {
+        var config = _serialized.FindProperty(propertyName);
+
+        EditorGUILayout.BeginVertical("box");
+
+        if (config == null)
+        {
+            EditorGUILayout.HelpBox($"PlayerCombat 上没有 {propertyName} 字段", MessageType.Error);
+            EditorGUILayout.EndVertical();
+            return;
+        }
+
+        var enabled = config.FindPropertyRelative("enabled");
+        var startAt = config.FindPropertyRelative("startAt");
+        var duration = config.FindPropertyRelative("duration");
+        var targetDistance = config.FindPropertyRelative("targetDistance");
+        var speedMode = config.FindPropertyRelative("speedMode");
+        var speedCurve = config.FindPropertyRelative("speedCurve");
+        var moveSpeed = config.FindPropertyRelative("moveSpeed");
+        var keepDistance = config.FindPropertyRelative("keepDistance");
+
+        if (enabled == null)
+        {
+            EditorGUILayout.HelpBox($"{propertyName} 为空：在 PlayerCombat 的 Awake/OnValidate 生成后再调", MessageType.Warning);
+            EditorGUILayout.EndVertical();
+            return;
+        }
+
+        EditorGUILayout.BeginHorizontal();
+        enabled.boolValue = EditorGUILayout.ToggleLeft(label, enabled.boolValue, GUILayout.Width(110f));
+
+        using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
+        {
+            if (GUILayout.Button(EditorApplication.isPlaying ? "播放" : "Play 后可播放", GUILayout.Width(130f)))
+            {
+                _runtime = Object.FindObjectOfType<PlayerCombat>();
+                if (_runtime != null) play(_runtime);
+            }
+        }
+
+        GUILayout.FlexibleSpace();
+        EditorGUILayout.EndHorizontal();
+
+        using (new EditorGUI.DisabledScope(!enabled.boolValue))
+        {
+            startAt.floatValue = EditorGUILayout.Slider("吸附开始(占比)", startAt.floatValue, 0f, 1f);
+            duration.floatValue = EditorGUILayout.Slider("持续占比(窗口)", duration.floatValue, 0.01f, 1f);
+            targetDistance.floatValue = EditorGUILayout.FloatField("吸附距离（米）", targetDistance.floatValue);
+
+            speedMode.enumValueIndex = EditorGUILayout.Popup(
+                "速度模式", speedMode.enumValueIndex, new[] { "固定速度", "速度曲线" });
+
+            bool useCurve = speedMode.enumValueIndex == 1;
+
+            moveSpeed.floatValue = EditorGUILayout.FloatField(
+                useCurve ? "基准速度（米/秒）" : "靠近速度（米/秒）", moveSpeed.floatValue);
+
+            if (useCurve)
+            {
+                var curve = speedCurve.animationCurveValue;
+
+                if (curve == null || curve.length == 0) curve = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+
+                speedCurve.animationCurveValue = EditorGUILayout.CurveField(
+                    "速度曲线（X=窗口进度, Y=倍率）", curve);
+            }
+
+            keepDistance.boolValue = EditorGUILayout.Toggle("保持间距", keepDistance.boolValue);
+        }
+
+        EditorGUILayout.EndVertical();
     }
 
     /// <summary>把运行实例的吸附参数复制进预制体。</summary>
@@ -277,27 +359,50 @@ public sealed class AttackTuningWindow : EditorWindow
             return;
         }
 
-        var from = new SerializedObject(runtime).FindProperty("attackSnap");
-        var to = new SerializedObject(target).FindProperty("attackSnap");
+        var runtimeObject = new SerializedObject(runtime);
+        var targetObject = new SerializedObject(target);
+
+        var from = runtimeObject.FindProperty("attackSnap");
+        var to = targetObject.FindProperty("attackSnap");
 
         to.arraySize = from.arraySize;
 
         for (int i = 0; i < from.arraySize; i++)
         {
-            var src = from.GetArrayElementAtIndex(i);
-            var dst = to.GetArrayElementAtIndex(i);
-
-            dst.FindPropertyRelative("enabled").boolValue = src.FindPropertyRelative("enabled").boolValue;
-            dst.FindPropertyRelative("startAt").floatValue = src.FindPropertyRelative("startAt").floatValue;
-            dst.FindPropertyRelative("duration").floatValue = src.FindPropertyRelative("duration").floatValue;
-            dst.FindPropertyRelative("targetDistance").floatValue = src.FindPropertyRelative("targetDistance").floatValue;
-            dst.FindPropertyRelative("moveSpeed").floatValue = src.FindPropertyRelative("moveSpeed").floatValue;
-            dst.FindPropertyRelative("keepDistance").boolValue = src.FindPropertyRelative("keepDistance").boolValue;
+            CopySnap(from.GetArrayElementAtIndex(i), to.GetArrayElementAtIndex(i));
         }
 
-        to.serializedObject.ApplyModifiedProperties();
+        foreach (var name in new[] { "dashAttackSnap", "skill1Snap", "skill2Snap", "upperAttackSnap" })
+        {
+            var src = runtimeObject.FindProperty(name);
+            var dst = targetObject.FindProperty(name);
+
+            if (src != null && dst != null) CopySnap(src, dst);
+        }
+
+        targetObject.ApplyModifiedProperties();
         AssetDatabase.SaveAssets();
 
         Debug.Log("[TUNING] 运行中的吸附参数已写回 Player.prefab");
+    }
+
+    private static void CopySnap(SerializedProperty src, SerializedProperty dst)
+    {
+        dst.FindPropertyRelative("enabled").boolValue = src.FindPropertyRelative("enabled").boolValue;
+        dst.FindPropertyRelative("startAt").floatValue = src.FindPropertyRelative("startAt").floatValue;
+        dst.FindPropertyRelative("duration").floatValue = src.FindPropertyRelative("duration").floatValue;
+        dst.FindPropertyRelative("targetDistance").floatValue = src.FindPropertyRelative("targetDistance").floatValue;
+        dst.FindPropertyRelative("moveSpeed").floatValue = src.FindPropertyRelative("moveSpeed").floatValue;
+        dst.FindPropertyRelative("keepDistance").boolValue = src.FindPropertyRelative("keepDistance").boolValue;
+
+        var srcMode = src.FindPropertyRelative("speedMode");
+        var dstMode = dst.FindPropertyRelative("speedMode");
+
+        if (srcMode != null && dstMode != null) dstMode.enumValueIndex = srcMode.enumValueIndex;
+
+        var srcCurve = src.FindPropertyRelative("speedCurve");
+        var dstCurve = dst.FindPropertyRelative("speedCurve");
+
+        if (srcCurve != null && dstCurve != null) dstCurve.animationCurveValue = srcCurve.animationCurveValue;
     }
 }

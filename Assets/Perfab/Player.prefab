@@ -74,7 +74,7 @@ GameObject:
   - component: {fileID: 7564609037844271780}
   m_Layer: 8
   m_Name: HurtBox
-  m_TagString: Untagged
+  m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -138,6 +138,7 @@ GameObject:
   - component: {fileID: 8087822416892974060}
   - component: {fileID: 1587065575871606373}
   - component: {fileID: 4187158356603450719}
+  - component: {fileID: 1092076498420298528}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -284,7 +285,8 @@ MonoBehaviour:
   jumpParameter: IsJump
   groundedParameter: IsGrounded
   dodgeParameter: Dodge
-  animationDamping: 0.1
+  speedRiseDamping: 0.25
+  speedFallDamping: 0.1
 --- !u!114 &5385387886660045909
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -299,21 +301,143 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   player: {fileID: 0}
   animator: {fileID: 0}
-  attackStateCount: 3
+  maxAttackStates: 7
   motionProfile: {fileID: 11400000, guid: 0e24eafbdb45113499db0cd8f60fb036, type: 2}
   attackKey: 323
   minComboProgress: 0.1
   crossFadeDuration: 0.08
   allowAirAttack: 0
-  skill1Key: 49
-  skill2Key: 50
+  upperAttackKey: 324
+  upperAttackState: UpperAttack
+  dashAttackState: DashAttack
+  dashAttackSpeedThreshold: 5
+  dashAttackIsStandalone: 1
+  dashComboTrigger: DashCombo
+  skillComboTrigger: SkillCombo
+  comboTriggerTimeout: 1
+  upperComboTrigger: UpperCombo
+  skill1Key: 113
+  skill2Key: 101
+  attackSnap:
+  - enabled: 1
+    startAt: 0.25
+    duration: 0.2
+    targetDistance: 1.4
+    moveSpeed: 9
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0.05
+    duration: 0.2
+    targetDistance: 1.2
+    moveSpeed: 9
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0.1
+    duration: 0.15
+    targetDistance: 1.5
+    moveSpeed: 6
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0
+    duration: 0.1
+    targetDistance: 1.2
+    moveSpeed: 6
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0
+    duration: 0.2
+    targetDistance: 1.2
+    moveSpeed: 12
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0
+    duration: 0.2
+    targetDistance: 1.5
+    moveSpeed: 6
+    keepDistance: 0
+  - enabled: 1
+    startAt: 0
+    duration: 0.2
+    targetDistance: 1.5
+    moveSpeed: 6
+    keepDistance: 0
+  dashAttackSnap:
+    enabled: 0
+    startAt: 0.2
+    duration: 0.2
+    targetDistance: 1.4
+    speedMode: 0
+    moveSpeed: 9
+    keepDistance: 0
+  skill1Snap:
+    enabled: 0
+    startAt: 0.2
+    duration: 0.2
+    targetDistance: 1.5
+    speedMode: 0
+    moveSpeed: 6
+    keepDistance: 0
+  skill2Snap:
+    enabled: 0
+    startAt: 0.2
+    duration: 0.2
+    targetDistance: 1.5
+    speedMode: 0
+    moveSpeed: 6
+    keepDistance: 0
+  upperAttackSnap:
+    enabled: 0
+    startAt: 0.2
+    duration: 0.2
+    targetDistance: 1.5
+    speedMode: 0
+    moveSpeed: 6
+    keepDistance: 0
+  attackTurnMaxAngle: 40
+  attackTurnDuration: 0.12
+  attackTurnSnapAngle: 60
+  snapSkipDistance: 2
   allowAirSkill: 0
   attackFromSkillAt: 0.65
   skillCancelProgress: 0.55
   skillFromSkillAt: 0.5
   comboOpenAt:
-  - 0.35
+  - 0.44
+  - 0.45
+  - 0.52
+  - 0.13
+  - 0.25
+  - 0.84375
+  comboFadeAt:
   - 0
+  - 0
+  - 0
+  - 0
+  - 0
+  - 0.25
+  comboCloseAt: []
+  comboInputWindow: 0.6
+  animatorDrivenCombo: 1
+  comboQueueParameter: ComboQueued
+  comboWindowParameter: ComboWindow
+  comboLateParameter: ComboLate
+  animatorComboSegmentCount: 6
+  animatorComboOpenAt:
+  - 0.49
+  - 0.58
+  - 0.49
+  - 0.1
+  - 0.35
+  - 0.65
+  - 0.8
+  animatorComboCloseAt:
+  - 0.8
+  - 0.59999996
+  - 0.51
+  - 0.120000005
+  - 0.37
+  - 0.66999996
+  - 0.82
   dodgeToAttackAt: 0.7
   dodgeToAttackFade: 0.25
   skill1Cooldown: 5
@@ -324,7 +448,7 @@ MonoBehaviour:
   softTrackUntil: 0.4
   softTrackSpeed: 240
   keepTargetBias: 0.5
-  enableDashCompensation: 1
+  enableDashCompensation: 0
   dashStopDistance: 2
   dashStopAuto: 0
   dashSpeed: 16
@@ -558,6 +682,26 @@ MonoBehaviour:
   healthPerLevel: 10
   defensePerLevel: 1
   stats: {fileID: 8087822416892974060}
+--- !u!114 &1092076498420298528
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4890826561827856589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2496ef8c5d515234e8dc33b0f32a87df, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  modelRoot: {fileID: 0}
+  stats: {fileID: 0}
+  animator: {fileID: 0}
+  useFade: 1
+  defaultModel: {fileID: 2852417639863331831}
+  defaultCharacterId: character_qianxiao
+  weaponHitboxCharacterIds:
+  - character_shorekeeper
 --- !u!1 &4915789345677057056
 GameObject:
   m_ObjectHideFlags: 0

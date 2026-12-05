@@ -208,16 +208,18 @@ MonoBehaviour:
   emitStart: 0.08
   emitEnd: 0.8
   attackWindows:
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
-  - {x: 0.08, y: 0.8}
+  - {x: 0.3, y: 0.5}
+  - {x: 0.3, y: 0.48}
+  - {x: 0.3, y: 0.5}
+  - {x: 0.03, y: 0.08}
+  - {x: 0.08, y: 0.25}
+  - {x: 0.45, y: 0.68}
+  - {x: 0.28, y: 0.5}
   skillWindows:
-  - {x: 0.05, y: 0.85}
-  - {x: 0.05, y: 0.85}
+  - {x: 0.13, y: 0.45}
+  - {x: 0.45, y: 0.55}
+  dashAttackWindow: {x: 0.1, y: 0.7}
+  upperAttackWindow: {x: 0.1, y: 0.7}
   debugLogs: 0
 --- !u!1 &-746200020
 GameObject:

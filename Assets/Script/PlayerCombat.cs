@@ -420,6 +420,18 @@ public sealed class PlayerCombat : MonoBehaviour
     /// <summary>当前是第几段攻击（0 起），不在攻击中为 -1。</summary>
     public int CurrentSegment => _currentAttack;
 
+    /// <summary>当前动画器是否在冲刺攻击状态。</summary>
+    public bool IsInDashAttack =>
+        animator != null
+        && animator.runtimeAnimatorController != null
+        && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DashAttackStateHash;
+
+    /// <summary>当前动画器是否在上挑攻击状态。</summary>
+    public bool IsInUpperAttack =>
+        animator != null
+        && animator.runtimeAnimatorController != null
+        && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == UpperAttackStateHash;
+
     /// <summary>当前技能编号：0 = 没有，1/2 = Skill1/Skill2。</summary>
     public int CurrentSkill { get; private set; }
 

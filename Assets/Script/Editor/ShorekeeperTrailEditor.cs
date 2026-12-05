@@ -28,12 +28,45 @@ public sealed class ShorekeeperTrailEditor : Editor
         DrawWindows("attackWindows", "Attack", 7);
         DrawWindows("skillWindows", "Skill", 2);
 
+        EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("特殊攻击", EditorStyles.boldLabel);
+        DrawSingleWindow("dashAttackWindow", "DashAttack");
+        DrawSingleWindow("upperAttackWindow", "UpperAttack");
+
         EditorGUILayout.HelpBox(
             "x = 开始进度，y = 结束进度；y <= x 时用上面的全局 Emit Start/End。\n"
             + "手摆采样点：在剑下建空物体放好位置，按剑根 → 剑尖拖进 Blade Points。",
             MessageType.Info);
 
         serializedObject.ApplyModifiedProperties();
+    }
+
+    private void DrawSingleWindow(string propertyName, string label)
+    {
+        var property = serializedObject.FindProperty(propertyName);
+
+        if (property == null)
+        {
+            EditorGUILayout.HelpBox($"没有字段 {propertyName}", MessageType.Error);
+            return;
+        }
+
+        var start = property.FindPropertyRelative("x");
+        var end = property.FindPropertyRelative("y");
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            EditorGUILayout.LabelField(label, GUILayout.Width(70f));
+
+            start.floatValue = EditorGUILayout.FloatField(start.floatValue, GUILayout.Width(55f));
+            EditorGUILayout.LabelField("~", GUILayout.Width(12f));
+            end.floatValue = EditorGUILayout.FloatField(end.floatValue, GUILayout.Width(55f));
+
+            if (end.floatValue <= start.floatValue)
+            {
+                EditorGUILayout.LabelField("用全局", EditorStyles.miniLabel);
+            }
+        }
     }
 
     private void DrawWindows(string propertyName, string label, int count)

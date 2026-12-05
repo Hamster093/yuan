@@ -59,6 +59,12 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     [SerializeField, Tooltip("每个技能的发射窗口：索引 0 = Skill1；y <= x 时用全局值")]
     private Vector2[] skillWindows = new Vector2[2];
 
+    [SerializeField, Tooltip("冲刺攻击的发射窗口；y <= x 时用全局值")]
+    private Vector2 dashAttackWindow = new Vector2(0.1f, 0.7f);
+
+    [SerializeField, Tooltip("上挑攻击的发射窗口；y <= x 时用全局值")]
+    private Vector2 upperAttackWindow = new Vector2(0.1f, 0.7f);
+
     [SerializeField] private bool debugLogs;
 
     private struct Sample
@@ -250,6 +256,16 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     {
         if (combat == null) return false;
 
+        if (combat.IsInDashAttack)
+        {
+            return emitDuringAttacks && InWindow(combat.CurrentStateProgress, dashAttackWindow);
+        }
+
+        if (combat.IsInUpperAttack)
+        {
+            return emitDuringAttacks && InWindow(combat.CurrentStateProgress, upperAttackWindow);
+        }
+
         if (combat.CurrentSkill > 0)
         {
             if (!emitDuringSkills) return false;
@@ -263,6 +279,12 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         }
 
         return false;
+    }
+
+    private bool InWindow(float progress, Vector2 window)
+    {
+        if (window.y <= window.x) window = new Vector2(emitStart, emitEnd);
+        return progress >= window.x && progress <= window.y;
     }
 
     private bool InWindow(float progress, int index, Vector2[] overrides)

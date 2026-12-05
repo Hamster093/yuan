@@ -31,14 +31,65 @@ public sealed class SimpleBloom : MonoBehaviour
     private static readonly int BlurSizeId = Shader.PropertyToID("_BlurSize");
     private static readonly int BloomTexId = Shader.PropertyToID("_BloomTex");
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Install()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Bootstrap()
     {
-        var camera = Camera.main;
+        var go = new GameObject("[SimpleBloomInstaller]");
+        Object.DontDestroyOnLoad(go);
+        go.AddComponent<SimpleBloomInstaller>();
+    }
 
-        if (camera != null && camera.GetComponent<SimpleBloom>() == null)
+    private static Camera FindBestCamera()
+    {
+        var main = Camera.main;
+
+        if (main != null) return main;
+
+        Camera best = null;
+        var cameras = Object.FindObjectsOfType<Camera>(true);
+
+        foreach (var camera in cameras)
         {
-            camera.gameObject.AddComponent<SimpleBloom>();
+            if (camera == null || camera.targetTexture != null) continue;
+
+            string name = camera.name.ToLowerInvariant();
+
+            if (name.Contains("minimap") || name.Contains("ui") || name.Contains("sceneview")) continue;
+
+            if (best == null || camera.depth > best.depth) best = camera;
+        }
+
+        return best;
+    }
+
+    private sealed class SimpleBloomInstaller : MonoBehaviour
+    {
+        private float _elapsed;
+
+        private void Update()
+        {
+            _elapsed += Time.unscaledDeltaTime;
+
+            var camera = FindBestCamera();
+
+            if (camera != null)
+            {
+                if (camera.GetComponent<SimpleBloom>() == null)
+                {
+                    camera.gameObject.AddComponent<SimpleBloom>();
+                }
+
+                Debug.Log($"[Bloom] 已挂到相机 {camera.name}", camera);
+                Destroy(gameObject);
+                return;
+            }
+
+            if (_elapsed > 8f)
+            {
+                Debug.LogWarning("[Bloom] 8 秒内没找到可用相机：Camera.main 为空，allCameras 也没有候选。"
+                                 + "请手动给主相机挂 SimpleBloom。");
+                Destroy(gameObject);
+            }
         }
     }
 

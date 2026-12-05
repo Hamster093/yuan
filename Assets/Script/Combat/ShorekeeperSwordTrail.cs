@@ -51,6 +51,13 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     [SerializeField, Range(0, 4), Tooltip("平滑迭代次数")]
     private int smoothingPasses = 2;
 
+    [Header("Shape")]
+    [SerializeField, Min(0f), Tooltip("主贴图沿拖尾方向流动的速度")]
+    private float textureScroll = 0.25f;
+
+    [SerializeField, Tooltip("拖尾宽度随年龄收缩：1 = 不变；尾巴收窄可减少圆锥感")]
+    private AnimationCurve widthOverAge = AnimationCurve.EaseInOut(0f, 1f, 1f, 0.45f);
+
     [Header("Emit")]
     [SerializeField] private bool emitDuringAttacks = true;
 
@@ -125,6 +132,7 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         _instance.SetFloat("_NoiseScale", noiseScale);
         _instance.SetFloat("_NoiseStrength", noiseStrength);
         _instance.SetFloat("_ScrollSpeed", scrollSpeed);
+        _instance.SetFloat("_TextureScroll", textureScroll);
 
         if (mainTexture != null)
         {
@@ -225,10 +233,18 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
             float age = Mathf.Clamp01((now - sample.time) / trailTime);
             float alpha = alphaOverAge != null ? alphaOverAge.Evaluate(age) : 1f - age;
 
+            // 宽度沿年龄收缩：尾巴收窄，减少整圈扫出的圆锥感
+            float width = widthOverAge != null ? Mathf.Max(0.05f, widthOverAge.Evaluate(age)) : 1f;
+            Vector3 center = Vector3.zero;
+
+            for (int c = 0; c < cols; c++) center += sample.points[c];
+
+            center /= cols;
+
             for (int c = 0; c < cols; c++)
             {
                 int index = r * cols + c;
-                vertices[index] = sample.points[c];
+                vertices[index] = center + (sample.points[c] - center) * width;
                 uvs[index] = new Vector2(age, c / (float)(cols - 1));
                 colors[index] = new Color(1f, 1f, 1f, alpha);
             }

@@ -13,6 +13,7 @@ Shader "Custom/ShorekeeperTrail"
         _NoiseScale ("Noise Scale", Float) = 1.5
         _NoiseStrength ("Noise Strength", Range(0, 1)) = 0.45
         _ScrollSpeed ("Noise Scroll Speed", Float) = 0.6
+        _TextureScroll ("Texture Scroll Speed", Float) = 0.25
     }
 
     SubShader
@@ -46,6 +47,7 @@ Shader "Custom/ShorekeeperTrail"
             float _NoiseScale;
             float _NoiseStrength;
             float _ScrollSpeed;
+            float _TextureScroll;
 
             struct appdata
             {
@@ -87,7 +89,8 @@ Shader "Custom/ShorekeeperTrail"
                 float noise = tex2D(_NoiseTex, noiseUV).r;
 
                 float2 distortion = (noise - 0.5) * _NoiseStrength * 0.12;
-                fixed4 tex = tex2D(_MainTex, uv + distortion);
+                float2 mainUV = uv + float2(_Time.y * _TextureScroll, 0.0);
+                fixed4 tex = tex2D(_MainTex, mainUV + distortion);
 
                 float alpha = tex.a * i.color.a * _Color.a * edge * ends;
 

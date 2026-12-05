@@ -44,6 +44,13 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
     [SerializeField, Min(0f)] private float scrollSpeed = 0.6f;
 
+    [Header("Path Smoothing")]
+    [SerializeField, Range(0f, 0.9f), Tooltip("沿时间方向平滑轨迹：0 = 原样，越大越平（可能略微收缩）")]
+    private float pathSmoothing = 0.35f;
+
+    [SerializeField, Range(0, 4), Tooltip("平滑迭代次数")]
+    private int smoothingPasses = 2;
+
     [Header("Emit")]
     [SerializeField] private bool emitDuringAttacks = true;
 
@@ -241,6 +248,27 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
                 triangles[tri++] = a;
                 triangles[tri++] = e;
                 triangles[tri++] = b;
+            }
+        }
+
+        // 沿时间方向做拉普拉斯平滑：保留最新/最旧两排，只压中间的高频抖动
+        if (pathSmoothing > 0f && smoothingPasses > 0 && rows > 2)
+        {
+            var source = new Vector3[vertices.Length];
+
+            for (int pass = 0; pass < smoothingPasses; pass++)
+            {
+                System.Array.Copy(vertices, source, vertices.Length);
+
+                for (int r = 1; r < rows - 1; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        int index = r * cols + c;
+                        Vector3 average = (source[index - cols] + source[index + cols]) * 0.5f;
+                        vertices[index] = Vector3.Lerp(source[index], average, pathSmoothing);
+                    }
+                }
             }
         }
 

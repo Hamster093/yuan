@@ -30,6 +30,10 @@ public sealed class ShorekeeperTrailEditor : Editor
         DrawWindows("skillWindows", "Skill", 2);
 
         EditorGUILayout.Space(4);
+        EditorGUILayout.LabelField("逐段拖尾时长（秒，0 = 全局）", EditorStyles.boldLabel);
+        DrawTrailTimes();
+
+        EditorGUILayout.Space(4);
         EditorGUILayout.LabelField("特殊攻击", EditorStyles.boldLabel);
         DrawSingleWindow("dashAttackWindow", "DashAttack");
         DrawSingleWindow("upperAttackWindow", "UpperAttack");
@@ -86,6 +90,30 @@ public sealed class ShorekeeperTrailEditor : Editor
             {
                 var element = property.GetArrayElementAtIndex(i);
                 element.boolValue = EditorGUILayout.ToggleLeft($"A{i + 1}", element.boolValue, GUILayout.Width(38f));
+            }
+        }
+    }
+
+    private void DrawTrailTimes()
+    {
+        var property = serializedObject.FindProperty("segmentTrailTime");
+
+        if (property == null)
+        {
+            EditorGUILayout.HelpBox("没有字段 segmentTrailTime", MessageType.Error);
+            return;
+        }
+
+        if (property.arraySize != 7) property.arraySize = 7;
+
+        for (int i = 0; i < 7; i++)
+        {
+            var element = property.GetArrayElementAtIndex(i);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField($"Attack{i + 1}", GUILayout.Width(70f));
+                element.floatValue = Mathf.Max(0f, EditorGUILayout.FloatField(element.floatValue, GUILayout.Width(60f)));
             }
         }
     }

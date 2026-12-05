@@ -18,6 +18,9 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     [Header("Trail")]
     [SerializeField, Min(0.02f)] private float trailTime = 0.16f;
 
+    [SerializeField, Tooltip("逐段拖尾时长（秒）；0 = 用全局 Trail Time")]
+    private float[] segmentTrailTime = new float[7];
+
     [SerializeField, Min(4)] private int maxSamples = 40;
 
     [SerializeField] private AnimationCurve alphaOverAge =
@@ -57,6 +60,13 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
     [SerializeField, Tooltip("拖尾宽度随年龄收缩：1 = 不变；尾巴收窄可减少圆锥感")]
     private AnimationCurve widthOverAge = AnimationCurve.EaseInOut(0f, 1f, 1f, 0.45f);
+
+    [Header("Head / Tail")]
+    [SerializeField, Min(0f), Tooltip("刀头高光强度")]
+    private float headBoost = 1.2f;
+
+    [SerializeField, Range(0f, 1f), Tooltip("尾部噪声侵蚀强度")]
+    private float tailErosion = 0.5f;
 
     [Header("Emit")]
     [SerializeField] private bool emitDuringAttacks = true;
@@ -133,6 +143,8 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         _instance.SetFloat("_NoiseStrength", noiseStrength);
         _instance.SetFloat("_ScrollSpeed", scrollSpeed);
         _instance.SetFloat("_TextureScroll", textureScroll);
+        _instance.SetFloat("_HeadBoost", headBoost);
+        _instance.SetFloat("_TailErosion", tailErosion);
 
         if (mainTexture != null)
         {
@@ -202,7 +214,9 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
             _samples.Add(sample);
         }
 
-        while (_samples.Count > 0 && now - _samples[0].time > trailTime)
+        float activeTrailTime = ResolveTrailTime();
+
+        while (_samples.Count > 0 && now - _samples[0].time > activeTrailTime)
         {
             _samples.RemoveAt(0);
         }
@@ -213,15 +227,33 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
             return;
         }
 
-        RebuildMesh(now);
+        RebuildMesh(now, activeTrailTime);
         _renderer.enabled = true;
     }
 
-    private void RebuildMesh(float now)
+    /// <summary>逐段拖尾时长：段上配了非 0 值就用它，否则用全局。</summary>
+    private float ResolveTrailTime()
+    {
+        if (combat != null && combat.IsAttacking)
+        {
+            int segment = combat.CurrentSegment;
+
+            if (segmentTrailTime != null
+                && segment >= 0
+                && segment < segmentTrailTime.Length
+                && segmentTrailTime[segment] > 0f)
+            {
+                return segmentTrailTime[segment];
+            }
+        }
+
+        return trailTime;
+    }
+
+    private void RebuildMesh(float now, float activeTrailTime)
     {
         int rows = _samples.Count;
         int cols = _points.Length;
-
         var vertices = new Vector3[rows * cols];
         var uvs = new Vector2[rows * cols];
         var colors = new Color[rows * cols];
@@ -230,7 +262,7 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         for (int r = 0; r < rows; r++)
         {
             var sample = _samples[r];
-            float age = Mathf.Clamp01((now - sample.time) / trailTime);
+            float age = Mathf.Clamp01((now - sample.time) / Mathf.Max(0.02f, activeTrailTime));
             float alpha = alphaOverAge != null ? alphaOverAge.Evaluate(age) : 1f - age;
 
             // 宽度沿年龄收缩：尾巴收窄，减少整圈扫出的圆锥感

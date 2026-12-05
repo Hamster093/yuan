@@ -14,6 +14,8 @@ Shader "Custom/ShorekeeperTrail"
         _NoiseStrength ("Noise Strength", Range(0, 1)) = 0.45
         _ScrollSpeed ("Noise Scroll Speed", Float) = 0.6
         _TextureScroll ("Texture Scroll Speed", Float) = 0.25
+        _HeadBoost ("Head Boost", Range(0, 4)) = 1.2
+        _TailErosion ("Tail Erosion", Range(0, 1)) = 0.5
     }
 
     SubShader
@@ -48,6 +50,8 @@ Shader "Custom/ShorekeeperTrail"
             float _NoiseStrength;
             float _ScrollSpeed;
             float _TextureScroll;
+            float _HeadBoost;
+            float _TailErosion;
 
             struct appdata
             {
@@ -98,6 +102,14 @@ Shader "Custom/ShorekeeperTrail"
                 float3 col = tex.rgb * tint * i.color.rgb * _Strength;
 
                 col *= lerp(1.0, 0.55 + noise * 0.9, _NoiseStrength);
+
+                // 刀头亮边
+                col += _Color.rgb * _HeadBoost * pow(saturate(1.0 - uv.x), 8.0) * edge;
+
+                // 尾部用噪声做侵蚀，边缘不规则
+                float tailMask = smoothstep(0.45, 1.0, uv.x);
+                float erosion = smoothstep(0.3, 0.85, noise);
+                alpha *= lerp(1.0, erosion, tailMask * _TailErosion);
 
                 return fixed4(col * alpha, 1);
             }

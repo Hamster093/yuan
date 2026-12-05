@@ -1,0 +1,72 @@
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// 守岸人刀光：逐段出现窗口在 Inspector 里直接调。
+/// 数组仍然序列化在 prefab 上，这个编辑器只是把 Attack1~7 / Skill1~2 排成表格。
+/// </summary>
+[CustomEditor(typeof(ShorekeeperSwordTrail))]
+public sealed class ShorekeeperTrailEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        serializedObject.Update();
+
+        var iterator = serializedObject.GetIterator();
+        iterator.NextVisible(true);
+
+        while (iterator.NextVisible(false))
+        {
+            if (iterator.name == "attackWindows" || iterator.name == "skillWindows") continue;
+
+            EditorGUILayout.PropertyField(iterator, true);
+        }
+
+        EditorGUILayout.Space(6);
+        EditorGUILayout.LabelField("逐段出现窗口", EditorStyles.boldLabel);
+
+        DrawWindows("attackWindows", "Attack", 7);
+        DrawWindows("skillWindows", "Skill", 2);
+
+        EditorGUILayout.HelpBox(
+            "x = 开始进度，y = 结束进度；y <= x 时用上面的全局 Emit Start/End。\n"
+            + "手摆采样点：在剑下建空物体放好位置，按剑根 → 剑尖拖进 Blade Points。",
+            MessageType.Info);
+
+        serializedObject.ApplyModifiedProperties();
+    }
+
+    private void DrawWindows(string propertyName, string label, int count)
+    {
+        var property = serializedObject.FindProperty(propertyName);
+
+        if (property == null)
+        {
+            EditorGUILayout.HelpBox($"没有字段 {propertyName}", MessageType.Error);
+            return;
+        }
+
+        if (property.arraySize != count) property.arraySize = count;
+
+        for (int i = 0; i < count; i++)
+        {
+            var element = property.GetArrayElementAtIndex(i);
+            var start = element.FindPropertyRelative("x");
+            var end = element.FindPropertyRelative("y");
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField($"{label}{i + 1}", GUILayout.Width(70f));
+
+                start.floatValue = EditorGUILayout.FloatField(start.floatValue, GUILayout.Width(55f));
+                EditorGUILayout.LabelField("~", GUILayout.Width(12f));
+                end.floatValue = EditorGUILayout.FloatField(end.floatValue, GUILayout.Width(55f));
+
+                if (end.floatValue <= start.floatValue)
+                {
+                    EditorGUILayout.LabelField("用全局", EditorStyles.miniLabel);
+                }
+            }
+        }
+    }
+}

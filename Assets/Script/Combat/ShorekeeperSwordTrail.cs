@@ -11,6 +11,10 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     [SerializeField, Tooltip("留空自动从父级找 PlayerCombat")]
     private PlayerCombat combat;
 
+    [Header("Blade Points")]
+    [SerializeField, Tooltip("手摆的采样点，顺序：剑根 → 剑尖。留空不会生成拖尾")]
+    private Transform[] bladePoints = new Transform[0];
+
     [Header("Trail")]
     [SerializeField, Min(0.02f)] private float trailTime = 0.16f;
 
@@ -34,6 +38,12 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
     [SerializeField, Range(0f, 1f)] private float emitEnd = 0.8f;
 
+    [SerializeField, Tooltip("每段攻击的发射窗口：x = 开始进度，y = 结束进度；y <= x 时用全局值")]
+    private Vector2[] attackWindows = new Vector2[7];
+
+    [SerializeField, Tooltip("每个技能的发射窗口：索引 0 = Skill1；y <= x 时用全局值")]
+    private Vector2[] skillWindows = new Vector2[2];
+
     [SerializeField] private bool debugLogs;
 
     private struct Sample
@@ -55,14 +65,14 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
     {
         if (combat == null) combat = GetComponentInParent<PlayerCombat>();
 
-        CollectPoints();
-
-        if (_points == null || _points.Length < 2)
+        if (bladePoints == null || bladePoints.Length < 2)
         {
-            Debug.LogWarning("[ShorekeeperTrail] 没找到武器 BoxCollider，无法生成刀光采样点", this);
+            Debug.LogWarning("[ShorekeeperTrail] 请在预制体上给 bladePoints 拖入至少 2 个采样点（剑根 → 剑尖）", this);
             enabled = false;
             return;
         }
+
+        _points = bladePoints;
 
         _trailObject = new GameObject("[ShorekeeperTrailMesh]");
         _filter = _trailObject.AddComponent<MeshFilter>();
@@ -91,34 +101,6 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         _renderer.receiveShadows = false;
         _renderer.enabled = false;
-    }
-
-    /// <summary>用武器碰撞盒生成本地 Y 轴方向上的 6 个采样点。</summary>
-    private void CollectPoints()
-    {
-        var box = GetComponent<BoxCollider>();
-
-        if (box == null) box = GetComponentInChildren<BoxCollider>();
-
-        if (box == null) return;
-
-        const int count = 6;
-        var points = new List<Transform>(count);
-
-        for (int i = 0; i < count; i++)
-        {
-            float t = i / (count - 1f);
-            Vector3 local = box.center + Vector3.up * Mathf.Lerp(-box.size.y * 0.5f, box.size.y * 0.5f, t);
-            Vector3 world = box.transform.TransformPoint(local);
-
-            var point = new GameObject($"TrailPoint{i}");
-            point.transform.SetParent(transform, true);
-            point.transform.position = world;
-
-            points.Add(point.transform);
-        }
-
-        _points = points.ToArray();
     }
 
     private void OnDestroy()
@@ -237,21 +219,33 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
         if (combat.CurrentSkill > 0)
         {
-            return emitDuringSkills
-                   && InWindow(combat.CurrentStateProgress);
+            if (!emitDuringSkills) return false;
+            return InWindow(combat.CurrentStateProgress, combat.CurrentSkill - 1, skillWindows);
         }
 
         if (combat.IsAttacking)
         {
-            return emitDuringAttacks
-                   && InWindow(combat.AttackProgress);
+            if (!emitDuringAttacks) return false;
+            return InWindow(combat.AttackProgress, combat.CurrentSegment, attackWindows);
         }
 
         return false;
     }
 
-    private bool InWindow(float progress)
+    private bool InWindow(float progress, int index, Vector2[] overrides)
     {
-        return progress >= emitStart && progress <= emitEnd;
+        Vector2 window = ResolveWindow(index, overrides);
+        return progress >= window.x && progress <= window.y;
+    }
+
+    private Vector2 ResolveWindow(int index, Vector2[] overrides)
+    {
+        if (overrides != null && index >= 0 && index < overrides.Length)
+        {
+            var custom = overrides[index];
+            if (custom.y > custom.x) return custom;
+        }
+
+        return new Vector2(emitStart, emitEnd);
     }
 }

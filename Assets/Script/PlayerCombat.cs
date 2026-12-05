@@ -1889,10 +1889,13 @@ public sealed class PlayerCombat : MonoBehaviour
         Debug.Log($"[COMBAT][DEBUG] 手动播放 Skill{skill}", this);
     }
 
-    /// <summary>编辑器调试用：直接播放上挑。</summary>
+    /// <summary>编辑器调试用：直接播放上挑，不检查落地/闪避条件。</summary>
     public void DebugPlayUpperAttack()
     {
-        TryUpperAttack();
+        if (animator == null || !animator.HasState(0, UpperAttackStateHash)) return;
+
+        animator.CrossFadeInFixedTime(upperAttackState, crossFadeDuration, 0);
+        CombatState.NotifyAction();
 
         Debug.Log("[COMBAT][DEBUG] 手动播放 UpperAttack", this);
     }

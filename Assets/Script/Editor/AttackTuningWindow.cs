@@ -146,17 +146,6 @@ public sealed class AttackTuningWindow : EditorWindow
 
         EditorGUILayout.Space(4);
 
-        var snap = _serialized.FindProperty("attackSnap");
-
-        if (snap == null)
-        {
-            EditorGUILayout.HelpBox("PlayerCombat 上没有 attackSnap 字段", MessageType.Error);
-            return;
-        }
-
-        _segments = Mathf.Max(1, snap.arraySize);
-
-        EditorGUILayout.Space(4);
         EditorGUILayout.LabelField("动作预览", EditorStyles.boldLabel);
 
         using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
@@ -169,6 +158,18 @@ public sealed class AttackTuningWindow : EditorWindow
                 if (GUILayout.Button("UpperAttack")) PlayPreview(c => c.DebugPlayUpperAttack());
             }
         }
+
+        EditorGUILayout.Space(4);
+
+        var snap = _serialized.FindProperty("attackSnap");
+
+        if (snap == null)
+        {
+            EditorGUILayout.HelpBox("PlayerCombat 上没有 attackSnap 字段", MessageType.Error);
+            return;
+        }
+
+        _segments = Mathf.Max(1, snap.arraySize);
 
         EditorGUILayout.Space(4);
 

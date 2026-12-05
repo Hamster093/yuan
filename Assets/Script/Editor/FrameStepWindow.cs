@@ -116,6 +116,20 @@ public sealed class FrameStepWindow : EditorWindow
         EditorGUILayout.LabelField("进度 (combat)", combat.CurrentStateProgress.ToString("0.000"));
 
         EditorGUILayout.Space();
+        EditorGUILayout.LabelField("动作预览", EditorStyles.boldLabel);
+
+        using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("DashAttack")) combat.DebugPlayDashAttack();
+                if (GUILayout.Button("Skill1")) combat.DebugPlaySkill(1);
+                if (GUILayout.Button("Skill2")) combat.DebugPlaySkill(2);
+                if (GUILayout.Button("UpperAttack")) combat.DebugPlayUpperAttack();
+            }
+        }
+
+        EditorGUILayout.Space();
 
         // ── 动画器 ──
         EditorGUILayout.LabelField("动画器", EditorStyles.boldLabel);

@@ -60,6 +60,9 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
 
     [SerializeField, Range(0f, 1f)] private float emitEnd = 0.8f;
 
+    [SerializeField, Tooltip("每段攻击是否生成拖尾；替换成预制体刀光的段可以关掉")]
+    private bool[] attackEnabled = { true, true, true, true, true, true, true };
+
     [SerializeField, Tooltip("每段攻击的发射窗口：x = 开始进度，y = 结束进度；y <= x 时用全局值")]
     private Vector2[] attackWindows = new Vector2[7];
 
@@ -303,7 +306,18 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         if (combat.IsAttacking)
         {
             if (!emitDuringAttacks) return false;
-            return InWindow(combat.AttackProgress, combat.CurrentSegment, attackWindows);
+
+            int segment = combat.CurrentSegment;
+
+            if (attackEnabled != null
+                && segment >= 0
+                && segment < attackEnabled.Length
+                && !attackEnabled[segment])
+            {
+                return false;
+            }
+
+            return InWindow(combat.AttackProgress, segment, attackWindows);
         }
 
         return false;

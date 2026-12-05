@@ -441,8 +441,8 @@ MonoBehaviour:
   color: {r: 0.55, g: 0.8, b: 1, a: 1}
   tailColor: {r: 0.15, g: 0.35, b: 0.85, a: 1}
   strength: 2.2
-  mainTexture: {fileID: 0}
-  noiseTexture: {fileID: 0}
+  mainTexture: {fileID: 2800000, guid: 7a3637c6d7bc6a54984e3af34ae7ff1f, type: 3}
+  noiseTexture: {fileID: 2800000, guid: 50e21671b62f15443a3d4b8bb8f22de0, type: 3}
   edgeSoftness: 0.18
   noiseScale: 1.5
   noiseStrength: 0.45
@@ -453,6 +453,14 @@ MonoBehaviour:
   emitDuringSkills: 1
   emitStart: 0.08
   emitEnd: 0.8
+  attackEnabled:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
   attackWindows:
   - {x: 0.3, y: 0.5}
   - {x: 0.3, y: 0.48}

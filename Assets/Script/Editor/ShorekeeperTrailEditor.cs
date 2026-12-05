@@ -25,6 +25,7 @@ public sealed class ShorekeeperTrailEditor : Editor
         EditorGUILayout.Space(6);
         EditorGUILayout.LabelField("逐段出现窗口", EditorStyles.boldLabel);
 
+        DrawAttackToggles();
         DrawWindows("attackWindows", "Attack", 7);
         DrawWindows("skillWindows", "Skill", 2);
 
@@ -65,6 +66,26 @@ public sealed class ShorekeeperTrailEditor : Editor
             if (end.floatValue <= start.floatValue)
             {
                 EditorGUILayout.LabelField("用全局", EditorStyles.miniLabel);
+            }
+        }
+    }
+
+    private void DrawAttackToggles()
+    {
+        var property = serializedObject.FindProperty("attackEnabled");
+
+        if (property == null) return;
+
+        if (property.arraySize != 7) property.arraySize = 7;
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            EditorGUILayout.LabelField("启用", GUILayout.Width(70f));
+
+            for (int i = 0; i < 7; i++)
+            {
+                var element = property.GetArrayElementAtIndex(i);
+                element.boolValue = EditorGUILayout.ToggleLeft($"A{i + 1}", element.boolValue, GUILayout.Width(38f));
             }
         }
     }

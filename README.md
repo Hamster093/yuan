@@ -93,4 +93,5 @@ Assets/
 
 ## 待办
 
-见 [BACKLOG.md](./BACKLOG.md)：网络同步、服务端校验、命中特效、技能扩展等。
+- 总计划 / 当前优先级：[Docs/MASTER_PLAN.md](./Docs/MASTER_PLAN.md)
+- 具体待优化条目：[BACKLOG.md](./BACKLOG.md)

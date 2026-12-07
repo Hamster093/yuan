@@ -16,6 +16,8 @@ public sealed class SceneBgm : MonoBehaviour
     private string _lastSceneName;
     private float _nextListenerCheck;
     private bool _listenerAdded;
+    private bool _hadListener;
+    private float _startedAt;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -27,6 +29,8 @@ public sealed class SceneBgm : MonoBehaviour
 
     private void Awake()
     {
+        _startedAt = Time.unscaledTime;
+
         _source = gameObject.AddComponent<AudioSource>();
         _source.loop = true;
         _source.playOnAwake = false;
@@ -100,29 +104,36 @@ public sealed class SceneBgm : MonoBehaviour
 
     private void EnsureAudioListener()
     {
-        var mainCamera = FindMainCamera();
+        AudioListener keep = null;
+        int bestScore = int.MinValue;
+        var listeners = FindObjectsOfType<AudioListener>(true);
 
-        if (mainCamera != null)
+        foreach (var listener in listeners)
         {
-            var mainListener = mainCamera.GetComponent<AudioListener>();
+            if (listener == null || !listener.enabled || !listener.gameObject.activeInHierarchy) continue;
 
-            if (mainListener == null) mainListener = mainCamera.gameObject.AddComponent<AudioListener>();
+            int score = ScoreListener(listener);
 
-            mainListener.enabled = true;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                keep = listener;
+            }
+        }
 
-            var listeners = FindObjectsOfType<AudioListener>(true);
-
+        if (keep != null)
+        {
             foreach (var listener in listeners)
             {
-                if (listener != null && listener != mainListener) listener.enabled = false;
+                if (listener != null && listener != keep && listener.enabled) listener.enabled = false;
             }
 
-            if (!_listenerAdded)
+            if (!_hadListener)
             {
+                _hadListener = true;
                 _listenerAdded = true;
-                Debug.Log($"[Audio] AudioListener 已统一到主相机 {mainCamera.name}");
+                Debug.Log($"[Audio] AudioListener 使用 {Describe(keep)}");
 
-                // 之前无监听器时 BGM 已经在“空播”，补上监听器后重开一次
                 if (_shouldPlay && _source != null)
                 {
                     _source.Stop();
@@ -133,21 +144,12 @@ public sealed class SceneBgm : MonoBehaviour
             return;
         }
 
-        // 没有主相机（比如纯 UI 场景）时保留第一个可用监听器
-        AudioListener active = null;
-        var fallbackListeners = FindObjectsOfType<AudioListener>(true);
+        _hadListener = false;
 
-        foreach (var listener in fallbackListeners)
-        {
-            if (listener == null || !listener.enabled || !listener.gameObject.activeInHierarchy) continue;
+        // 先等主相机/Player 生成，避免开局把监听器挂到 PreviewCamera
+        if (Time.unscaledTime - _startedAt < 1.5f) return;
 
-            if (active == null) active = listener;
-            else listener.enabled = false;
-        }
-
-        if (active != null) return;
-
-        var camera = FindFallbackCamera();
+        var camera = FindBestCameraForListener();
         if (camera == null) return;
 
         var audioListener = camera.GetComponent<AudioListener>();
@@ -163,47 +165,64 @@ public sealed class SceneBgm : MonoBehaviour
         }
     }
 
-    private static Camera FindMainCamera()
+    private static int ScoreListener(AudioListener listener)
     {
-        var main = Camera.main;
+        var camera = listener.GetComponent<Camera>();
 
-        if (main != null && !IsPreviewCamera(main)) return main;
+        if (camera == null) camera = listener.GetComponentInParent<Camera>();
 
+        return ScoreCamera(camera);
+    }
+
+    private static Camera FindBestCameraForListener()
+    {
         Camera best = null;
+        int bestScore = int.MinValue;
         var cameras = FindObjectsOfType<Camera>(true);
 
         foreach (var camera in cameras)
         {
             if (camera == null || !camera.gameObject.activeInHierarchy) continue;
-            if (IsPreviewCamera(camera)) continue;
 
-            if (camera.CompareTag("MainCamera")) return camera;
+            int score = ScoreCamera(camera);
 
-            if (best == null || camera.depth > best.depth) best = camera;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = camera;
+            }
         }
 
         return best;
     }
 
-    private static Camera FindFallbackCamera()
+    private static int ScoreCamera(Camera camera)
     {
-        var cameras = FindObjectsOfType<Camera>(true);
-
-        foreach (var camera in cameras)
-        {
-            if (camera != null && camera.gameObject.activeInHierarchy) return camera;
-        }
-
-        return null;
-    }
-
-    private static bool IsPreviewCamera(Camera camera)
-    {
-        if (camera == null) return true;
-        if (camera.targetTexture != null) return true;
+        if (camera == null) return int.MinValue;
 
         string name = camera.name.ToLowerInvariant();
-        return name.Contains("preview") || name.Contains("minimap") || name.Contains("ui") || name.Contains("sceneview");
+        int score = 0;
+
+        if (camera.CompareTag("MainCamera")) score += 100;
+        if (name.Contains("main")) score += 80;
+        if (camera.targetTexture == null) score += 30;
+
+        if (name.Contains("preview") || name.Contains("minimap") || name.Contains("ui") || name.Contains("sceneview"))
+        {
+            score -= 100;
+        }
+
+        score += Mathf.RoundToInt(camera.depth);
+        return score;
+    }
+
+    private static string Describe(AudioListener listener)
+    {
+        var camera = listener.GetComponent<Camera>();
+
+        if (camera == null) camera = listener.GetComponentInParent<Camera>();
+
+        return camera != null ? $"相机 {camera.name}" : listener.name;
     }
 
     private static AudioClip LoadMainCityClip()

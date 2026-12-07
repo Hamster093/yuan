@@ -8,12 +8,12 @@ using UnityEngine.SceneManagement;
 public sealed class SceneBgm : MonoBehaviour
 {
     private const string MainCityScene = "GameScenes";
-    private const float TargetVolume = 0.45f;
 
     private AudioSource _source;
     private AudioClip _mainCityClip;
     private bool _shouldPlay;
     private bool _warnedMissing;
+    private string _lastSceneName;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -30,6 +30,7 @@ public sealed class SceneBgm : MonoBehaviour
         _source.playOnAwake = false;
         _source.spatialBlend = 0f;
         _source.volume = 0f;
+        _source.ignoreListenerPause = true;
 
         _mainCityClip = LoadMainCityClip();
 
@@ -49,11 +50,16 @@ public sealed class SceneBgm : MonoBehaviour
 
     private void Apply(Scene scene)
     {
+        _lastSceneName = scene.name;
         _shouldPlay = scene.name == MainCityScene && _mainCityClip != null;
+
+        Debug.Log($"[BGM] scene={scene.name} shouldPlay={_shouldPlay} "
+                  + $"clip={(_mainCityClip != null ? _mainCityClip.name : "NULL")}");
 
         if (_shouldPlay && !_source.isPlaying)
         {
             _source.clip = _mainCityClip;
+            _source.volume = AudioTuning.Volume("bgm", 0.45f);
             _source.Play();
         }
 
@@ -66,7 +72,15 @@ public sealed class SceneBgm : MonoBehaviour
 
     private void Update()
     {
-        float target = _shouldPlay ? TargetVolume : 0f;
+        // sceneLoaded 偶发漏事件时用当前场景兜底
+        var active = SceneManager.GetActiveScene();
+
+        if (active.name != _lastSceneName)
+        {
+            Apply(active);
+        }
+
+        float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.45f) : 0f;
         _source.volume = Mathf.MoveTowards(_source.volume, target, Time.unscaledDeltaTime * 0.5f);
 
         if (!_shouldPlay && _source.isPlaying && _source.volume <= 0.001f)

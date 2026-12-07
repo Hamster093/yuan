@@ -1,10 +1,10 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
 /// <summary>
-/// 简单交互音：UI 点击、开宝箱、采集/播种。
-/// 文件直接放 Assets/Resources/Audio，按名字加载。
-/// UI 点击用全局鼠标检测，避免漏掉运行时生成的按钮。
+/// 简单交互音：UI 点击、开宝箱、采集/播种、技能/受击/死亡。
+/// 音量与延迟从 AudioTuning（Tools/音频/音效调参）读取。
 /// </summary>
 public static class GameAudio
 {
@@ -23,48 +23,63 @@ public static class GameAudio
         var go = new GameObject("[GameAudio]");
         Object.DontDestroyOnLoad(go);
         go.AddComponent<UiClickWatcher>();
+        go.AddComponent<AudioScheduler>();
     }
 
     public static void PlayUiClick()
     {
         EnsureLoaded();
-        Play2D(_uiClick, 0.55f);
+        Play2D(_uiClick, AudioTuning.Volume("ui", 0.55f), AudioTuning.Delay("ui"));
     }
 
     public static void PlayChest()
     {
         EnsureLoaded();
-        Play2D(_chest, 0.7f);
+        Play2D(_chest, AudioTuning.Volume("chest", 0.7f), AudioTuning.Delay("chest"));
     }
 
     public static void PlayGatherPlant()
     {
         EnsureLoaded();
-        Play2D(_gather, 0.6f);
+        Play2D(_gather, AudioTuning.Volume("gather", 0.6f), AudioTuning.Delay("gather"));
     }
 
     public static void PlaySkill1()
     {
         EnsureLoaded();
-        Play2D(_skill1, 0.8f);
+        Play2D(_skill1, AudioTuning.Volume("skill1", 0.8f), AudioTuning.Delay("skill1"));
     }
 
     public static void PlayExertion()
     {
         EnsureLoaded();
-        Play2D(_exertion, 0.7f);
+        Play2D(_exertion, AudioTuning.Volume("exertion", 0.7f), AudioTuning.Delay("exertion"));
     }
 
     public static void PlayHurt()
     {
         EnsureLoaded();
-        Play2D(_hurt, 0.8f);
+        Play2D(_hurt, AudioTuning.Volume("hurt", 0.8f), AudioTuning.Delay("hurt"));
     }
 
     public static void PlayDeath()
     {
         EnsureLoaded();
-        Play2D(_death, 0.9f);
+        Play2D(_death, AudioTuning.Volume("death", 0.9f), AudioTuning.Delay("death"));
+    }
+
+    /// <summary>战斗命中用：3D 定位，支持延迟触发。</summary>
+    public static void PlayAtDelayed(AudioClip clip, Vector3 position, float volume, float pitch, float delay)
+    {
+        if (clip == null) return;
+
+        if (delay > 0f && AudioScheduler.Instance != null)
+        {
+            AudioScheduler.Instance.PlayAt(clip, position, volume, pitch, delay);
+            return;
+        }
+
+        AudioScheduler.PlayAtNow(clip, position, volume, pitch);
     }
 
     private static void EnsureLoaded()
@@ -102,9 +117,15 @@ public static class GameAudio
         return null;
     }
 
-    private static void Play2D(AudioClip clip, float volume)
+    private static void Play2D(AudioClip clip, float volume, float delay)
     {
         if (clip == null) return;
+
+        if (delay > 0f && AudioScheduler.Instance != null)
+        {
+            AudioScheduler.Instance.Play2D(clip, volume, delay);
+            return;
+        }
 
         _source.pitch = Random.Range(0.97f, 1.03f);
         _source.PlayOneShot(clip, volume);
@@ -119,6 +140,67 @@ public static class GameAudio
             if (!EventSystem.current.IsPointerOverGameObject()) return;
 
             PlayUiClick();
+        }
+    }
+
+    private sealed class AudioScheduler : MonoBehaviour
+    {
+        public static AudioScheduler Instance { get; private set; }
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        public void Play2D(AudioClip clip, float volume, float delay)
+        {
+            StartCoroutine(Play2DRoutine(clip, volume, delay));
+        }
+
+        public void PlayAt(AudioClip clip, Vector3 position, float volume, float pitch, float delay)
+        {
+            StartCoroutine(PlayAtRoutine(clip, position, volume, pitch, delay));
+        }
+
+        private IEnumerator Play2DRoutine(AudioClip clip, float volume, float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+
+            var source = new GameObject("[DelayedAudio]").AddComponent<AudioSource>();
+            Object.DontDestroyOnLoad(source.gameObject);
+            source.clip = clip;
+            source.volume = volume;
+            source.spatialBlend = 0f;
+            source.Play();
+            Object.Destroy(source.gameObject, clip.length + 0.2f);
+        }
+
+        private IEnumerator PlayAtRoutine(AudioClip clip, Vector3 position, float volume, float pitch, float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+
+            PlayAtNow(clip, position, volume, pitch);
+        }
+
+        public static void PlayAtNow(AudioClip clip, Vector3 position, float volume, float pitch)
+        {
+            if (clip == null) return;
+
+            var go = new GameObject($"[HitAudio] {clip.name}");
+            go.transform.position = position;
+
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip;
+            source.pitch = pitch;
+            source.volume = volume;
+            source.spatialBlend = 1f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 2f;
+            source.maxDistance = 25f;
+            source.dopplerLevel = 0f;
+            source.Play();
+
+            Object.Destroy(go, clip.length / Mathf.Max(0.1f, Mathf.Abs(pitch)) + 0.2f);
         }
     }
 }

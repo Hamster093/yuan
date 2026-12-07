@@ -30,11 +30,20 @@ public static class CombatAudio
 
         if (clip == null) return;
 
-        EnsureSwingSource();
+        float volume = AudioTuning.Volume("swing", 0.8f);
+        float delay = AudioTuning.Delay("swing");
+        float pitch = Random.Range(0.94f, 1.05f)
+                      * Mathf.Lerp(1.04f, 0.9f, Mathf.Clamp01(segment / 6f));
 
-        _swingSource.pitch = Random.Range(0.94f, 1.05f)
-                             * Mathf.Lerp(1.04f, 0.9f, Mathf.Clamp01(segment / 6f));
-        _swingSource.PlayOneShot(clip, 0.8f);
+        if (delay > 0f)
+        {
+            GameAudio.PlayAtDelayed(clip, position, volume, pitch, delay);
+            return;
+        }
+
+        EnsureSwingSource();
+        _swingSource.pitch = pitch;
+        _swingSource.PlayOneShot(clip, volume);
     }
 
     /// <summary>命中：统一使用击中肉体音效；无金属/暴击特殊音。</summary>
@@ -50,7 +59,12 @@ public static class CombatAudio
 
         if (baseClip != null)
         {
-            PlayAt(baseClip, position, Random.Range(0.95f, 1.05f), 0.9f);
+            GameAudio.PlayAtDelayed(
+                baseClip,
+                position,
+                AudioTuning.Volume("hit", 0.9f),
+                Random.Range(0.95f, 1.05f),
+                AudioTuning.Delay("hit"));
         }
     }
 

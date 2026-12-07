@@ -7,7 +7,6 @@ using UnityEngine;
 public sealed class PlayerRunAudio : MonoBehaviour
 {
     private const float RunThreshold = 5f;
-    private const float TargetVolume = 0.45f;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
@@ -63,7 +62,7 @@ public sealed class PlayerRunAudio : MonoBehaviour
             _source.Play();
         }
 
-        float target = running ? TargetVolume : 0f;
+        float target = running ? AudioTuning.Volume("run", 0.45f) : 0f;
         _source.volume = Mathf.MoveTowards(_source.volume, target, Time.unscaledDeltaTime * 0.8f);
 
         if (!running && _source.isPlaying && _source.volume <= 0.001f)

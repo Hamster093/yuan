@@ -1,0 +1,15 @@
+{
+  "entries": [
+    { "key": "bgm", "volume": 0.45, "delay": 0.0 },
+    { "key": "swing", "volume": 0.80, "delay": 0.0 },
+    { "key": "hit", "volume": 0.90, "delay": 0.0 },
+    { "key": "skill1", "volume": 0.80, "delay": 0.0 },
+    { "key": "exertion", "volume": 0.70, "delay": 0.0 },
+    { "key": "hurt", "volume": 0.80, "delay": 0.0 },
+    { "key": "death", "volume": 0.90, "delay": 0.0 },
+    { "key": "run", "volume": 0.45, "delay": 0.0 },
+    { "key": "ui", "volume": 0.55, "delay": 0.0 },
+    { "key": "chest", "volume": 0.70, "delay": 0.0 },
+    { "key": "gather", "volume": 0.60, "delay": 0.0 }
+  ]
+}

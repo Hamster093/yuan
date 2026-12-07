@@ -4,6 +4,20 @@ Unity **2022.3.62f2c1** / Built-in Render Pipeline，单机动作原型，网络
 
 目标是把「角色控制 + 连招战斗 + 刀光表现」这条链路做扎实，再往上接联机。
 
+> **2026-12-07 状态**：战斗/音频冻结；正在做联机/社交（B 单大厅）。
+> 当前断点与三开步骤见 [Docs/HANDOVER_2026-12-07.md](Docs/HANDOVER_2026-12-07.md)。
+> 联机/社交方案与任务链见 [Docs/MULTIPLAYER_PLAN.md](Docs/MULTIPLAYER_PLAN.md)。
+> 旧交接 `Docs/HANDOVER.md`、`Docs/HANDOVER_2026-12-04.md` 仅作历史参考。
+
+---
+
+## 运行
+
+- **单机**：直接 Play `Assets/Scenes/GameScenes.unity`
+- **联机服务器**：Play `Assets/Scenes/LogInScenes.unity`，点 Mirror HUD 的 **Server Only**（无本地玩家，自动创建上帝相机）
+- **联机客户端**：点 **Client**，同机地址 `localhost`，端口 `7777`
+- **Host**：服务器 + 本地玩家，适合快速调试，但不是无玩家服务器
+
 ---
 
 ## 操作

@@ -17,13 +17,8 @@ Mirror 本身是 **P2P / 主机权威**，没有全局账号目录、好友关�
 | B. 单大厅服务器：所有人先进同一个大厅，再开房间 | 中低 | 只能搜到在线且在同一大厅的人 |
 | C. 本地/Mock 好友与聊天 | 低 | 只能演示 UI 和任务链，不能算真联机 |
 
-**建议先做 A 的最小版**：
-- 账号：登录、昵称、数字 ID、在线状态
-- 好友：搜索/请求/接受/删除
-- 聊天：世界频道 + 私聊
-- 大厅：创建/加入房间、邀请好友、准备
-
-不做 A 的话，任务链里的“加好友/发消息/联机副本”只能靠 Mock，不能作为真实演示。
+**三种方案都可以做，本项目选 B（理由见下文），不先做 A 的最小版。**
+A 适合以后想把好友/聊天做成跨会话持久化时再迁移；B 足够客户端岗位演示。
 
 ### Mirror 到底负责什么
 
@@ -91,6 +86,15 @@ Mirror 本身是 **P2P / 主机权威**，没有全局账号目录、好友关�
 - 主机退出 = 大厅结束；没有离线好友/离线消息
 - 当前 Mirror 只同步了位置；攻击/受击/血量/聊天/好友都还要补
 
+### 实现状态（2026-12-07）
+
+- [x] `ServerObserver` + `SpectatorCamera`：`StartServer()` 后自动创建观察相机（无本地玩家）
+- [x] 服务器 `AudioListener.volume = 0`
+- [ ] 服务器 HUD/UI 门控
+- [ ] 打一份客户端，Editor 服务器 + 两个客户端三开验证
+- [ ] 主机权威好友/聊天/组队
+- [ ] 联机战斗/副本同步
+
 ### Server 窗口 + 上帝相机：实现拆解
 
 **启动方式**
@@ -110,15 +114,14 @@ public static bool IsServerOnly =>
 - 客户端：`NetworkClient.active = true`
 - 不要用 `NetworkManager.isNetworkActive` 判断，Host 会同时为 true
 
-**上帝相机**
+**上帝相机（已实现）**
 
-- GameScenes 里放一个独立 `SpectatorCamera`（Camera + AudioListener 可选），默认 inactive
-- 服务器场景加载后，如果 `IsServerOnly` 则激活
-- 相机脱离 Player，直接 Transform 自由飞行：
-  - 鼠标右键按住旋转
-  - WASD 平移，Q/E 升降
-  - Shift 加速
-- 建议 `DontDestroyOnLoad` 或做成 prefab，切到 BossArena 也能继续观察
+- `Assets/Script/ServerObserver.cs`：启动时创建常驻对象，监听 `sceneLoaded`
+- 只有 `NetworkServer.active && !NetworkClient.active` 才创建
+- 进入 `GameScenes` / `BossArena` 时自动生成 `[ServerSpectator]`（Camera + AudioListener）
+- 相机 `DontDestroyOnLoad`，切副本继续观察
+- 操作：右键按住旋转，WASD 平移，Q/E 升降，Shift 加速
+- 不再需要手动在场景里摆相机
 
 **服务器 UI / 音频**
 
@@ -139,6 +142,7 @@ public static bool IsServerOnly =>
 
 **验收标准**
 
+- [x] `ServerOnly` 观察相机代码已实现
 - [ ] 点 Server Only 后进入 GameScenes，**服务器没有本地 Player**
 - [ ] 两个客户端 localhost 能进，服务器相机能看到两个角色
 - [ ] 服务器 HUD 不报空引用、不显示玩家血条/技能

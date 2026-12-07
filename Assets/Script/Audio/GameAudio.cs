@@ -14,6 +14,7 @@ public static class GameAudio
     private static AudioClip _gather;
     private static AudioClip _skill1;
     private static AudioClip _exertion;
+    private static AudioClip _exertion2;
     private static AudioClip _hurt;
     private static AudioClip _death;
 
@@ -53,7 +54,15 @@ public static class GameAudio
     public static void PlayExertion()
     {
         EnsureLoaded();
-        Play2D(_exertion, AudioTuning.Volume("exertion", 0.7f), AudioTuning.Delay("exertion"));
+
+        // 通用发力不要每次必响：50% 不播；播的时候在两个发力音里随机
+        if (Random.value >= 0.5f) return;
+
+        var clip = Random.value < 0.5f ? _exertion : _exertion2;
+
+        if (clip == null) clip = _exertion;
+
+        Play2D(clip, AudioTuning.Volume("exertion", 0.7f), AudioTuning.Delay("exertion"));
     }
 
     public static void PlayHurt()
@@ -97,7 +106,8 @@ public static class GameAudio
         _chest = Load("Audio/开宝箱", "宝箱");
         _gather = Load("Audio/采集and播种", "采集");
         _skill1 = Load("Audio/技能1", "技能1");
-        _exertion = Load("Audio/通用发力", "发力");
+        _exertion = Load("Audio/通用发力", "通用发力");
+        _exertion2 = Load("Audio/通用发力2", "通用发力2");
         _hurt = Load("Audio/受击", "受击");
         _death = Load("Audio/死亡", "死亡");
     }

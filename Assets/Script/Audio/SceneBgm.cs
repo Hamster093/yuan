@@ -2,23 +2,24 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 场景 BGM：只有主城 GameScenes 播放“布狼牙天下第一”，其他场景静音。
-/// 常驻对象，切场景自动切换，带简单淡入淡出。
+/// 主城 BGM：只有 GameScenes 播放；其他场景静音。
+/// 监听器策略：优先等 Player/主相机自带的 AudioListener，稳定后再开始播放，
+/// 避免开局先挂到 PreviewCamera、随后又切到主相机导致音乐中断。
 /// </summary>
 public sealed class SceneBgm : MonoBehaviour
 {
     private const string MainCityScene = "GameScenes";
+    private const float ListenerWaitSeconds = 3f;
 
     private AudioSource _source;
-    private AudioClip _mainCityClip;
+    private AudioClip _clip;
+    private AudioListener _listener;
+
     private bool _shouldPlay;
-    private bool _warnedMissing;
     private string _lastSceneName;
-    private float _nextListenerCheck;
-    private bool _listenerAdded;
-    private bool _hadListener;
     private float _startedAt;
-    private float _nextBgmLog;
+    private float _nextCheck;
+    private bool _warnedClip;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -36,14 +37,12 @@ public sealed class SceneBgm : MonoBehaviour
         _source.loop = true;
         _source.playOnAwake = false;
         _source.spatialBlend = 0f;
-        _source.volume = 0f;
         _source.ignoreListenerPause = true;
 
-        _mainCityClip = LoadMainCityClip();
+        _clip = LoadMainCityClip();
 
         SceneManager.sceneLoaded += OnSceneLoaded;
         Apply(SceneManager.GetActiveScene());
-        EnsureAudioListener();
     }
 
     private void OnDestroy()
@@ -61,29 +60,11 @@ public sealed class SceneBgm : MonoBehaviour
         _lastSceneName = scene.name;
         _shouldPlay = scene.name == MainCityScene;
 
-        Debug.Log($"[BGM] scene={scene.name} shouldPlay={_shouldPlay} "
-                  + $"clip={(_mainCityClip != null ? _mainCityClip.name : "NULL")} "
-                  + $"length={(_mainCityClip != null ? _mainCityClip.length : 0f):0.0}");
-
-        if (_shouldPlay && _mainCityClip != null)
-        {
-            if (_source.clip != _mainCityClip) _source.clip = _mainCityClip;
-
-            _source.volume = AudioTuning.Volume("bgm", 0.8f);
-
-            if (!_source.isPlaying) _source.Play();
-        }
-
-        if (scene.name == MainCityScene && _mainCityClip == null && !_warnedMissing)
-        {
-            _warnedMissing = true;
-            Debug.LogWarning("[BGM] 没找到主城 BGM：Assets/Resources/Audio/布狼牙天下第一 - 無限大の小部屋.mp3");
-        }
+        if (_shouldPlay && _clip == null) _clip = LoadMainCityClip();
     }
 
     private void Update()
     {
-        // sceneLoaded 偶发漏事件时用当前场景兜底
         var active = SceneManager.GetActiveScene();
 
         if (active.name != _lastSceneName)
@@ -91,146 +72,100 @@ public sealed class SceneBgm : MonoBehaviour
             Apply(active);
         }
 
-        if (Time.unscaledTime >= _nextListenerCheck)
+        if (Time.unscaledTime >= _nextCheck)
         {
-            _nextListenerCheck = Time.unscaledTime + 1f;
-            EnsureAudioListener();
+            _nextCheck = Time.unscaledTime + 1f;
 
-            // 音频导入有延迟时，clip 可能第一帧还没准备好，持续重试
-            if (_shouldPlay && (_mainCityClip == null || _source.clip == null))
-            {
-                _mainCityClip = LoadMainCityClip();
-
-                if (_mainCityClip != null)
-                {
-                    _source.clip = _mainCityClip;
-                    _source.volume = AudioTuning.Volume("bgm", 0.8f);
-                    _source.Play();
-                    Debug.Log($"[BGM] 延迟加载成功：{_mainCityClip.name} {_mainCityClip.length:0.0}s");
-                }
-            }
-            else if (_shouldPlay && _mainCityClip != null && _source.clip == null)
-            {
-                _source.clip = _mainCityClip;
-                _source.Play();
-            }
+            if (_clip == null) _clip = LoadMainCityClip();
+            EnsureListener();
         }
 
-        float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.8f) : 0f;
-        _source.volume = Mathf.MoveTowards(_source.volume, target, Time.unscaledDeltaTime * 0.5f);
+        bool canPlay = _shouldPlay && _clip != null && _listener != null;
 
-        if (_shouldPlay && Time.unscaledTime >= _nextBgmLog)
+        if (canPlay)
         {
-            _nextBgmLog = Time.unscaledTime + 3f;
-            Debug.Log($"[BGM] playing={_source.isPlaying} vol={_source.volume:0.00} "
-                      + $"clip={(_source.clip != null ? _source.clip.name : "NULL")} "
-                      + $"time={_source.time:0.0}/{(_source.clip != null ? _source.clip.length : 0f):0.0} "
-                      + $"listenerVol={AudioListener.volume:0.00} pause={AudioListener.pause}");
+            if (_source.clip != _clip) _source.clip = _clip;
+            if (!_source.isPlaying) _source.Play();
+
+            _source.volume = Mathf.MoveTowards(
+                _source.volume,
+                AudioTuning.Volume("bgm", 0.8f),
+                Time.unscaledDeltaTime * 0.8f);
+        }
+        else
+        {
+            _source.volume = Mathf.MoveTowards(_source.volume, 0f, Time.unscaledDeltaTime * 0.8f);
+
+            if (_source.isPlaying && _source.volume <= 0.001f) _source.Stop();
         }
 
-        if (!_shouldPlay && _source.isPlaying && _source.volume <= 0.001f)
+        if (_shouldPlay && _clip == null && !_warnedClip)
         {
-            _source.Stop();
+            _warnedClip = true;
+            Debug.LogWarning("[BGM] 没找到主城 BGM：Resources/Audio/MainCityBgm.wav");
         }
     }
 
-    private void EnsureAudioListener()
+    private void EnsureListener()
     {
-        AudioListener keep = null;
-        int bestScore = int.MinValue;
+        // 已经有一个有效的监听器就不再换，避免音乐中途重启
+        if (_listener != null && _listener.enabled && _listener.gameObject.activeInHierarchy)
+        {
+            DisableOtherListeners(_listener);
+            return;
+        }
+
+        _listener = null;
+
+        // 优先使用场景里已经激活的监听器（通常是 Player 主相机）
+        var activeListeners = FindObjectsOfType<AudioListener>(true);
+        AudioListener best = null;
+
+        foreach (var candidate in activeListeners)
+        {
+            if (candidate == null || !candidate.enabled || !candidate.gameObject.activeInHierarchy) continue;
+
+            if (best == null || Score(candidate) > Score(best)) best = candidate;
+        }
+
+        if (best != null)
+        {
+            _listener = best;
+            DisableOtherListeners(best);
+            return;
+        }
+
+        // 开局等 Player 相机生成，不要先挂 PreviewCamera
+        if (Time.unscaledTime - _startedAt < ListenerWaitSeconds) return;
+
+        var camera = FindMainCamera();
+        if (camera == null) return;
+
+        var listener = camera.GetComponent<AudioListener>();
+
+        if (listener == null) listener = camera.gameObject.AddComponent<AudioListener>();
+
+        listener.enabled = true;
+        _listener = listener;
+        DisableOtherListeners(listener);
+    }
+
+    private static void DisableOtherListeners(AudioListener keep)
+    {
         var listeners = FindObjectsOfType<AudioListener>(true);
 
         foreach (var listener in listeners)
         {
-            if (listener == null || !listener.enabled || !listener.gameObject.activeInHierarchy) continue;
-
-            int score = ScoreListener(listener);
-
-            if (score > bestScore)
-            {
-                bestScore = score;
-                keep = listener;
-            }
-        }
-
-        if (keep != null)
-        {
-            foreach (var listener in listeners)
-            {
-                if (listener != null && listener != keep && listener.enabled) listener.enabled = false;
-            }
-
-            if (!_hadListener)
-            {
-                _hadListener = true;
-                _listenerAdded = true;
-                Debug.Log($"[Audio] AudioListener 使用 {Describe(keep)}");
-
-                if (_shouldPlay && _source != null)
-                {
-                    _source.Stop();
-                    _source.Play();
-                }
-            }
-
-            return;
-        }
-
-        _hadListener = false;
-
-        // 先等主相机/Player 生成，避免开局把监听器挂到 PreviewCamera
-        if (Time.unscaledTime - _startedAt < 1.5f) return;
-
-        var camera = FindBestCameraForListener();
-        if (camera == null) return;
-
-        var audioListener = camera.GetComponent<AudioListener>();
-
-        if (audioListener == null) audioListener = camera.gameObject.AddComponent<AudioListener>();
-
-        audioListener.enabled = true;
-
-        if (!_listenerAdded)
-        {
-            _listenerAdded = true;
-            Debug.Log($"[Audio] 场景里没有 AudioListener，已挂到相机 {camera.name}");
+            if (listener != null && listener != keep && listener.enabled) listener.enabled = false;
         }
     }
 
-    private static int ScoreListener(AudioListener listener)
+    private static int Score(AudioListener listener)
     {
         var camera = listener.GetComponent<Camera>();
 
         if (camera == null) camera = listener.GetComponentInParent<Camera>();
-
-        return ScoreCamera(camera);
-    }
-
-    private static Camera FindBestCameraForListener()
-    {
-        Camera best = null;
-        int bestScore = int.MinValue;
-        var cameras = FindObjectsOfType<Camera>(true);
-
-        foreach (var camera in cameras)
-        {
-            if (camera == null || !camera.gameObject.activeInHierarchy) continue;
-
-            int score = ScoreCamera(camera);
-
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = camera;
-            }
-        }
-
-        return best;
-    }
-
-    private static int ScoreCamera(Camera camera)
-    {
-        if (camera == null) return int.MinValue;
+        if (camera == null) return 0;
 
         string name = camera.name.ToLowerInvariant();
         int score = 0;
@@ -244,33 +179,49 @@ public sealed class SceneBgm : MonoBehaviour
             score -= 100;
         }
 
-        score += Mathf.RoundToInt(camera.depth);
-        return score;
+        return score + Mathf.RoundToInt(camera.depth);
     }
 
-    private static string Describe(AudioListener listener)
+    private static Camera FindMainCamera()
     {
-        var camera = listener.GetComponent<Camera>();
+        var main = Camera.main;
 
-        if (camera == null) camera = listener.GetComponentInParent<Camera>();
+        if (main != null && !IsPreviewCamera(main)) return main;
 
-        return camera != null ? $"相机 {camera.name}" : listener.name;
+        Camera best = null;
+        var cameras = FindObjectsOfType<Camera>(true);
+
+        foreach (var camera in cameras)
+        {
+            if (camera == null || !camera.gameObject.activeInHierarchy) continue;
+            if (IsPreviewCamera(camera)) continue;
+
+            if (camera.CompareTag("MainCamera") || camera.name.ToLowerInvariant().Contains("main")) return camera;
+
+            if (best == null || camera.depth > best.depth) best = camera;
+        }
+
+        return best;
+    }
+
+    private static bool IsPreviewCamera(Camera camera)
+    {
+        if (camera == null) return true;
+        if (camera.targetTexture != null) return true;
+
+        string name = camera.name.ToLowerInvariant();
+        return name.Contains("preview") || name.Contains("minimap") || name.Contains("ui") || name.Contains("sceneview");
     }
 
     private static AudioClip LoadMainCityClip()
     {
-        // WAV 是重新编码的干净版本，优先用它，绕开 MP3 封面流导致的 0 长度
         var wav = Resources.Load<AudioClip>("Audio/MainCityBgm");
-
         if (wav != null && wav.length > 0.1f) return wav;
 
         var direct = Resources.Load<AudioClip>("Audio/布狼牙天下第一 - 無限大の小部屋");
-
         if (direct != null && direct.length > 0.1f) return direct;
 
-        var all = Resources.LoadAll<AudioClip>("Audio");
-
-        foreach (var clip in all)
+        foreach (var clip in Resources.LoadAll<AudioClip>("Audio"))
         {
             if (clip != null && clip.name.Contains("布狼牙") && clip.length > 0.1f) return clip;
         }

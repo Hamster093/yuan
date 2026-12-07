@@ -29,7 +29,7 @@ public sealed class PlayerRootMotion : MonoBehaviour
     private void OnAnimatorMove()
     {
         if (player == null) return;
-        if (!player.UseRootMotion || !player.IsLocallyControlled) return;
+        if ((!player.UseRootMotion && !player.IsDodging) || !player.IsLocallyControlled) return;
 
         player.ApplyRootMotion(_animator.deltaPosition, _animator.deltaRotation);
     }

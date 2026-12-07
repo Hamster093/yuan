@@ -87,7 +87,6 @@ public sealed class PlayerRunAudio : MonoBehaviour
         if (running != _wasRunning)
         {
             _wasRunning = running;
-            float speed = _animator.GetFloat(SpeedHash);
             Debug.Log($"[RUN] running={running} speed={speed:0.00} local={(_player == null || _player.IsLocallyControlled)}");
         }
 

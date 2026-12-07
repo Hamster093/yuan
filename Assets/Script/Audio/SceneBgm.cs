@@ -100,10 +100,37 @@ public sealed class SceneBgm : MonoBehaviour
 
     private void EnsureAudioListener()
     {
-        var listeners = FindObjectsOfType<AudioListener>(true);
-        AudioListener active = null;
+        var mainCamera = FindMainCamera();
 
-        foreach (var listener in listeners)
+        if (mainCamera != null)
+        {
+            var mainListener = mainCamera.GetComponent<AudioListener>();
+
+            if (mainListener == null) mainListener = mainCamera.gameObject.AddComponent<AudioListener>();
+
+            mainListener.enabled = true;
+
+            var listeners = FindObjectsOfType<AudioListener>(true);
+
+            foreach (var listener in listeners)
+            {
+                if (listener != null && listener != mainListener) listener.enabled = false;
+            }
+
+            if (!_listenerAdded)
+            {
+                _listenerAdded = true;
+                Debug.Log($"[Audio] AudioListener 已统一到主相机 {mainCamera.name}");
+            }
+
+            return;
+        }
+
+        // 没有主相机（比如纯 UI 场景）时保留第一个可用监听器
+        AudioListener active = null;
+        var fallbackListeners = FindObjectsOfType<AudioListener>(true);
+
+        foreach (var listener in fallbackListeners)
         {
             if (listener == null || !listener.enabled || !listener.gameObject.activeInHierarchy) continue;
 
@@ -113,22 +140,7 @@ public sealed class SceneBgm : MonoBehaviour
 
         if (active != null) return;
 
-        var camera = Camera.main;
-
-        if (camera == null)
-        {
-            var cameras = FindObjectsOfType<Camera>(true);
-
-            foreach (var candidate in cameras)
-            {
-                if (candidate != null && candidate.gameObject.activeInHierarchy)
-                {
-                    camera = candidate;
-                    break;
-                }
-            }
-        }
-
+        var camera = FindFallbackCamera();
         if (camera == null) return;
 
         var audioListener = camera.GetComponent<AudioListener>();
@@ -142,6 +154,49 @@ public sealed class SceneBgm : MonoBehaviour
             _listenerAdded = true;
             Debug.Log($"[Audio] 场景里没有 AudioListener，已挂到相机 {camera.name}");
         }
+    }
+
+    private static Camera FindMainCamera()
+    {
+        var main = Camera.main;
+
+        if (main != null && !IsPreviewCamera(main)) return main;
+
+        Camera best = null;
+        var cameras = FindObjectsOfType<Camera>(true);
+
+        foreach (var camera in cameras)
+        {
+            if (camera == null || !camera.gameObject.activeInHierarchy) continue;
+            if (IsPreviewCamera(camera)) continue;
+
+            if (camera.CompareTag("MainCamera")) return camera;
+
+            if (best == null || camera.depth > best.depth) best = camera;
+        }
+
+        return best;
+    }
+
+    private static Camera FindFallbackCamera()
+    {
+        var cameras = FindObjectsOfType<Camera>(true);
+
+        foreach (var camera in cameras)
+        {
+            if (camera != null && camera.gameObject.activeInHierarchy) return camera;
+        }
+
+        return null;
+    }
+
+    private static bool IsPreviewCamera(Camera camera)
+    {
+        if (camera == null) return true;
+        if (camera.targetTexture != null) return true;
+
+        string name = camera.name.ToLowerInvariant();
+        return name.Contains("preview") || name.Contains("minimap") || name.Contains("ui") || name.Contains("sceneview");
     }
 
     private static AudioClip LoadMainCityClip()

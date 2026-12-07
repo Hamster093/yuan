@@ -72,6 +72,7 @@ public sealed class GatherNode : InteractableBase
         else if (backpack != null && !string.IsNullOrEmpty(fallbackItemId)) backpack.AddById(fallbackItemId, Mathf.Max(1, itemCount));
 
         QuestEvents.Gather(string.IsNullOrEmpty(ItemId) ? DisplayName : ItemId);
+        GameAudio.PlayGatherPlant();
 
         InteractionPrompt.Hide();
 

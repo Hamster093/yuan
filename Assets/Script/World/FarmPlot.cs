@@ -123,6 +123,7 @@ public sealed class FarmPlot : InteractableBase
         if (_flower != null) _flower.SetActive(false);
 
         QuestEvents.Plant(plantTargetId);
+        GameAudio.PlayGatherPlant();
 
         InteractionPrompt.Hide();
         FloatingToast.Show($"播种（{growSeconds} 秒后成熟）");
@@ -151,6 +152,7 @@ public sealed class FarmPlot : InteractableBase
         if (_flower != null) _flower.SetActive(false);
 
         QuestEvents.Harvest(string.IsNullOrEmpty(HarvestId) ? harvestTargetId : HarvestId);
+        GameAudio.PlayGatherPlant();
 
         var wallet = FindWallet();
         if (wallet != null && harvestGold > 0) wallet.Add(harvestGold);

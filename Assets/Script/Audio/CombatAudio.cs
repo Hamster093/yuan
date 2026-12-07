@@ -93,6 +93,15 @@ public static class CombatAudio
         _heavy = Filter(clips, "Hit_Heavy");
         _metal = Filter(clips, "Hit_Metal");
         _crit = Filter(clips, "Crit");
+
+        // 用户提供的正式命中音，优先于程序合成占位
+        var fleshClip = Resources.Load<AudioClip>("Audio/击中肉体");
+
+        if (fleshClip != null)
+        {
+            _flesh = new[] { fleshClip };
+            _heavy = _flesh;
+        }
     }
 
     private static AudioClip[] Filter(AudioClip[] clips, string keyword)

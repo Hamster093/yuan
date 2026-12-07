@@ -52,6 +52,7 @@ public sealed class LootChest : InteractableBase
 
         wallet.Add(gold);
         QuestEvents.OpenChest(ChestId);
+        GameAudio.PlayChest();
 
         WorldFlags.MarkChestOpened(ChestId);
 

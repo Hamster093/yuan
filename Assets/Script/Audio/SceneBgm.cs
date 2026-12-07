@@ -14,6 +14,8 @@ public sealed class SceneBgm : MonoBehaviour
     private bool _shouldPlay;
     private bool _warnedMissing;
     private string _lastSceneName;
+    private float _nextListenerCheck;
+    private bool _listenerAdded;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -36,6 +38,7 @@ public sealed class SceneBgm : MonoBehaviour
 
         SceneManager.sceneLoaded += OnSceneLoaded;
         Apply(SceneManager.GetActiveScene());
+        EnsureAudioListener();
     }
 
     private void OnDestroy()
@@ -80,12 +83,64 @@ public sealed class SceneBgm : MonoBehaviour
             Apply(active);
         }
 
+        if (Time.unscaledTime >= _nextListenerCheck)
+        {
+            _nextListenerCheck = Time.unscaledTime + 1f;
+            EnsureAudioListener();
+        }
+
         float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.45f) : 0f;
         _source.volume = Mathf.MoveTowards(_source.volume, target, Time.unscaledDeltaTime * 0.5f);
 
         if (!_shouldPlay && _source.isPlaying && _source.volume <= 0.001f)
         {
             _source.Stop();
+        }
+    }
+
+    private void EnsureAudioListener()
+    {
+        var listeners = FindObjectsOfType<AudioListener>(true);
+        AudioListener active = null;
+
+        foreach (var listener in listeners)
+        {
+            if (listener == null || !listener.enabled || !listener.gameObject.activeInHierarchy) continue;
+
+            if (active == null) active = listener;
+            else listener.enabled = false;
+        }
+
+        if (active != null) return;
+
+        var camera = Camera.main;
+
+        if (camera == null)
+        {
+            var cameras = FindObjectsOfType<Camera>(true);
+
+            foreach (var candidate in cameras)
+            {
+                if (candidate != null && candidate.gameObject.activeInHierarchy)
+                {
+                    camera = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (camera == null) return;
+
+        var audioListener = camera.GetComponent<AudioListener>();
+
+        if (audioListener == null) audioListener = camera.gameObject.AddComponent<AudioListener>();
+
+        audioListener.enabled = true;
+
+        if (!_listenerAdded)
+        {
+            _listenerAdded = true;
+            Debug.Log($"[Audio] 场景里没有 AudioListener，已挂到相机 {camera.name}");
         }
     }
 

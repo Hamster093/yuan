@@ -249,7 +249,7 @@
 | 采集/播种/收获 | `Resources/Audio/采集and播种.mp3` | `GatherNode` / `FarmPlot` |
 | 普通命中 | `Resources/Audio/击中肉体.mp3` | 统一命中音；无金属/暴击特殊音 |
 | 技能 1 | `Resources/Audio/技能1.mp3` | `PlaySkill(1)` |
-| 通用发力 | `Resources/Audio/通用发力.mp3` | 技能 2、冲刺攻击、上挑 |
+| 通用发力 | `Resources/Audio/通用发力.mp3` / `通用发力2.mp3` | 技能 2、冲刺攻击、上挑；50% 概率播放，二选一 |
 | 受击 | `Resources/Audio/受击.mp3` | 玩家受击 |
 | 死亡 | `Resources/Audio/死亡.mp3` | 玩家/敌人死亡 |
 | 奔跑 | `Resources/Audio/奔跑.mp3` | 读 Animator `Speed > 5` 循环 |

@@ -91,6 +91,63 @@ Mirror 本身是 **P2P / 主机权威**，没有全局账号目录、好友关�
 - 主机退出 = 大厅结束；没有离线好友/离线消息
 - 当前 Mirror 只同步了位置；攻击/受击/血量/聊天/好友都还要补
 
+### Server 窗口 + 上帝相机：实现拆解
+
+**启动方式**
+
+- `LogInScenes` 上的 `NetworkManagerHUD` 一般已经有 **Host / Server Only / Client** 三个按钮；直接点 **Server Only** 即可
+- 如果没有 Server Only，就加一个按钮/小 `ServerBootstrap`，点击调用 `NetworkManager.singleton.StartServer()`
+- 不需要先做命令行 `-server`
+
+**怎么判断当前是服务器**
+
+```csharp
+public static bool IsServerOnly =>
+    NetworkServer.active && !NetworkClient.active;
+```
+
+- `StartServer()` 后：`NetworkServer.active = true`，`NetworkClient.active = false`
+- 客户端：`NetworkClient.active = true`
+- 不要用 `NetworkManager.isNetworkActive` 判断，Host 会同时为 true
+
+**上帝相机**
+
+- GameScenes 里放一个独立 `SpectatorCamera`（Camera + AudioListener 可选），默认 inactive
+- 服务器场景加载后，如果 `IsServerOnly` 则激活
+- 相机脱离 Player，直接 Transform 自由飞行：
+  - 鼠标右键按住旋转
+  - WASD 平移，Q/E 升降
+  - Shift 加速
+- 建议 `DontDestroyOnLoad` 或做成 prefab，切到 BossArena 也能继续观察
+
+**服务器 UI / 音频**
+
+- `IsServerOnly` 时隐藏 Player HUD、任务面板、战斗 UI
+- 服务器窗口没有本地 Player，任何 `FindObjectOfType<Player>()` 的 UI 都要跳过
+- `AudioListener` 保留但 `AudioListener.volume = 0`，或让 `SceneBgm` 在 server-only 时不播
+- 可以加一个简单的服务器 overlay：在线人数、连接列表、当前场景
+
+**取舍**
+
+| 做法 | 优点 | 代价 |
+|---|---|---|
+| 现有 HUD 的 Server Only | 零开发 | UI 比较简陋 |
+| 自定义 ServerBootstrap | 可加服务器信息/自动进场景 | 多写一个入口 |
+| Headless/命令行 | 省 GPU、适合部署 | 看不到画面，调试麻烦 |
+| 复用场景相机 | 少一个相机 | 容易和 Player/Preview 相机冲突 |
+| 独立 SpectatorCamera | 干净、可自由观察 | 多一个相机对象 |
+
+**验收标准**
+
+- [ ] 点 Server Only 后进入 GameScenes，**服务器没有本地 Player**
+- [ ] 两个客户端 localhost 能进，服务器相机能看到两个角色
+- [ ] 服务器 HUD 不报空引用、不显示玩家血条/技能
+- [ ] 服务器窗口静音，客户端声音正常
+- [ ] 关闭一个客户端，服务器连接数下降，另一个客户端不受影响
+- [ ] 服务器切 BossArena，两个客户端跟着进，相机仍然可观察
+- [ ] 三开运行 5 分钟不崩、不出现 Player 相关异常
+
+
 
 
 ---

@@ -102,6 +102,7 @@ public sealed class SceneBgm : MonoBehaviour
         {
             _nextBgmLog = Time.unscaledTime + 3f;
             Debug.Log($"[BGM] playing={_source.isPlaying} vol={_source.volume:0.00} "
+                      + $"clip={(_source.clip != null ? _source.clip.name : "NULL")} "
                       + $"time={_source.time:0.0}/{(_source.clip != null ? _source.clip.length : 0f):0.0} "
                       + $"listenerVol={AudioListener.volume:0.00} pause={AudioListener.pause}");
         }

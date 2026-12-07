@@ -11,6 +11,7 @@ public sealed class PlayerRunAudio : MonoBehaviour
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
     private Player _player;
+    private PlayerCombat _combat;
     private Animator _animator;
     private AudioSource _source;
     private AudioClip _clip;
@@ -20,7 +21,9 @@ public sealed class PlayerRunAudio : MonoBehaviour
     private void Awake()
     {
         _player = GetComponent<Player>();
-        _animator = GetComponentInChildren<Animator>(true);
+        _combat = GetComponent<PlayerCombat>();
+        _animator = _combat != null ? _combat.Animator : null;
+        if (_animator == null) _animator = GetComponentInChildren<Animator>(true);
         _clip = Resources.Load<AudioClip>("Audio/奔跑");
 
         if (_clip == null)
@@ -59,7 +62,12 @@ public sealed class PlayerRunAudio : MonoBehaviour
             return;
         }
 
-        if (_animator == null) _animator = GetComponentInChildren<Animator>(true);
+        if (_animator == null)
+        {
+            if (_combat != null && _combat.Animator != null) _animator = _combat.Animator;
+            else _animator = GetComponentInChildren<Animator>(true);
+        }
+
         if (_animator == null) return;
 
         bool running = _animator.GetFloat(SpeedHash) > RunThreshold;

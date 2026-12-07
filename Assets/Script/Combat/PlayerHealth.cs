@@ -70,6 +70,7 @@ public sealed class PlayerHealth : MonoBehaviour, IDamageable
         if (debugLogs) Debug.Log($"[PLAYER] 受到 {finalDamage} 伤害，剩余 {_current:0}/{Max:0}");
 
         if (_current <= 0f) Die();
+        else GameAudio.PlayHurt();
     }
 
     /// <summary>读档/调试用：直接设置当前血量，不走伤害与无敌帧流程。</summary>
@@ -86,6 +87,7 @@ public sealed class PlayerHealth : MonoBehaviour, IDamageable
     {
         IsDead = true;
         Died?.Invoke();
+        GameAudio.PlayDeath();
 
         if (debugLogs) Debug.Log("[PLAYER] 死亡");
 

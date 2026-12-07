@@ -12,6 +12,10 @@ public static class GameAudio
     private static AudioClip _uiClick;
     private static AudioClip _chest;
     private static AudioClip _gather;
+    private static AudioClip _skill1;
+    private static AudioClip _exertion;
+    private static AudioClip _hurt;
+    private static AudioClip _death;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
@@ -39,6 +43,30 @@ public static class GameAudio
         Play2D(_gather, 0.6f);
     }
 
+    public static void PlaySkill1()
+    {
+        EnsureLoaded();
+        Play2D(_skill1, 0.8f);
+    }
+
+    public static void PlayExertion()
+    {
+        EnsureLoaded();
+        Play2D(_exertion, 0.7f);
+    }
+
+    public static void PlayHurt()
+    {
+        EnsureLoaded();
+        Play2D(_hurt, 0.8f);
+    }
+
+    public static void PlayDeath()
+    {
+        EnsureLoaded();
+        Play2D(_death, 0.9f);
+    }
+
     private static void EnsureLoaded()
     {
         if (_source != null) return;
@@ -53,6 +81,10 @@ public static class GameAudio
         _uiClick = Load("Audio/UI点击咔哒", "点击");
         _chest = Load("Audio/开宝箱", "宝箱");
         _gather = Load("Audio/采集and播种", "采集");
+        _skill1 = Load("Audio/技能1", "技能1");
+        _exertion = Load("Audio/通用发力", "发力");
+        _hurt = Load("Audio/受击", "受击");
+        _death = Load("Audio/死亡", "死亡");
     }
 
     private static AudioClip Load(string path, string keyword)

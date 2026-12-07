@@ -143,6 +143,7 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     {
         IsDead = true;
         Died?.Invoke();
+        GameAudio.PlayDeath();
 
         // 对外广播，副本/UI 通过计数判断是否清场
         Debug.Log($"[COMBAT] 敌人死亡：{name}", this);

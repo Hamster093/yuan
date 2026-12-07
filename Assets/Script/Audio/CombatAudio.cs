@@ -1,16 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// 战斗音效：挥砍风声 + 命中分层（肉体/重击/金属/暴击）。
-/// 直接从 Resources/Audio/Combat 读，按文件名前缀归类，不需要在 prefab 上挂引用。
-///
-///   Swing_*.wav        挥砍风声
-///   Hit_Flesh_*.wav    普通命中
-///   Hit_Heavy_*.wav    重击（靠后的段）
-///   Hit_Metal_*.wav    金属命中
-///   Hit_Crit_*.wav     暴击叠加层
-///
-/// 没有对应文件就静默跳过，方便先放占位素材。
+/// 战斗音效：挥砍风声 + 统一命中音。
+/// 命中优先使用 Resources/Audio/击中肉体；没有时才回退 Combat/Hit_Flesh。
+/// 无金属命中、无暴击特殊音。
 /// </summary>
 public static class CombatAudio
 {
@@ -18,9 +11,6 @@ public static class CombatAudio
 
     private static AudioClip[] _swing;
     private static AudioClip[] _flesh;
-    private static AudioClip[] _heavy;
-    private static AudioClip[] _metal;
-    private static AudioClip[] _crit;
 
     private static bool _loaded;
     private static AudioSource _swingSource;
@@ -47,7 +37,7 @@ public static class CombatAudio
         _swingSource.PlayOneShot(clip, 0.8f);
     }
 
-    /// <summary>命中：基础层 + 暴击层。metal 由受击碰撞体名判断。</summary>
+    /// <summary>命中：统一使用击中肉体音效；无金属/暴击特殊音。</summary>
     public static void PlayHit(Vector3 position, bool crit, bool metal, int segment)
     {
         EnsureLoaded();
@@ -56,27 +46,11 @@ public static class CombatAudio
 
         _nextHitAt = Time.unscaledTime + 0.03f;
 
-        var baseClip = metal ? Pick(_metal) : Pick(_flesh);
-
-        // 靠后的段用重击音，没有重击素材就退回普通命中
-        if (!metal && segment >= 3)
-        {
-            baseClip = Pick(_heavy) ?? baseClip;
-        }
+        var baseClip = Pick(_flesh);
 
         if (baseClip != null)
         {
             PlayAt(baseClip, position, Random.Range(0.95f, 1.05f), 0.9f);
-        }
-
-        if (crit)
-        {
-            var critClip = Pick(_crit);
-
-            if (critClip != null)
-            {
-                PlayAt(critClip, position, Random.Range(0.98f, 1.03f), 0.9f);
-            }
         }
     }
 
@@ -90,18 +64,11 @@ public static class CombatAudio
 
         _swing = Filter(clips, "Swing");
         _flesh = Filter(clips, "Hit_Flesh");
-        _heavy = Filter(clips, "Hit_Heavy");
-        _metal = Filter(clips, "Hit_Metal");
-        _crit = Filter(clips, "Crit");
 
         // 用户提供的正式命中音，优先于程序合成占位
         var fleshClip = Resources.Load<AudioClip>("Audio/击中肉体");
 
-        if (fleshClip != null)
-        {
-            _flesh = new[] { fleshClip };
-            _heavy = _flesh;
-        }
+        if (fleshClip != null) _flesh = new[] { fleshClip };
     }
 
     private static AudioClip[] Filter(AudioClip[] clips, string keyword)

@@ -247,23 +247,24 @@
 | UI 点击 | `Resources/Audio/UI点击咔哒.mp3` | 全局鼠标点在 UI 上时播放 |
 | 开宝箱 | `Resources/Audio/开宝箱.mp3` | `LootChest` |
 | 采集/播种/收获 | `Resources/Audio/采集and播种.mp3` | `GatherNode` / `FarmPlot` |
-| 普通命中 | `Resources/Audio/击中肉体.mp3` | 替换了之前的合成占位；所有非金属命中都用它 |
+| 普通命中 | `Resources/Audio/击中肉体.mp3` | 统一命中音；无金属/暴击特殊音 |
+| 技能 1 | `Resources/Audio/技能1.mp3` | `PlaySkill(1)` |
+| 通用发力 | `Resources/Audio/通用发力.mp3` | 技能 2、冲刺攻击、上挑 |
+| 受击 | `Resources/Audio/受击.mp3` | 玩家受击 |
+| 死亡 | `Resources/Audio/死亡.mp3` | 玩家/敌人死亡 |
+| 奔跑 | `Resources/Audio/奔跑.mp3` | 读 Animator `Speed > 5` 循环 |
 | 挥砍风声 | `Resources/Audio/Combat/Swing_01.wav` | 命中窗口开启时播放 |
 
 ### 已有但未接
 
-- `奔跑.mp3`：适合做跑步脚步循环；需要接 `Player` 速度/落地状态。
-- `Combat/Hit_Metal_01.wav`、`Hit_Crit_01.wav`：仍是程序合成占位，可以保留，也可以换正式素材。
+- 无。`Combat/Hit_Metal_01.wav`、`Hit_Crit_01.wav` 不再使用（游戏没有金属命中，暴击也不要特殊音）。
 
 ### 还缺（按优先级）
 
 **战斗**
-- 金属命中（打盔甲/盾）
-- 暴击专用（现在用合成 `Hit_Crit_01`）
-- 技能 1/2 起手、冲刺、上挑
+- 敌人攻击（起手/挥击）
 - 跳跃 / 落地
-- 玩家受击 / 死亡
-- 敌人攻击 / 受击 / 死亡
+- 玩家走路脚步（可选）
 
 **任务 / 交互**
 - 接任务、任务完成、交任务
@@ -275,10 +276,11 @@
 - 操作失败 / 金币不足
 
 **环境（可选）**
-- 走路脚步、落地、主城环境底噪
+- 主城环境底噪
 
 **明确不需要**
 - 其他场景 BGM（按你的决定，只有主城放）
+- 金属命中、暴击特殊音
 - 全量配音
 
 ---

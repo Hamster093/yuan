@@ -211,6 +211,8 @@ public sealed class Player : NetworkBehaviour
         _animatorRetryUntil = Time.time + 3f;
 
         // 光标由 CursorManager 统一管理（按住 Alt 释放），玩家不再抢占
+
+        if (GetComponent<PlayerRunAudio>() == null) gameObject.AddComponent<PlayerRunAudio>();
     }
 
     private float _animatorRetryUntil;

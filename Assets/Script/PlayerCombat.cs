@@ -901,6 +901,7 @@ public sealed class PlayerCombat : MonoBehaviour
                 && animator.GetFloat(SpeedHash) > dashAttackSpeedThreshold
                 && animator.HasState(0, DashAttackStateHash))
             {
+                GameAudio.PlayExertion();
                 animator.CrossFadeInFixedTime(dashAttackState, fade, 0);
                 return;
             }
@@ -1450,6 +1451,7 @@ public sealed class PlayerCombat : MonoBehaviour
         }
 
         animator.CrossFadeInFixedTime(upperAttackState, crossFadeDuration, 0);
+        GameAudio.PlayExertion();
     }
 
     /// <summary>查表：技能 × 攻击段的取消门槛，查不到就用默认值。</summary>
@@ -1505,6 +1507,9 @@ public sealed class PlayerCombat : MonoBehaviour
         CombatState.NotifyAction();
 
         animator.CrossFadeInFixedTime("Skill" + index, crossFadeDuration, 0);
+
+        if (index == 1) GameAudio.PlaySkill1();
+        else GameAudio.PlayExertion();
 
         // 技能同样锁定目标并转向
         AcquireTarget();
@@ -1925,6 +1930,7 @@ public sealed class PlayerCombat : MonoBehaviour
         if (animator == null || !animator.HasState(0, DashAttackStateHash)) return;
 
         animator.CrossFadeInFixedTime(dashAttackState, crossFadeDuration, 0);
+        GameAudio.PlayExertion();
         CombatState.NotifyAction();
 
         Debug.Log("[COMBAT][DEBUG] 手动播放 DashAttack", this);
@@ -1949,6 +1955,7 @@ public sealed class PlayerCombat : MonoBehaviour
         if (animator == null || !animator.HasState(0, UpperAttackStateHash)) return;
 
         animator.CrossFadeInFixedTime(upperAttackState, crossFadeDuration, 0);
+        GameAudio.PlayExertion();
         CombatState.NotifyAction();
 
         Debug.Log("[COMBAT][DEBUG] 手动播放 UpperAttack", this);

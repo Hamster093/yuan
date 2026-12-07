@@ -115,6 +115,9 @@ public sealed class Player : NetworkBehaviour
     public bool IsLocallyControlled =>
         isLocalPlayer || (!NetworkClient.active && !NetworkServer.active);
 
+    /// <summary>当前水平速度（米/秒），供脚步/跑步音效判断。</summary>
+    public float PlanarSpeed => _horizontalVelocity.magnitude;
+
     /// <summary>攻击等动作期间由 PlayerCombat 置位，屏蔽方向输入。</summary>
     public bool MovementLocked { get; set; }
 

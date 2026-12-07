@@ -59,17 +59,19 @@ public sealed class SceneBgm : MonoBehaviour
     private void Apply(Scene scene)
     {
         _lastSceneName = scene.name;
-        _shouldPlay = scene.name == MainCityScene && _mainCityClip != null;
+        _shouldPlay = scene.name == MainCityScene;
 
         Debug.Log($"[BGM] scene={scene.name} shouldPlay={_shouldPlay} "
                   + $"clip={(_mainCityClip != null ? _mainCityClip.name : "NULL")} "
                   + $"length={(_mainCityClip != null ? _mainCityClip.length : 0f):0.0}");
 
-        if (_shouldPlay && !_source.isPlaying)
+        if (_shouldPlay && _mainCityClip != null)
         {
-            _source.clip = _mainCityClip;
+            if (_source.clip != _mainCityClip) _source.clip = _mainCityClip;
+
             _source.volume = AudioTuning.Volume("bgm", 0.8f);
-            _source.Play();
+
+            if (!_source.isPlaying) _source.Play();
         }
 
         if (scene.name == MainCityScene && _mainCityClip == null && !_warnedMissing)
@@ -93,6 +95,25 @@ public sealed class SceneBgm : MonoBehaviour
         {
             _nextListenerCheck = Time.unscaledTime + 1f;
             EnsureAudioListener();
+
+            // 音频导入有延迟时，clip 可能第一帧还没准备好，持续重试
+            if (_shouldPlay && (_mainCityClip == null || _source.clip == null))
+            {
+                _mainCityClip = LoadMainCityClip();
+
+                if (_mainCityClip != null)
+                {
+                    _source.clip = _mainCityClip;
+                    _source.volume = AudioTuning.Volume("bgm", 0.8f);
+                    _source.Play();
+                    Debug.Log($"[BGM] 延迟加载成功：{_mainCityClip.name} {_mainCityClip.length:0.0}s");
+                }
+            }
+            else if (_shouldPlay && _mainCityClip != null && _source.clip == null)
+            {
+                _source.clip = _mainCityClip;
+                _source.Play();
+            }
         }
 
         float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.8f) : 0f;
@@ -254,6 +275,6 @@ public sealed class SceneBgm : MonoBehaviour
             if (clip != null && clip.name.Contains("布狼牙") && clip.length > 0.1f) return clip;
         }
 
-        return wav != null ? wav : direct;
+        return null;
     }
 }

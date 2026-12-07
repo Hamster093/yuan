@@ -68,14 +68,19 @@ public sealed class PlayerRunAudio : MonoBehaviour
             else _animator = GetComponentInChildren<Animator>(true);
         }
 
-        if (_animator == null) return;
+        float speed = _player != null ? _player.PlanarSpeed : 0f;
 
-        bool running = _animator.GetFloat(SpeedHash) > RunThreshold;
+        if (speed <= 0.01f && _animator != null)
+        {
+            speed = _animator.GetFloat(SpeedHash);
+        }
+
+        bool running = speed > RunThreshold;
 
         if (Time.unscaledTime >= _nextLog)
         {
             _nextLog = Time.unscaledTime + 3f;
-            Debug.Log($"[RUN] speed={_animator.GetFloat(SpeedHash):0.00} running={running} "
+            Debug.Log($"[RUN] speed={speed:0.00} running={running} "
                       + $"playing={_source.isPlaying} vol={_source.volume:0.00}");
         }
 

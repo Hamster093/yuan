@@ -131,7 +131,7 @@ public sealed class AudioTuningWindow : EditorWindow
     {
         switch (key)
         {
-            case "bgm": return 0.45f;
+            case "bgm": return 0.8f;
             case "swing": return 0.8f;
             case "hit": return 0.9f;
             case "skill1": return 0.8f;

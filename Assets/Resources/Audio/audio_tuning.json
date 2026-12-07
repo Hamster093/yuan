@@ -1,6 +1,6 @@
 {
   "entries": [
-    { "key": "bgm", "volume": 0.45, "delay": 0.0 },
+    { "key": "bgm", "volume": 0.80, "delay": 0.0 },
     { "key": "swing", "volume": 0.80, "delay": 0.0 },
     { "key": "hit", "volume": 0.90, "delay": 0.0 },
     { "key": "skill1", "volume": 0.80, "delay": 0.0 },

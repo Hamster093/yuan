@@ -18,6 +18,7 @@ public sealed class SceneBgm : MonoBehaviour
     private bool _listenerAdded;
     private bool _hadListener;
     private float _startedAt;
+    private float _nextBgmLog;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
@@ -66,7 +67,7 @@ public sealed class SceneBgm : MonoBehaviour
         if (_shouldPlay && !_source.isPlaying)
         {
             _source.clip = _mainCityClip;
-            _source.volume = AudioTuning.Volume("bgm", 0.45f);
+            _source.volume = AudioTuning.Volume("bgm", 0.8f);
             _source.Play();
         }
 
@@ -93,8 +94,16 @@ public sealed class SceneBgm : MonoBehaviour
             EnsureAudioListener();
         }
 
-        float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.45f) : 0f;
+        float target = _shouldPlay ? AudioTuning.Volume("bgm", 0.8f) : 0f;
         _source.volume = Mathf.MoveTowards(_source.volume, target, Time.unscaledDeltaTime * 0.5f);
+
+        if (_shouldPlay && Time.unscaledTime >= _nextBgmLog)
+        {
+            _nextBgmLog = Time.unscaledTime + 3f;
+            Debug.Log($"[BGM] playing={_source.isPlaying} vol={_source.volume:0.00} "
+                      + $"time={_source.time:0.0}/{(_source.clip != null ? _source.clip.length : 0f):0.0} "
+                      + $"listenerVol={AudioListener.volume:0.00} pause={AudioListener.pause}");
+        }
 
         if (!_shouldPlay && _source.isPlaying && _source.volume <= 0.001f)
         {

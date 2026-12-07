@@ -32,7 +32,7 @@ public static class AudioTuning
 
     private static readonly Dictionary<string, AudioTuningEntry> Defaults = new Dictionary<string, AudioTuningEntry>
     {
-        { "bgm", new AudioTuningEntry { key = "bgm", volume = 0.45f } },
+        { "bgm", new AudioTuningEntry { key = "bgm", volume = 0.8f } },
         { "swing", new AudioTuningEntry { key = "swing", volume = 0.80f } },
         { "hit", new AudioTuningEntry { key = "hit", volume = 0.90f } },
         { "skill1", new AudioTuningEntry { key = "skill1", volume = 0.80f } },

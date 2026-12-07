@@ -62,7 +62,8 @@ public sealed class SceneBgm : MonoBehaviour
         _shouldPlay = scene.name == MainCityScene && _mainCityClip != null;
 
         Debug.Log($"[BGM] scene={scene.name} shouldPlay={_shouldPlay} "
-                  + $"clip={(_mainCityClip != null ? _mainCityClip.name : "NULL")}");
+                  + $"clip={(_mainCityClip != null ? _mainCityClip.name : "NULL")} "
+                  + $"length={(_mainCityClip != null ? _mainCityClip.length : 0f):0.0}");
 
         if (_shouldPlay && !_source.isPlaying)
         {
@@ -236,16 +237,22 @@ public sealed class SceneBgm : MonoBehaviour
 
     private static AudioClip LoadMainCityClip()
     {
+        // WAV 是重新编码的干净版本，优先用它，绕开 MP3 封面流导致的 0 长度
+        var wav = Resources.Load<AudioClip>("Audio/MainCityBgm");
+
+        if (wav != null && wav.length > 0.1f) return wav;
+
         var direct = Resources.Load<AudioClip>("Audio/布狼牙天下第一 - 無限大の小部屋");
-        if (direct != null) return direct;
+
+        if (direct != null && direct.length > 0.1f) return direct;
 
         var all = Resources.LoadAll<AudioClip>("Audio");
 
         foreach (var clip in all)
         {
-            if (clip != null && clip.name.Contains("布狼牙")) return clip;
+            if (clip != null && clip.name.Contains("布狼牙") && clip.length > 0.1f) return clip;
         }
 
-        return null;
+        return wav != null ? wav : direct;
     }
 }

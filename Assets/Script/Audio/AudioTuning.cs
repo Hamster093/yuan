@@ -46,17 +46,40 @@ public static class AudioTuning
     };
 
     private static Dictionary<string, AudioTuningEntry> _map;
+    private static readonly Dictionary<string, AudioTuningEntry> Runtime = new Dictionary<string, AudioTuningEntry>();
 
     public static float Volume(string key, float fallback)
     {
+        if (Runtime.TryGetValue(key, out var live)) return live.volume;
+
         var entry = Get(key);
         return entry != null ? entry.volume : fallback;
     }
 
     public static float Delay(string key)
     {
+        if (Runtime.TryGetValue(key, out var live)) return Mathf.Max(0f, live.delay);
+
         var entry = Get(key);
         return entry != null ? Mathf.Max(0f, entry.delay) : 0f;
+    }
+
+    /// <summary>调参窗口实时覆盖：不写盘也能立刻影响 BGM/跑步与下一次音效。</summary>
+    public static void SetRuntime(string key, float volume, float delay)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+
+        Runtime[key] = new AudioTuningEntry
+        {
+            key = key,
+            volume = volume,
+            delay = delay,
+        };
+    }
+
+    public static void ClearRuntime()
+    {
+        Runtime.Clear();
     }
 
     /// <summary>窗口/重载用：读当前 json，缺失项补默认值。</summary>

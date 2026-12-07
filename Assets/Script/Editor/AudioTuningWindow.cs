@@ -30,6 +30,7 @@ public sealed class AudioTuningWindow : EditorWindow
 
     private void Reload()
     {
+        AudioTuning.ClearRuntime();
         _data = AudioTuning.LoadData();
         Repaint();
     }
@@ -91,6 +92,9 @@ public sealed class AudioTuningWindow : EditorWindow
 
             entry.volume = EditorGUILayout.Slider("音量", entry.volume, 0f, 1.5f);
             entry.delay = EditorGUILayout.Slider("延迟（秒）", entry.delay, 0f, 0.5f);
+
+            // 不按保存也立即生效：BGM/奔跑会实时变化，下一次音效使用新值
+            AudioTuning.SetRuntime(entry.key, entry.volume, entry.delay);
 
             EditorGUILayout.EndVertical();
         }

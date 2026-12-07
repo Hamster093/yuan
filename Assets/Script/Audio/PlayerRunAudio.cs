@@ -14,6 +14,7 @@ public sealed class PlayerRunAudio : MonoBehaviour
     private Animator _animator;
     private AudioSource _source;
     private AudioClip _clip;
+    private bool _wasRunning;
 
     private void Awake()
     {
@@ -38,6 +39,8 @@ public sealed class PlayerRunAudio : MonoBehaviour
         _source.playOnAwake = false;
         _source.spatialBlend = 0f;
         _source.volume = 0f;
+
+        if (_clip == null) Debug.LogWarning("[RUN] 没找到 Resources/Audio/奔跑.mp3");
     }
 
     private void Update()
@@ -55,6 +58,13 @@ public sealed class PlayerRunAudio : MonoBehaviour
         if (_animator == null) return;
 
         bool running = _animator.GetFloat(SpeedHash) > RunThreshold;
+
+        if (running != _wasRunning)
+        {
+            _wasRunning = running;
+            float speed = _animator.GetFloat(SpeedHash);
+            Debug.Log($"[RUN] running={running} speed={speed:0.00} local={(_player == null || _player.IsLocallyControlled)}");
+        }
 
         if (running && !_source.isPlaying)
         {

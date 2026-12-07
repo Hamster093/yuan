@@ -269,10 +269,9 @@ MonoBehaviour:
   jumpBuffer: 0.1
   groundStick: -2
   dodgeKey: 306
-  dodgeSpeed: 9
   dodgeDuration: 0.7
   dodgeCooldown: 0.5
-  shiftTapMax: 0.18
+  shiftTapMax: 0.25
   invulnerableStart: 0.1
   invulnerableEnd: 0.6
   maxSlopeAngle: 55

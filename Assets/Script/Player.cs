@@ -42,14 +42,12 @@ public sealed class Player : NetworkBehaviour
     [Header("Dodge")]
     [SerializeField] private KeyCode dodgeKey = KeyCode.LeftControl;
 
-    [SerializeField, Min(0.1f)] private float dodgeSpeed = 9f;
-
     [SerializeField, Min(0.1f)] private float dodgeDuration = 0.4f;
 
     [SerializeField, Min(0f)] private float dodgeCooldown = 0.5f;
 
     [SerializeField, Min(0.05f), Tooltip("Shift 按下不超过这个时长算短按翻滚；超过则进入奔跑")]
-    private float shiftTapMax = 0.18f;
+    private float shiftTapMax = 0.25f;
 
     [SerializeField, Range(0f, 1f), Tooltip("无敌帧起始（占闪避时长的比例）")]
     private float invulnerableStart = 0.1f;
@@ -276,7 +274,7 @@ public sealed class Player : NetworkBehaviour
         if (animator == null) return;
 
         // 只有本机玩家在攻击期间才启用根运动；远端由 NetworkTransform 驱动
-        bool shouldUseRootMotion = UseRootMotion && IsLocallyControlled;
+        bool shouldUseRootMotion = (UseRootMotion || IsDodging) && IsLocallyControlled;
         if (animator.applyRootMotion != shouldUseRootMotion)
             animator.applyRootMotion = shouldUseRootMotion;
     }
@@ -343,7 +341,8 @@ public sealed class Player : NetworkBehaviour
 
         if (IsDodging)
         {
-            UpdateDodgeMotion();
+            // 翻滚只走根运动：代码位移清零，避免和动画位移叠加出现滑步
+            _horizontalVelocity = Vector3.zero;
         }
         else if (MovementLocked)
         {
@@ -398,18 +397,14 @@ public sealed class Player : NetworkBehaviour
 
         _dodgeStartAt = Time.time;
         _nextDodgeAt = Time.time + dodgeCooldown;
-        _horizontalVelocity = _dodgeDirection * dodgeSpeed;
+        _horizontalVelocity = Vector3.zero;
 
-        // 用 CrossFade 而不是 Trigger：从攻击/技能状态也能强制切过去
-        if (animator != null) animator.CrossFadeInFixedTime("Dodge", 0.08f, 0);
-    }
-
-    private void UpdateDodgeMotion()
-    {
-        float progress = DodgeProgress;
-        // 前快后慢：位移跟随翻滚动画进度，动画结束就停止
-        float speed = dodgeSpeed * Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(progress));
-        _horizontalVelocity = _dodgeDirection * speed;
+        // 翻滚使用动画根运动；代码不再额外推位移
+        if (animator != null)
+        {
+            animator.applyRootMotion = true;
+            animator.CrossFadeInFixedTime("Dodge", 0.08f, 0);
+        }
     }
 
     /// <summary>
@@ -716,7 +711,7 @@ public sealed class Player : NetworkBehaviour
     private void OnAnimatorMove()
     {
         if (animator == null) return;
-        if (!UseRootMotion || !IsLocallyControlled) return;
+        if ((!UseRootMotion && !IsDodging) || !IsLocallyControlled) return;
 
         ApplyRootMotion(animator.deltaPosition, animator.deltaRotation);
     }

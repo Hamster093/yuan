@@ -121,6 +121,13 @@ public sealed class SceneBgm : MonoBehaviour
             {
                 _listenerAdded = true;
                 Debug.Log($"[Audio] AudioListener 已统一到主相机 {mainCamera.name}");
+
+                // 之前无监听器时 BGM 已经在“空播”，补上监听器后重开一次
+                if (_shouldPlay && _source != null)
+                {
+                    _source.Stop();
+                    _source.Play();
+                }
             }
 
             return;

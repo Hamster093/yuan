@@ -272,6 +272,7 @@ MonoBehaviour:
   dodgeSpeed: 9
   dodgeDuration: 0.7
   dodgeCooldown: 0.5
+  shiftTapMax: 0.18
   invulnerableStart: 0.1
   invulnerableEnd: 0.6
   maxSlopeAngle: 55
@@ -416,7 +417,6 @@ MonoBehaviour:
   - 0
   - 0.25
   comboCloseAt: []
-  comboInputWindow: 0.6
   animatorDrivenCombo: 1
   comboQueueParameter: ComboQueued
   comboWindowParameter: ComboWindow

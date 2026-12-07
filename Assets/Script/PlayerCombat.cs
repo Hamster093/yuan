@@ -143,9 +143,6 @@ public sealed class PlayerCombat : MonoBehaviour
     [SerializeField, Tooltip("逐段连段输入截止进度：超过这个进度再按攻击就不再接下一段；0 = 自动用 开始+0.3")]
     private float[] comboCloseAt = new float[0];
 
-    [SerializeField, Min(0.05f), Tooltip("连段预输入窗口（秒）：连段开始前按下也会被记住")]
-    private float comboInputWindow = 0.6f;
-
     [Header("动画器驱动连段")]
     [SerializeField, Tooltip("勾选后：连段只翻控制器里的 Bool，不再 CrossFade；切段/重开/混合都由控制器过渡完成")]
     private bool animatorDrivenCombo = true;

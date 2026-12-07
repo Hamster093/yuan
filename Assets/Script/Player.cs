@@ -48,6 +48,9 @@ public sealed class Player : NetworkBehaviour
 
     [SerializeField, Min(0f)] private float dodgeCooldown = 0.5f;
 
+    [SerializeField, Min(0.05f), Tooltip("Shift 按下不超过这个时长算短按翻滚；超过则进入奔跑")]
+    private float shiftTapMax = 0.18f;
+
     [SerializeField, Range(0f, 1f), Tooltip("无敌帧起始（占闪避时长的比例）")]
     private float invulnerableStart = 0.1f;
 
@@ -98,9 +101,13 @@ public sealed class Player : NetworkBehaviour
     private int _jumpHash;
     private int _groundedHash;
     private int _dodgeHash;
+    private static readonly int DodgeStateHash = Animator.StringToHash("Dodge");
     private bool _isGrounded = true;
     private float _dodgeStartAt = float.NegativeInfinity;
     private float _nextDodgeAt;
+    private float _shiftDownAt;
+    private bool _shiftTapPending;
+    private bool _shiftHeld;
     private Vector3 _dodgeDirection;
     private Vector3 _horizontalVelocity;
     private Vector3 _lastPosition;
@@ -138,11 +145,39 @@ public sealed class Player : NetworkBehaviour
     /// <summary>攻击位移等外部速度，由 PlayerCombat 每帧写入，叠加在常规移动之上。</summary>
     public Vector3 ExtraVelocity { get; set; }
 
-    public bool IsDodging => Time.time - _dodgeStartAt < dodgeDuration;
+    public bool IsDodging
+    {
+        get
+        {
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DodgeStateHash) return true;
+
+                // 刚按下、还在过渡到 Dodge 的极短窗口
+                return Time.time - _dodgeStartAt < 0.12f;
+            }
+
+            return Time.time - _dodgeStartAt < dodgeDuration;
+        }
+    }
 
     /// <summary>闪避进度 0~1，不在闪避时返回 0。</summary>
-    public float DodgeProgress =>
-        IsDodging ? Mathf.Clamp01((Time.time - _dodgeStartAt) / dodgeDuration) : 0f;
+    public float DodgeProgress
+    {
+        get
+        {
+            if (!IsDodging) return 0f;
+
+            if (animator != null
+                && animator.runtimeAnimatorController != null
+                && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DodgeStateHash)
+            {
+                return Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f);
+            }
+
+            return Mathf.Clamp01((Time.time - _dodgeStartAt) / 0.12f);
+        }
+    }
 
     /// <summary>是否踩在地面上，供战斗层判断能否出招。</summary>
     public bool IsGrounded => _isGrounded;
@@ -254,6 +289,36 @@ public sealed class Player : NetworkBehaviour
         {
             if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
             if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
+
+            // Shift：短按翻滚，长按奔跑
+            bool shiftDown = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
+            bool shiftUp = Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift);
+            bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+
+            if (shiftDown)
+            {
+                _shiftDownAt = Time.time;
+                _shiftTapPending = true;
+            }
+
+            if (_shiftTapPending && shiftHeld && Time.time - _shiftDownAt > shiftTapMax)
+            {
+                _shiftTapPending = false;
+                _shiftHeld = true;
+            }
+
+            if (shiftUp)
+            {
+                if (_shiftTapPending && Time.time - _shiftDownAt <= shiftTapMax)
+                {
+                    _input.Push(InputAction.Dodge);
+                }
+
+                _shiftTapPending = false;
+                _shiftHeld = false;
+            }
+
+            if (!shiftHeld) _shiftHeld = false;
         }
 
         Vector3 wishDirection = ReadWishDirection();
@@ -341,8 +406,8 @@ public sealed class Player : NetworkBehaviour
 
     private void UpdateDodgeMotion()
     {
-        float progress = (Time.time - _dodgeStartAt) / dodgeDuration;
-        // 前快后慢：0.4 秒的位移曲线读起来比匀速自然
+        float progress = DodgeProgress;
+        // 前快后慢：位移跟随翻滚动画进度，动画结束就停止
         float speed = dodgeSpeed * Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(progress));
         _horizontalVelocity = _dodgeDirection * speed;
     }
@@ -656,6 +721,5 @@ public sealed class Player : NetworkBehaviour
         ApplyRootMotion(animator.deltaPosition, animator.deltaRotation);
     }
 
-    private static bool IsRunning =>
-        Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+    private bool IsRunning => _shiftHeld;
 }

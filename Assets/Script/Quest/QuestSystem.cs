@@ -75,6 +75,9 @@ public static class QuestSystem
         QuestEvents.Occurred += OnQuestEvent;
         CombatEvents.EnemyDied += OnEnemyDied;
         AnchorRegistry.UnlockChanged += OnAnchorUnlocked;
+        AnchorRegistry.TeleportPerformed += OnTeleportPerformed;
+
+        AutoAcceptAvailable();
     }
 
     private static void LoadCatalog()
@@ -93,6 +96,24 @@ public static class QuestSystem
             if (quest == null || string.IsNullOrEmpty(quest.QuestId)) continue;
 
             ById[quest.QuestId] = quest;
+        }
+    }
+
+    private static void AutoAcceptAvailable()
+    {
+        var quests = new List<QuestData>(ById.Values);
+        quests.Sort((a, b) => a.SortOrder.CompareTo(b.SortOrder));
+
+        foreach (var quest in quests)
+        {
+            if (quest == null || !quest.AutoAccept) continue;
+            if (IsAccepted(quest.QuestId) || IsCompleted(quest.QuestId)) continue;
+
+            var prerequisite = quest.PrerequisiteQuestId;
+            if (!string.IsNullOrEmpty(prerequisite) && !IsCompleted(prerequisite)) continue;
+
+            Accept(quest.QuestId);
+            return;
         }
     }
 
@@ -288,6 +309,13 @@ public static class QuestSystem
         Completed?.Invoke(quest);
         Changed?.Invoke();
 
+        // 交付后自动接下一环，保证 HUD 始终有指引
+        if (!string.IsNullOrEmpty(quest.NextQuestId))
+        {
+            var next = Find(quest.NextQuestId);
+            if (next != null) Accept(next.QuestId);
+        }
+
         return true;
     }
 
@@ -471,6 +499,11 @@ public static class QuestSystem
         QuestEvents.Report(QuestEventType.UnlockAnchor);
     }
 
+    private static void OnTeleportPerformed(TeleportAnchor anchor)
+    {
+        QuestEvents.Report(QuestEventType.Teleport, anchor != null ? anchor.AnchorId : null);
+    }
+
     private static void OnQuestEvent(QuestEvents.Notice notice)
     {
         EnsureInitialized();
@@ -628,6 +661,8 @@ public static class QuestSystem
 
     public static void LoadFrom(List<QuestProgress> saved)
     {
+        EnsureInitialized();
+
         Progress.Clear();
 
         if (saved != null)
@@ -648,6 +683,7 @@ public static class QuestSystem
             }
         }
 
+        AutoAcceptAvailable();
         Changed?.Invoke();
     }
 
@@ -655,6 +691,7 @@ public static class QuestSystem
     public static void ResetAll()
     {
         Progress.Clear();
+        AutoAcceptAvailable();
         Changed?.Invoke();
     }
 }

@@ -351,7 +351,7 @@ public sealed class QuestPanelHotkey : MonoBehaviour
     private void Update()
     {
         if (!Input.GetKeyDown(KeyCode.J)) return;
-        if (DialogueUI.IsOpen) return;
+        if (DialogueUI.IsOpen || SocialUI.IsOpen || FriendPanel.IsOpen || PartyPanel.IsOpen || SocialOverlay.AnyModalOpen) return;
 
         UIManager.Open<QuestPanel>();
     }

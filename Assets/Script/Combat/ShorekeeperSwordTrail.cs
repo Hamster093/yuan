@@ -178,6 +178,17 @@ public sealed class ShorekeeperSwordTrail : MonoBehaviour
         if (_instance != null) Destroy(_instance);
     }
 
+    private void OnDisable()
+    {
+        // 拖尾 mesh 是世界空间里的独立物体，模型被 SetActive(false) 时
+        // LateUpdate 不再跑，最后一片刀光会冻在原地；这里主动清掉。
+        _samples.Clear();
+        _wasEmitting = false;
+
+        if (_renderer != null) _renderer.enabled = false;
+        if (_mesh != null) _mesh.Clear();
+    }
+
     private void LateUpdate()
     {
         if (combat == null)

@@ -51,6 +51,10 @@ desktop.ini
 # alternative animation pool: 50 MB of candidate clips, restore from archive when needed
 /[Aa]ssets/Animations/Katana/AttackPool/
 
+# large third-party/test animation reference pack, keep local only
+/Assets/Test_Animations/大剑动画资源/
+/Assets/Test_Animations/大剑动画资源.meta
+
 # ---------------------------------------------------------------- one-shot import markers
 /[Aa]ssets/**/.*_done
 /[Aa]ssets/**/.katana_*
@@ -71,3 +75,7 @@ desktop.ini
 # 系统中文字体（仅本地开发，注意授权）
 /[Aa]ssets/UI/Fonts/
 Assets/Grruzam Powerful Sword Animation(Great Sword, Katana)/
+/Assets/Grruzam Powerful Sword Animation(Great Sword, Katana).meta
+
+# 本地备份
+/ShorekeeperController.backup_*.controller

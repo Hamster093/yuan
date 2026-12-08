@@ -101,6 +101,13 @@ public sealed class QuestData : ScriptableObject
             case QuestEventType.Fish: return "钓鱼";
             case QuestEventType.Buy: return "购买";
             case QuestEventType.Talk: return "对话";
+            case QuestEventType.Teleport: return "传送";
+            case QuestEventType.Equip: return "装备";
+            case QuestEventType.Upgrade: return "强化";
+            case QuestEventType.LevelUp: return "角色升级";
+            case QuestEventType.AddFriend: return "添加好友";
+            case QuestEventType.PrivateChat: return "发送私聊";
+            case QuestEventType.DungeonClear: return "完成副本";
             default: return "事件";
         }
     }

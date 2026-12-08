@@ -14,12 +14,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   questId: quest_02
   title: "\u62FE\u8352"
-  description: "\u91C7\u96C6 5 \u6B21\uFF0C\u6512\u70B9\u91D1\u5E01\u3002"
+  description: "\u53BB\u548C\u6751\u957F\u8C08\u8C08\uFF0C\u91C7\u96C6 5 \u6B21\u3002"
+  giverNpcId: npc_chief
+  turnInNpcId: npc_chief
   objectives:
+  - type: 9
+    targetId: npc_chief
+    required: 1
+    note: "\u53BB\u627E\u6751\u957F\u8C08\u8C08"
+    trackTargetName: 
   - type: 1
     targetId: 
     required: 5
     note: "\u91C7\u96C6 \xD75"
+    trackTargetName: GatherNode
+  acceptLines:
+  - "\u6211\u8FD9\u513F\u6709\u4EF6\u4E8B\u60F3\u8BF7\u4F60\u5E2E\u5FD9\u3002"
+  turnInLines:
+  - "\u5E72\u5F97\u4E0D\u9519\u3002"
+  inProgressLines:
+  - "\u6751\u91CC\u7F3A\u4E9B\u6750\u6599\uFF0C\u53BB\u91C7\u96C6 5 \u6B21\u5427\u3002"
   rewardGold: 200
   prerequisiteQuestId: quest_01
+  nextQuestId: quest_03
+  sortOrder: 1
   autoAccept: 0

@@ -59,6 +59,7 @@ public sealed class WeaponProgress : MonoBehaviour
         _levels[weapon.ItemId] = level;
 
         Changed?.Invoke(weapon.ItemId);
+        QuestEvents.Report(QuestEventType.Upgrade, weapon.ItemId);
 
         return level;
     }

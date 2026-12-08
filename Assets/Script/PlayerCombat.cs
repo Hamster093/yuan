@@ -636,8 +636,9 @@ public sealed class PlayerCombat : MonoBehaviour
         // 先记录按键，统一进缓冲
         if (_input != null)
         {
-            // 鼠标在 UI 上 / 对话中时不响应攻击/技能
-            if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen && !GachaCinematic.IsPlaying)
+            // 鼠标在 UI 上 / 对话 / 聊天中时不响应攻击/技能
+            if (!IsPointerBlockedByUI() && !DialogueUI.IsOpen && !GachaCinematic.IsPlaying
+                && !SocialUI.IsOpen && !FriendPanel.IsOpen && !PartyPanel.IsOpen && !SocialOverlay.AnyModalOpen)
             {
                 if (Input.GetKeyDown(attackKey))
                 {
@@ -1507,6 +1508,9 @@ public sealed class PlayerCombat : MonoBehaviour
 
         if (index == 1) GameAudio.PlaySkill1();
         else GameAudio.PlayExertion();
+
+        var swing = GetComponentInChildren<AttackSwingAudio>();
+        if (swing != null) swing.PlaySkillSwing(index);
 
         // 技能同样锁定目标并转向
         AcquireTarget();

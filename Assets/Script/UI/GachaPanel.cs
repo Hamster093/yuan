@@ -25,7 +25,7 @@ public sealed class GachaPanel : UIPanel
     [SerializeField] private ItemDatabase database;
 
     [SerializeField, Tooltip("抽到后授予的角色 id（留空则不授角色）")]
-    private string grantCharacterId = "character_lancer";
+    private string grantCharacterId = "character_shorekeeper";
 
     [SerializeField, Tooltip("界面字体；烘焙预制体时必须指向字体资产，否则文字不可见")]
     private Font font;
@@ -57,6 +57,11 @@ public sealed class GachaPanel : UIPanel
                 database = db;
                 break;
             }
+        }
+
+        if (string.IsNullOrEmpty(grantCharacterId) || grantCharacterId == "character_lancer")
+        {
+            grantCharacterId = "character_shorekeeper";
         }
 
         RefreshGold();

@@ -303,7 +303,7 @@ public sealed class MeleeAttack : MonoBehaviour
             // 暴击按"每个受击者单独掷"处理，和原神一致；飘字显示的是实际伤害
             int finalDamage = ResolveDamage(hitDamage, out _);
 
-            damageable.TakeDamage(finalDamage, point, forward);
+            CombatNetwork.ApplyDamage(damageable, finalDamage, point, forward, this);
 
             if (damageable is EnemyHealth enemy)
             {
@@ -385,86 +385,4 @@ public sealed class MeleeAttack : MonoBehaviour
         }
     }
 
-    // ---------------------------------------------------------------- Gizmos
-
-    /// <summary>在 Scene 视图画出所有判定扇形（三套技能 + 普攻），方便对照站位。</summary>
-    private void OnDrawGizmosSelected()
-    {
-        // 普攻（默认形状）
-        DrawFan(height, radius + 0f, angle, 0f, new Color(1f, 0.6f, 0.1f, 0.9f));
-
-        // 每段的覆盖形状（如果配了）
-        if (segmentHits != null)
-        {
-            Color[] segmentColors =
-            {
-                new Color(1f, 0.85f, 0.2f, 0.55f),
-                new Color(1f, 0.5f, 0.2f, 0.55f),
-                new Color(1f, 0.2f, 0.2f, 0.55f),
-            };
-
-            for (int i = 0; i < segmentHits.Length; i++)
-            {
-                var segment = segmentHits[i];
-                if (segment == null || !segment.useCustom) continue;
-
-                DrawFan(segment.height, segment.radius, segment.angle, segment.forwardOffset,
-                    segmentColors[i % segmentColors.Length]);
-            }
-        }
-
-        // 技能
-        if (skillHits == null) return;
-
-        Color[] colors =
-        {
-            new Color(0.3f, 0.9f, 1f, 0.9f),
-            new Color(1f, 0.35f, 0.75f, 0.9f),
-            new Color(0.6f, 1f, 0.4f, 0.9f),
-        };
-
-        for (int i = 0; i < skillHits.Length; i++)
-        {
-            var skillHit = skillHits[i];
-            if (skillHit == null) continue;
-
-            DrawFan(skillHit.height, skillHit.radius, skillHit.angle, skillHit.forwardOffset,
-                colors[i % colors.Length]);
-        }
-    }
-
-    private void DrawFan(float fanHeight, float fanRadius, float fanAngle, float fanForwardOffset, Color color)
-    {
-        Vector3 origin = transform.position + Vector3.up * fanHeight;
-        Vector3 forward = transform.forward;
-        float reach = fanRadius + fanForwardOffset;
-
-        Gizmos.color = color;
-
-        int steps = 24;
-        float half = fanAngle * 0.5f;
-        Vector3 prev = Vector3.zero;
-
-        for (int i = 0; i <= steps; i++)
-        {
-            float a = Mathf.Lerp(-half, half, i / (float)steps);
-            Vector3 dir = Quaternion.Euler(0f, a, 0f) * forward;
-            Vector3 point = origin + dir * reach;
-
-            if (i > 0)
-            {
-                Gizmos.DrawLine(prev, point);
-                Gizmos.DrawLine(origin, point);   // 同时画半径线，扇形更立体
-            }
-
-            prev = point;
-        }
-
-        // 内圈：表示 forwardOffset 那一段
-        if (fanForwardOffset > 0.01f)
-        {
-            Gizmos.color = new Color(color.r, color.g, color.b, 0.35f);
-            Gizmos.DrawWireSphere(origin, fanForwardOffset);
-        }
-    }
 }

@@ -18,6 +18,13 @@ public enum QuestEventType
     Buy = 8,
     Talk = 9,
     Custom = 10,
+    Teleport = 11,
+    Equip = 12,
+    Upgrade = 13,
+    LevelUp = 14,
+    AddFriend = 15,
+    PrivateChat = 16,
+    DungeonClear = 17,
 }
 
 /// <summary>

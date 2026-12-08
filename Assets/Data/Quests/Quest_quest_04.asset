@@ -13,13 +13,31 @@ MonoBehaviour:
   m_Name: Quest_quest_04
   m_EditorClassIdentifier: 
   questId: quest_04
-  title: "\u6E05\u527F"
-  description: "\u51FB\u8D25 5 \u4E2A\u654C\u4EBA\u3002"
+  title: "\u6574\u5907"
+  description: "\u53BB\u548C\u6751\u957F\u8C08\u8C08\uFF0C\u88C5\u5907 5 \u4EF6\u88C5\u5907\u548C
+    1 \u628A\u6B66\u5668\u3002"
+  giverNpcId: npc_chief
+  turnInNpcId: npc_chief
   objectives:
-  - type: 0
+  - type: 9
+    targetId: npc_chief
+    required: 1
+    note: "\u53BB\u627E\u6751\u957F\u8C08\u8C08"
+    trackTargetName: 
+  - type: 12
     targetId: 
-    required: 5
-    note: "\u51FB\u8D25\u654C\u4EBA \xD75"
+    required: 6
+    note: "\u88C5\u5907 5 \u4EF6\u88C5\u5907\u548C\u6B66\u5668 \xD76"
+    trackTargetName: 
+  acceptLines:
+  - "\u6211\u8FD9\u513F\u6709\u4EF6\u4E8B\u60F3\u8BF7\u4F60\u5E2E\u5FD9\u3002"
+  turnInLines:
+  - "\u88C5\u5907\u9F50\u4E86\uFF0C\u50CF\u6837\u591A\u4E86\u3002"
+  inProgressLines:
+  - "\u51FA\u95E8\u524D\u628A\u88C5\u5907\u7A7F\u597D\uFF1A5 \u4EF6\u88C5\u5907\u548C
+    1 \u628A\u6B66\u5668\u3002"
   rewardGold: 300
   prerequisiteQuestId: quest_03
+  nextQuestId: quest_05
+  sortOrder: 3
   autoAccept: 0

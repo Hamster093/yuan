@@ -18,19 +18,7 @@ public sealed class CharacterSwitchHotkey : MonoBehaviour
 
     private void Update()
     {
-        if (DialogueUI.IsOpen) return;
-
-        // 调试：0 = 解锁全部角色
-        if (Input.GetKeyDown(KeyCode.Alpha0))
-        {
-            foreach (var character in CharacterRoster.All)
-            {
-                CharacterRoster.Grant(character.CharacterId);
-            }
-
-            FloatingToast.Show("已解锁全部角色");
-            return;
-        }
+        if (DialogueUI.IsOpen || SocialUI.IsOpen || FriendPanel.IsOpen || PartyPanel.IsOpen || SocialOverlay.AnyModalOpen) return;
 
         if (Input.GetKeyDown(KeyCode.Tab))
         {
@@ -45,7 +33,7 @@ public sealed class CharacterSwitchHotkey : MonoBehaviour
 
             if (!CharacterRoster.SwitchByIndex(i))
             {
-                FloatingToast.Show($"第 {i} 个角色未拥有（按 0 解锁全部）");
+                FloatingToast.Show($"第 {i} 个角色未拥有");
             }
 
             return;

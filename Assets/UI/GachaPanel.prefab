@@ -746,8 +746,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 460, y: -150}
-  m_SizeDelta: {x: 1000, y: 620}
+  m_AnchoredPosition: {x: 123.72302, y: -131.33136}
+  m_SizeDelta: {x: 1706.3, y: 917.9982}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &2497317589603227618
 CanvasRenderer:
@@ -777,7 +777,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 4af98b6dd6a755b4987419d8c91b503d, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1234,6 +1234,7 @@ MonoBehaviour:
   lockPlayerInput: 0
   startHidden: 1
   database: {fileID: 0}
+  grantCharacterId: character_shorekeeper
   font: {fileID: 12800000, guid: 46e7d700d02102141968a11aa0575d2a, type: 3}
 --- !u!1 &5903577466641913516
 GameObject:
@@ -1969,7 +1970,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &852582359395989831
 RectTransform:
   m_ObjectHideFlags: 0

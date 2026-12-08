@@ -66,7 +66,7 @@ public sealed class GatherNode : InteractableBase
         var wallet = FindWallet();
         var backpack = FindBackpack();
 
-        wallet?.Add(gold);
+        wallet?.AddSilent(gold);
 
         if (backpack != null && item != null) backpack.Add(item, Mathf.Max(1, itemCount));
         else if (backpack != null && !string.IsNullOrEmpty(fallbackItemId)) backpack.AddById(fallbackItemId, Mathf.Max(1, itemCount));

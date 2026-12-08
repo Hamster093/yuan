@@ -1,3 +1,4 @@
+using Mirror;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -43,6 +44,33 @@ public sealed class UIToolbarBridge : MonoBehaviour
         // 已经在副本里就不重复加载
         if (SceneManager.GetActiveScene().name == dungeonSceneName) return;
 
+        if (!SocialClient.CanStartDungeon)
+        {
+            SocialClient.ShowSystem("只有队长可以带队伍进副本");
+            return;
+        }
+
+        // 联机：走 Player Command，服务器会根据队伍决定直接切还是先做准备确认
+        if (NetworkClient.active || NetworkServer.active)
+        {
+            var identity = NetworkClient.localPlayer;
+            var player = identity != null ? identity.GetComponent<Player>() : null;
+
+            if (player != null && player.isLocalPlayer)
+            {
+                player.RequestScene(dungeonSceneName);
+                return;
+            }
+
+            if (NetworkServer.active)
+            {
+                NetworkManager.singleton.ServerChangeScene(dungeonSceneName);
+            }
+
+            return;
+        }
+
+        // 单机回退
         SceneManager.LoadScene(dungeonSceneName);
     }
 }

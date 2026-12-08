@@ -18,9 +18,6 @@ public sealed class PlayerCharacterView : MonoBehaviour
     [SerializeField, Tooltip("默认动画器；留空自动取")]
     private Animator animator;
 
-    [SerializeField, Tooltip("切换时是否走黑屏过渡")]
-    private bool useFade = true;
-
     [SerializeField, Tooltip("Player 里原本的模型（如 QianXiao），切到其它角色时会被隐藏")]
     private Transform defaultModel;
 
@@ -32,10 +29,16 @@ public sealed class PlayerCharacterView : MonoBehaviour
 
     private readonly Dictionary<string, GameObject> _instances = new Dictionary<string, GameObject>();
 
+    private Player _player;
+    private bool _isLocalView;
+    private bool _localBound;
+
     private void Awake()
     {
         if (modelRoot == null) modelRoot = transform;
         if (stats == null) stats = GetComponent<PlayerStats>();
+
+        _player = GetComponent<Player>();
 
         ResolveAnimator();
         EnsureAnimatorController();
@@ -90,30 +93,51 @@ public sealed class PlayerCharacterView : MonoBehaviour
                          + "请在 PlayableCharacter 里指定 Controller。", this);
     }
 
+    private void Start()
+    {
+        // 网络里只有本地玩家的表现层跟本地名册；
+        // 远端玩家的外观由 Player 上的角色 SyncVar 决定，不能跟着本地切人变。
+        if (_player == null || _player.IsLocallyControlled)
+        {
+            BindLocalRoster();
+        }
+    }
+
     private void OnEnable()
     {
-        CharacterRoster.Changed += OnRosterChanged;
-
-        var current = CharacterRoster.Current;
-        if (current != null) Apply(current, useFade: false);
+        if (_isLocalView) BindLocalRoster();
     }
 
     private void OnDisable()
     {
         CharacterRoster.Changed -= OnRosterChanged;
+        _localBound = false;
+    }
+
+    /// <summary>
+    /// 本地玩家绑定名册：只有本地切换角色才影响这个表现层。
+    /// 由 Player.OnStartLocalPlayer 兜底调用，覆盖 Start 时 isLocalPlayer 还没就绪的情况。
+    /// </summary>
+    public void BindLocalRoster()
+    {
+        _isLocalView = true;
+
+        if (_localBound) return;
+        _localBound = true;
+
+        CharacterRoster.Changed -= OnRosterChanged;
+        CharacterRoster.Changed += OnRosterChanged;
+
+        var current = CharacterRoster.Current;
+        if (current != null) Apply(current);
     }
 
     private void OnRosterChanged(PlayableCharacter character)
     {
         if (character == null) return;
 
-        if (useFade && ScreenFader.Ensure() != null)
-        {
-            ScreenFader.Ensure().PlaySwitch(() => Apply(character, useFade: false));
-            return;
-        }
-
-        Apply(character, useFade: false);
+        // 直接换模型：不走黑屏过渡，换人当帧完成（原神式快速切换）
+        Apply(character);
     }
 
     /// <summary>
@@ -143,7 +167,7 @@ public sealed class PlayerCharacterView : MonoBehaviour
         melee.enabled = !useWeaponHitbox;
     }
     /// <summary>套用角色：属性 + 控制器 + 模型。</summary>
-    public void Apply(PlayableCharacter character, bool useFade)
+    public void Apply(PlayableCharacter character)
     {
         if (character == null) return;
 
@@ -250,5 +274,11 @@ public sealed class PlayerCharacterView : MonoBehaviour
 
         var combat = GetComponent<PlayerCombat>();
         if (combat != null) combat.SetAnimator(target);
+
+        // 动画事件 Swing1/2/3 的接收器，必须和 Animator 在同一个 GameObject 上
+        if (target.GetComponent<AttackSwingAudio>() == null)
+        {
+            target.gameObject.AddComponent<AttackSwingAudio>();
+        }
     }
 }

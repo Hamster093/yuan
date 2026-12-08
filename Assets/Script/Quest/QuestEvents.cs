@@ -49,4 +49,18 @@ public static class QuestEvents
     public static void Buy(string itemId = null, int amount = 1) => Report(QuestEventType.Buy, itemId, amount);
 
     public static void Talk(string npcId = null) => Report(QuestEventType.Talk, npcId);
+
+    public static void Teleport(string anchorId = null) => Report(QuestEventType.Teleport, anchorId);
+
+    public static void Equip(string itemId = null) => Report(QuestEventType.Equip, itemId);
+
+    public static void Upgrade(string itemId = null) => Report(QuestEventType.Upgrade, itemId);
+
+    public static void LevelUp(int level = 1) => Report(QuestEventType.LevelUp, null, level);
+
+    public static void AddFriend(int playerId = 0) => Report(QuestEventType.AddFriend, playerId.ToString());
+
+    public static void PrivateChat(int playerId = 0) => Report(QuestEventType.PrivateChat, playerId.ToString());
+
+    public static void DungeonClear() => Report(QuestEventType.DungeonClear);
 }

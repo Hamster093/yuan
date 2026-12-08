@@ -54,6 +54,9 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
     /// <summary>死亡后销毁延迟：优先读数据表。</summary>
     private float DeathLinger => data != null ? data.DeathLinger : deathLinger;
 
+    /// <summary>网络同步时服务器要用同一个销毁延迟。</summary>
+    public float DeathLingerSeconds => DeathLinger;
+
     /// <summary>闪白强度：优先读数据表。</summary>
     private float FlashIntensity => data != null ? data.FlashIntensity : flashIntensity;
 
@@ -123,6 +126,10 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
     public void TakeDamage(int amount, Vector3 hitPoint, Vector3 hitDirection)
     {
+        // 联机敌人：客户端只做表现，伤害由服务器结算
+        var networked = GetComponent<NetworkEnemy>();
+        if (networked != null && !networked.isServer) return;
+
         if (IsDead) return;
 
         // 防御减伤在受击方结算；表里没配防御时为 0，数值与改造前一致
@@ -151,7 +158,36 @@ public sealed class EnemyHealth : MonoBehaviour, IDamageable
 
         if (debugLogs) Debug.Log("[ENEMY] 死亡");
 
+        var networked = GetComponent<NetworkEnemy>();
+
+        if (networked != null)
+        {
+            // 服务器延迟销毁网络对象；客户端靠 SyncVar 播放死亡表现，不自己 Destroy
+            networked.ServerOnDeath();
+            return;
+        }
+
         Destroy(gameObject, DeathLinger);
+    }
+
+    /// <summary>客户端收到服务器血量/死亡后应用表现。</summary>
+    public void ApplySyncedHealth(float current, bool dead)
+    {
+        float previous = _current;
+
+        _current = Mathf.Clamp(current, 0f, Max);
+        if (_current < previous) PlayFlash(Color.white, 0.12f);
+
+        HealthChanged?.Invoke(_current, Max);
+
+        if (!dead || IsDead) return;
+
+        IsDead = true;
+        Died?.Invoke();
+        GameAudio.PlayDeath();
+        CombatEvents.RaiseEnemyDied(this);
+
+        Debug.Log($"[COMBAT] 敌人死亡：{name}", this);
     }
 
     /// <summary>受击击退：沿方向推一段距离（走 CharacterController，不会穿墙）。</summary>

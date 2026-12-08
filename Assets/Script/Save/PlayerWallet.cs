@@ -35,6 +35,15 @@ public sealed class PlayerWallet : MonoBehaviour
         if (amount > 0) GoldNotifications.Notify(amount);
     }
 
+    /// <summary>加钱但不弹全局 +N 提示（用于采集这类已有专门提示的场合）。</summary>
+    public void AddSilent(int amount)
+    {
+        if (amount == 0) return;
+
+        gold = Mathf.Max(0, gold + amount);
+        Changed?.Invoke(gold);
+    }
+
     /// <summary>够就扣并返回 true，不够返回 false（不扣）。</summary>
     public bool TrySpend(int amount)
     {

@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b864cbac3bbcd99429feda1074341b62, type: 3}
+  m_Name: Quest_quest_11
+  m_EditorClassIdentifier: 
+  questId: quest_11
+  title: "\u79CD\u690D"
+  description: "\u53BB\u519C\u573A\u627E\u519C\u6C11\uFF0C\u5B8C\u6210\u751C\u751C\u82B1\u79CD\u690D\u94FE\u3002"
+  giverNpcId: npc_farmer
+  turnInNpcId: npc_farmer
+  objectives:
+  - type: 9
+    targetId: npc_farmer
+    required: 1
+    note: "\u53BB\u627E\u519C\u6C11\u8C08\u8C08"
+    trackTargetName: 
+  - type: 8
+    targetId: mat_012
+    required: 10
+    note: "\u8D2D\u4E70\u751C\u751C\u82B1\u79CD\u5B50 \xD710"
+    trackTargetName: 
+  - type: 4
+    targetId: farm
+    required: 5
+    note: "\u5728\u519C\u7530\u64AD\u79CD \xD75"
+    trackTargetName: FarmPlot
+  - type: 5
+    targetId: sweet_flower
+    required: 5
+    note: "\u6536\u83B7\u751C\u751C\u82B1 \xD75"
+    trackTargetName: FarmPlot
+  acceptLines:
+  - "\u6211\u8FD9\u513F\u6709\u4EF6\u4E8B\u60F3\u8BF7\u4F60\u5E2E\u5FD9\u3002"
+  turnInLines:
+  - "\u8FD9\u6279\u82B1\u957F\u5F97\u4E0D\u9519\uFF0C\u8FD9\u662F\u4F60\u7684\u62A5\u916C\u3002"
+  inProgressLines:
+  - "\u6765\u5E2E\u5FD9\u79CD\u4E00\u6279\u751C\u751C\u82B1\u5427\u3002"
+  rewardGold: 600
+  prerequisiteQuestId: quest_10
+  nextQuestId: 
+  sortOrder: 10
+  autoAccept: 0

@@ -112,6 +112,7 @@ public sealed class TeleportAnchor : MonoBehaviour
     private void Update()
     {
         if (!_playerInside) return;
+        if (SocialUI.IsOpen || FriendPanel.IsOpen || PartyPanel.IsOpen || SocialOverlay.AnyModalOpen) return;
 
         // 只在按 F 的那一刻做一次距离校验（防止残留状态导致远处也能交互）
         if (Input.GetKeyDown(openKey) && !IsPlayerClose())

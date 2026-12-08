@@ -8,7 +8,7 @@ using UnityEngine;
 /// 只有本机玩家实例接收输入并驱动位移，其余实例只负责表现。
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
-public sealed class Player : NetworkBehaviour
+public sealed partial class Player : NetworkBehaviour
 {
     [Header("Movement")]
     [SerializeField, Min(0f)] private float walkSpeed = 3.5f;
@@ -195,6 +195,17 @@ public sealed class Player : NetworkBehaviour
     public override void OnStartClient()
     {
         // 每个客户端都会为所有玩家建实例，只有自己那台相机该活着
+        if (!isLocalPlayer)
+        {
+            SetCameraRigActive(false);
+            ApplySyncedCharacter();
+        }
+    }
+
+    public override void OnStartServer()
+    {
+        // 纯服务器没有本地玩家：远端玩家的主相机/AudioListener 不需要，
+        // 关掉避免服务器上堆一串相机和监听器（观察相机是单独创建的）。
         if (!isLocalPlayer) SetCameraRigActive(false);
     }
 
@@ -202,6 +213,8 @@ public sealed class Player : NetworkBehaviour
     {
         // 光标锁定的唯一负责人是 CursorManager，这里不再抢
         SetCameraRigActive(true);
+        InitCharacterSync();
+        InitAccountSync();
     }
 
     private void SetCameraRigActive(bool active)
@@ -265,6 +278,7 @@ public sealed class Player : NetworkBehaviour
         if (IsLocallyControlled) Simulate();
 
         UpdateAnimator();
+        UpdateAnimatorSync();
         UpdateRootMotionState();
         _lastPosition = transform.position;
     }
@@ -282,8 +296,8 @@ public sealed class Player : NetworkBehaviour
     /// <summary>读输入 → 算速度 → 驱动 CharacterController。</summary>
     private void Simulate()
     {
-        // 对话期间屏蔽跳跃/闪避
-        if (!DialogueUI.IsOpen && !GachaCinematic.IsPlaying)
+        // 对话 / 聊天期间屏蔽跳跃/闪避
+        if (!DialogueUI.IsOpen && !GachaCinematic.IsPlaying && !SocialUI.IsOpen && !FriendPanel.IsOpen && !PartyPanel.IsOpen && !SocialOverlay.AnyModalOpen)
         {
             if (Input.GetKeyDown(KeyCode.Space)) _input.Push(InputAction.Jump);
             if (Input.GetKeyDown(dodgeKey)) _input.Push(InputAction.Dodge);
@@ -618,7 +632,7 @@ public sealed class Player : NetworkBehaviour
     private Vector3 ReadWishDirection()
     {
         // 对话/界面占用输入时不移动
-        if (DialogueUI.IsOpen || GachaCinematic.IsPlaying) return Vector3.zero;
+        if (DialogueUI.IsOpen || GachaCinematic.IsPlaying || SocialUI.IsOpen || FriendPanel.IsOpen || PartyPanel.IsOpen || SocialOverlay.AnyModalOpen) return Vector3.zero;
 
         var input = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         if (input.sqrMagnitude < 0.01f) return Vector3.zero;

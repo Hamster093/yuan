@@ -39,6 +39,16 @@ public static class CharacterRoster
 
     public static string CurrentId => Current != null ? Current.CharacterId : null;
 
+    /// <summary>按 id 查角色配置（不要求已拥有，网络同步远端外观时用）。</summary>
+    public static PlayableCharacter Find(string characterId)
+    {
+        EnsureInitialized();
+
+        if (string.IsNullOrEmpty(characterId)) return null;
+
+        return ById.TryGetValue(characterId, out var character) ? character : null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void AutoInit()
     {
@@ -67,10 +77,12 @@ public static class CharacterRoster
             ById[character.CharacterId] = character;
         }
 
-        // 默认拥有第一个角色
+        // 默认只拥有千咲；守岸人等寻访获得
         if (ById.Count > 0)
         {
-            var first = new List<PlayableCharacter>(ById.Values)[0];
+            var first = ById.ContainsKey("character_qianxiao")
+                ? ById["character_qianxiao"]
+                : new List<PlayableCharacter>(ById.Values)[0];
 
             Owned.Add(first.CharacterId);
             _currentId = first.CharacterId;

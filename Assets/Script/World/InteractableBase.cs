@@ -69,6 +69,8 @@ public abstract class InteractableBase : MonoBehaviour
 
         _focus = this;
 
+        if (SocialUI.IsOpen || FriendPanel.IsOpen || PartyPanel.IsOpen || SocialOverlay.AnyModalOpen) return;
+
         if (!CanInteract)
         {
             InteractionPrompt.Hide();

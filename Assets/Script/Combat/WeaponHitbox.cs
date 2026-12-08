@@ -251,7 +251,7 @@ public sealed class WeaponHitbox : MonoBehaviour
 
         Vector3 hitPoint = other.bounds.ClosestPoint(transform.position) + Vector3.up * 0.2f;
 
-        target.TakeDamage(amount, transform.position, direction);
+        CombatNetwork.ApplyDamage(target, amount, transform.position, direction, this);
 
         if (target is EnemyHealth enemy)
         {

@@ -130,6 +130,8 @@ public sealed class PlayerEquipment : MonoBehaviour
         ApplyStats();
         Changed?.Invoke();
 
+        QuestEvents.Report(QuestEventType.Equip, item.ItemId);
+
         return true;
     }
 

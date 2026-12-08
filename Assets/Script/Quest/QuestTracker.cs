@@ -4,8 +4,8 @@ using UnityEngine.UI;
 /// <summary>
 /// 任务追踪条（左上角文字）。
 ///
-/// 优先使用 HUD 里名为 QuestPanel 的节点；找不到（或该节点未激活）时
-/// 才自建一条，保证任何场景都有显示。
+/// 只绑定 HUD 里已有的 QuestPanel 节点；找不到时什么都不创建。
+/// 任务 HUD 的预制体由各场景自己提供，这里不再运行时生成 UI。
 /// </summary>
 public sealed class QuestTracker : MonoBehaviour
 {
@@ -17,30 +17,20 @@ public sealed class QuestTracker : MonoBehaviour
     private Text _line;
     private float _nextRefresh;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
-    {
-        if (FindObjectOfType<QuestTracker>(true) != null) return;
-
-        var go = new GameObject("[QuestTracker]");
-        DontDestroyOnLoad(go);
-        go.AddComponent<QuestTracker>();
-    }
-
     private void Start()
     {
         QuestSystem.EnsureInitialized();
 
         var panel = FindDeep(transform, panelNodeName);
 
-        if (panel != null && panel.gameObject.activeInHierarchy)
+        if (panel == null || !panel.gameObject.activeInHierarchy)
         {
-            BuildOnPanel(panel);
+            // 没有现成的任务追踪节点就不再生成 UI，直接停用自己
+            enabled = false;
+            return;
         }
-        else
-        {
-            BuildFallback();
-        }
+
+        BuildOnPanel(panel);
 
         QuestSystem.Changed += Refresh;
         Refresh();
@@ -70,39 +60,6 @@ public sealed class QuestTracker : MonoBehaviour
 
         _title = CreateText(panel, "QuestTitle", 20, new Vector2(12f, -10f), 32f);
         _line = CreateText(panel, "QuestLine", 17, new Vector2(12f, -46f), 50f);
-        _line.horizontalOverflow = HorizontalWrapMode.Wrap;
-    }
-
-    private void BuildFallback()
-    {
-        var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler));
-        canvasGo.transform.SetParent(transform, false);
-
-        var canvas = canvasGo.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 600;
-
-        var scaler = canvasGo.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
-
-        var panel = new GameObject(panelNodeName, typeof(RectTransform), typeof(Image));
-        panel.transform.SetParent(canvasGo.transform, false);
-
-        var rect = (RectTransform)panel.transform;
-        rect.anchorMin = new Vector2(0f, 1f);
-        rect.anchorMax = new Vector2(0f, 1f);
-        rect.pivot = new Vector2(0f, 1f);
-        rect.anchoredPosition = new Vector2(24f, -24f);
-        rect.sizeDelta = new Vector2(430f, 104f);
-
-        var image = panel.GetComponent<Image>();
-        image.color = new Color(0f, 0f, 0f, 0.5f);
-        image.raycastTarget = false;
-
-        _title = CreateText(panel.transform, "QuestTitle", 22, new Vector2(14f, -10f), 34f);
-        _line = CreateText(panel.transform, "QuestLine", 18, new Vector2(14f, -48f), 46f);
         _line.horizontalOverflow = HorizontalWrapMode.Wrap;
     }
 

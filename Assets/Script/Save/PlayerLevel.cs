@@ -52,6 +52,7 @@ public sealed class PlayerLevel : MonoBehaviour
         level++;
         ApplyStats();
         Changed?.Invoke(level);
+        QuestEvents.Report(QuestEventType.LevelUp, null, 1);
 
         return true;
     }

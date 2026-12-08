@@ -14,12 +14,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   questId: quest_03
   title: "\u5BFB\u5B9D"
-  description: "\u6253\u5F00 2 \u4E2A\u5B9D\u7BB1\u3002"
+  description: "\u53BB\u548C\u6751\u957F\u8C08\u8C08\uFF0C\u6253\u5F00 2 \u4E2A\u5B9D\u7BB1\u3002"
+  giverNpcId: npc_chief
+  turnInNpcId: npc_chief
   objectives:
+  - type: 9
+    targetId: npc_chief
+    required: 1
+    note: "\u53BB\u627E\u6751\u957F\u8C08\u8C08"
+    trackTargetName: 
   - type: 2
     targetId: 
     required: 2
-    note: "\u5F00\u542F\u5B9D\u7BB1 \xD72"
+    note: "\u6253\u5F00\u5B9D\u7BB1 \xD72"
+    trackTargetName: Chest
+  acceptLines:
+  - "\u6211\u8FD9\u513F\u6709\u4EF6\u4E8B\u60F3\u8BF7\u4F60\u5E2E\u5FD9\u3002"
+  turnInLines:
+  - "\u6536\u83B7\u4E0D\u9519\u3002"
+  inProgressLines:
+  - "\u9644\u8FD1\u6709\u5B9D\u7BB1\uFF0C\u53BB\u5F00\u4E24\u4E2A\u770B\u770B\u3002"
   rewardGold: 400
   prerequisiteQuestId: quest_02
+  nextQuestId: quest_04
+  sortOrder: 2
   autoAccept: 0

@@ -1,3 +1,4 @@
+using Mirror;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -24,6 +25,7 @@ public sealed class CombatHudBinder : MonoBehaviour
     private PlayerHealth _health;
     private PlayerCombat _combat;
     private DungeonPortal _portal;
+    private GameObject _slot2;
     private float _nextRefresh;
 
     private static CombatHudBinder _instance;
@@ -43,6 +45,7 @@ public sealed class CombatHudBinder : MonoBehaviour
         if (persistAcrossScenes && !hasRoot) DontDestroyOnLoad(gameObject);
 
         _hud = GetComponent<CombatHud>();
+        _slot2 = FindChildByName(transform, "Slot2");
         SceneManager.sceneLoaded += OnSceneLoaded;
 
         PrepareBossBar();
@@ -102,7 +105,8 @@ public sealed class CombatHudBinder : MonoBehaviour
     public void Rebind()
     {
         // 玩家可能被场景/网络逻辑临时禁用，这里包含未激活对象
-        _player = FindFirst<Player>();
+        var localIdentity = NetworkClient.localPlayer;
+        _player = localIdentity != null ? localIdentity.GetComponent<Player>() : FindFirst<Player>();
         _health = _player != null ? _player.GetComponent<PlayerHealth>() : FindFirst<PlayerHealth>();
         _combat = _player != null ? _player.GetComponent<PlayerCombat>() : FindFirst<PlayerCombat>();
         _portal = FindFirst<DungeonPortal>();
@@ -123,6 +127,17 @@ public sealed class CombatHudBinder : MonoBehaviour
     private void Update()
     {
         if (_hud == null) return;
+
+        // 客户端刚进场景时 localPlayer 可能还没 spawn，Rebind 会退到场景里第一个 Player；
+        // 本地玩家真的出现后必须重新绑，否则 HUD 显示的是远端玩家的血/冷却。
+        var localIdentity = NetworkClient.localPlayer;
+        if (localIdentity != null && (_player == null || _player.gameObject != localIdentity.gameObject))
+        {
+            Rebind();
+        }
+
+        UpdateSlot2();
+
         if (refreshInterval > 0f && Time.time < _nextRefresh) return;
 
         _nextRefresh = Time.time + refreshInterval;
@@ -141,6 +156,25 @@ public sealed class CombatHudBinder : MonoBehaviour
 
         // 目前只有一个角色，小队第一位跟玩家同步，其余留作占位
         _hud.SetSquadHealth(0, _health.Max > 0f ? _health.Current / _health.Max : 0f);
+    }
+
+    /// <summary>CombatHud 的 Slot2 是守岸人占位；抽到守岸人后才显示。</summary>
+    private void UpdateSlot2()
+    {
+        if (_slot2 == null) return;
+
+        bool owned = CharacterRoster.IsOwned("character_shorekeeper");
+        if (_slot2.activeSelf != owned) _slot2.SetActive(owned);
+    }
+
+    private static GameObject FindChildByName(Transform root, string childName)
+    {
+        foreach (var child in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (child.name == childName) return child.gameObject;
+        }
+
+        return null;
     }
 
     private void UpdateSkills()

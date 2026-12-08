@@ -141,7 +141,7 @@ public sealed class AttackHitbox : MonoBehaviour
             if (direction.sqrMagnitude < 0.0001f) direction = transform.forward;
             direction.Normalize();
 
-            damageable.TakeDamage(damage, point, direction);
+            CombatNetwork.ApplyDamage(damageable, damage, point, direction, this);
 
             if (damageable is EnemyHealth enemy)
             {

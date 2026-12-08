@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b864cbac3bbcd99429feda1074341b62, type: 3}
+  m_Name: Quest_quest_10
+  m_EditorClassIdentifier: 
+  questId: quest_10
+  title: "\u526F\u672C"
+  description: "\u53BB\u548C\u6751\u957F\u8C08\u8C08\uFF0C\u7EC4\u961F\u5B8C\u6210\u4E00\u6B21\u526F\u672C\u3002"
+  giverNpcId: npc_chief
+  turnInNpcId: npc_chief
+  objectives:
+  - type: 9
+    targetId: npc_chief
+    required: 1
+    note: "\u53BB\u627E\u6751\u957F\u8C08\u8C08"
+    trackTargetName: 
+  - type: 17
+    targetId: 
+    required: 1
+    note: "\u7EC4\u961F\u5B8C\u6210\u526F\u672C \xD71"
+    trackTargetName: 
+  acceptLines:
+  - "\u6211\u8FD9\u513F\u6709\u4EF6\u4E8B\u60F3\u8BF7\u4F60\u5E2E\u5FD9\u3002"
+  turnInLines:
+  - "\u4F60\u4EEC\u914D\u5408\u5F97\u4E0D\u9519\u3002"
+  inProgressLines:
+  - "\u5E26\u4E0A\u961F\u53CB\uFF0C\u53BB\u526F\u672C\u91CC\u8D70\u4E00\u8D9F\u3002"
+  rewardGold: 600
+  prerequisiteQuestId: quest_09
+  nextQuestId: quest_11
+  sortOrder: 9
+  autoAccept: 0

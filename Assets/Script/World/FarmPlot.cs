@@ -155,7 +155,7 @@ public sealed class FarmPlot : InteractableBase
         GameAudio.PlayGatherPlant();
 
         var wallet = FindWallet();
-        if (wallet != null && harvestGold > 0) wallet.Add(harvestGold);
+        if (wallet != null && harvestGold > 0) wallet.AddSilent(harvestGold);
 
         var backpack = FindBackpack();
         if (backpack != null && harvestItem != null) backpack.Add(harvestItem, 1);

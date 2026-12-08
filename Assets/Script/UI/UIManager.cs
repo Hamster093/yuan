@@ -88,6 +88,10 @@ public sealed partial class UIManager : MonoBehaviour
     private void Update()
     {
         if (!closeTopOnEscape) return;
+        if (SocialUI.IsOpen) return;
+        if (FriendPanel.IsOpen) return;
+        if (PartyPanel.IsOpen) return;
+        if (SocialOverlay.AnyModalOpen) return;
         if (!Input.GetKeyDown(escapeKey)) return;
 
         CloseTop();

@@ -88,6 +88,13 @@ public sealed class QuestDirectionHUD : MonoBehaviour
             return;
         }
 
+        // 第一个目标是"去找某 NPC 谈谈"：直接指向对应 NPC
+        if (objective.type == QuestEventType.Talk)
+        {
+            SetTarget(FindNpc(objective.targetId));
+            return;
+        }
+
         // 配置了追踪目标名 → 按名字在场景里找（可以是 NPC、锚点、田块、宝箱……）
         if (!string.IsNullOrEmpty(objective.trackTargetName))
         {

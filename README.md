@@ -9,6 +9,14 @@
 
 ---
 
+## 架构
+
+![当前系统架构](Docs/Portfolio/architecture.png)
+
+客户端 / 服务器边界、数据归属和当前限制见 [架构说明](Docs/ARCHITECTURE.md)。
+
+---
+
 ## 演示
 
 > 待补：演示视频 / GIF。录制将bilibili网址替换此处。
@@ -206,10 +214,6 @@ Assets/
 
 ---
 
-## 开发文档
+## 文档
 
 - [系统架构与数据归属](Docs/ARCHITECTURE.md)
-- [当前交接文档](Docs/HANDOVER_2026-12-08.md)
-- [联机与社交方案](Docs/MULTIPLAYER_PLAN.md)
-- [主计划](Docs/MASTER_PLAN.md)
-- [待优化清单](BACKLOG.md)

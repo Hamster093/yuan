@@ -205,10 +205,3 @@ Assets/
 > 公开演示前必须替换为自有或已授权素材；当前仓库保持私有以避免版权问题。
 
 ---
-
-## 开发文档
-
-- [当前交接文档](Docs/HANDOVER_2026-12-08.md)
-- [联机与社交方案](Docs/MULTIPLAYER_PLAN.md)
-- [主计划](Docs/MASTER_PLAN.md)
-- [待优化清单](BACKLOG.md)

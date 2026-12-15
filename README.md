@@ -19,7 +19,7 @@
 
 ## 演示
 
-> 待补：演示视频 / GIF。录制将bilibili网址替换此处。
+> 演示视频：https://www.bilibili.com/video/BV11WCXzUEUh。
 
 演示路线：
 
